@@ -21,7 +21,10 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build
-        run: gradle assembleDebug --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log
       - name: Rename
         run: cp app/build/outputs/apk/debug/app-debug.apk MagicMineDiscover.apk && echo "$GITHUB_RUN_NUMBER" > version.txt
       - uses: actions/upload-artifact@v4
@@ -33,4 +36,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest MagicMineDiscover.apk version.txt --title "Magic MineDiscover v1.$GITHUB_RUN_NUMBER" --notes "APK Android de Magic MineDiscover" --target "$GITHUB_SHA"
+          gh release create latest MagicMineDiscover.apk version.txt --title "Magic MineDiscover v2.$GITHUB_RUN_NUMBER" --notes "APK Android de Magic MineDiscover" --target "$GITHUB_SHA"
+      # En cas d'echec, le journal de construction est range dans la branche ci-logs pour pouvoir le lire.
+      - name: Save build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          tail -n 400 build.log > /tmp/build-log.txt || echo "no log" > /tmp/build-log.txt
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout --orphan ci-logs
+          git rm -rfq . || true
+          cp /tmp/build-log.txt build-log.txt
+          echo "run $GITHUB_RUN_NUMBER commit $GITHUB_SHA" > build-info.txt
+          git add -f build-log.txt build-info.txt
+          git commit -qm "build log $GITHUB_RUN_NUMBER"
+          git push -f origin ci-logs

@@ -1,0 +1,352 @@
+package com.magicminediscover.game;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.view.MotionEvent;
+
+import javax.imageio.ImageIO;
+import java.io.File;
+import java.util.Random;
+
+/** Banc d'essai hors telephone : captures d'ecran et parties automatiques. */
+public class Harness {
+    static GameView v;
+    static Bitmap screen;
+    static Canvas canvas;
+    static int W = 720, H = 1600;
+    static Random r = new Random(4);
+
+    static void frame(float dt) {
+        v.frame(canvas, dt);
+    }
+
+    static void shot(String name) throws Exception {
+        java.awt.Graphics2D gg = screen.im.createGraphics();
+        gg.setComposite(java.awt.AlphaComposite.Src);
+        gg.setColor(java.awt.Color.BLACK);
+        gg.fillRect(0, 0, W, H);
+        gg.dispose();
+        frame(0.016f);
+        ImageIO.write(screen.im, "png", new File("shots/" + name + ".png"));
+    }
+
+    static void tap(float x, float y) {
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, x * v.sc, y * v.sc));
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x * v.sc, y * v.sc));
+        frame(0.016f);
+        for (int i = 0; i < 16; i++) frame(0.016f);
+    }
+
+    static void drag(float x, float y0, float y1) {
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, x * v.sc, y0 * v.sc));
+        for (int i = 1; i <= 8; i++) v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, x * v.sc, (y0 + (y1 - y0) * i / 8f) * v.sc));
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x * v.sc, y1 * v.sc));
+        frame(0.016f);
+    }
+
+    /** Robot : esquive les ennemis, les tirs et les dangers proches, va chercher l'experience, choisit au hasard. */
+    static void bot(Game g, float dt, boolean god) {
+        if (g.state == Game.LEVELUP) {
+            g.choose(r.nextInt(g.nChoice));
+            return;
+        }
+        float ax = 0, ay = 0;
+        for (int i = 0; i < g.enemies.size(); i++) {
+            Game.Enemy e = g.enemies.get(i);
+            float dx = g.px - e.x, dy = g.py - e.y, d2 = dx * dx + dy * dy;
+            float rng = 95 + e.r * 2;
+            if (d2 < rng * rng) {
+                float d = (float) Math.sqrt(d2) + 1;
+                float w = (rng - d) / rng;
+                ax += dx / d * w * 3;
+                ay += dy / d * w * 3;
+            }
+        }
+        for (int i = 0; i < g.eshots.size(); i++) {
+            Game.EShot e = g.eshots.get(i);
+            float dx = g.px - e.x, dy = g.py - 24 - e.y, d2 = dx * dx + dy * dy;
+            if (d2 < 90 * 90) {
+                float d = (float) Math.sqrt(d2) + 1;
+                ax += -e.vy / 200f * 1.5f + dx / d;
+                ay += e.vx / 200f * 1.5f + dy / d;
+            }
+        }
+        for (int i = 0; i < g.hazards.size(); i++) {
+            Game.Hazard h = g.hazards.get(i);
+            float dx = g.px - h.x, dy = g.py - h.y, d2 = dx * dx + dy * dy;
+            if (d2 < (h.r + 30) * (h.r + 30)) {
+                float d = (float) Math.sqrt(d2) + 1;
+                ax += dx / d * 3;
+                ay += dy / d * 3;
+            }
+        }
+        float best = 1e9f, gx = 0, gy = 0;
+        for (int i = 0; i < g.picks.size(); i++) {
+            Game.Pick p = g.picks.get(i);
+            float dx = p.x - g.px, dy = p.y - g.py, d2 = dx * dx + dy * dy;
+            if (d2 < best && d2 < 450 * 450) {
+                best = d2;
+                gx = dx;
+                gy = dy;
+            }
+        }
+        if (best < 1e8f) {
+            float d = (float) Math.sqrt(best) + 1;
+            ax += gx / d * 0.8f;
+            ay += gy / d * 0.8f;
+        } else {
+            ax += (float) Math.cos(g.time * 0.3f) * 0.3f;
+            ay += (float) Math.sin(g.time * 0.3f) * 0.3f;
+        }
+        float d = (float) Math.sqrt(ax * ax + ay * ay) + 0.001f;
+        g.joyX = ax / d;
+        g.joyY = ay / d;
+        if (god) {
+            g.inv = 1f;
+            g.hp = g.maxHp;
+        }
+        g.update(dt);
+        if (Float.isNaN(g.px) || Float.isNaN(g.hp)) throw new RuntimeException("NaN at t=" + g.time);
+    }
+
+    static void sim(float seconds, boolean god) {
+        Game g = v.g;
+        while (g.time < seconds && g.state != Game.DEAD) bot(g, 0.0166f, god);
+    }
+
+    static String build(Game g) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) b.append(Data.SPELL[i]).append(' ').append(g.sp[i]).append(", ");
+        return b.toString();
+    }
+
+    public static void main(String[] a) throws Exception {
+        String mode = a.length > 0 ? a[0] : "shots";
+        if (a.length > 2) {
+            W = Integer.parseInt(a[1]);
+            H = Integer.parseInt(a[2]);
+        }
+        v = new GameView(new Context());
+        v.w = W;
+        v.h = H;
+        v.onSizeChanged(W, H, 0, 0);
+        screen = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        canvas = new Canvas(screen);
+        float VH = v.VH;
+        if (mode.equals("sim")) {
+            for (int realm = 0; realm < Data.N_REALM; realm++) {
+                for (int cls = 0; cls < Data.N_CLASS; cls++) {
+                    boolean god = (realm + cls) % 2 == 0;
+                    v.sv.cls = cls;
+                    v.sv.classes = 63;
+                    long t0 = System.currentTimeMillis();
+                    v.g.start(realm);
+                    int maxE = 0, maxP = 0;
+                    Game g = v.g;
+                    while (g.time < (god ? 420 : 300) && g.state != Game.DEAD) {
+                        bot(g, 0.0166f, god);
+                        maxE = Math.max(maxE, g.enemies.size());
+                        maxP = Math.max(maxP, g.ps.n);
+                        if (((int) (g.time * 60)) % 600 == 0) frame(0.0f);
+                    }
+                    System.out.printf("realm %d cls %d god=%b t=%.0f lvl=%d kills=%d maxE=%d maxPart=%d bossKilled=%b coins=%d ms=%d | %s%n", realm, cls, god, g.time, g.level, g.kills, maxE, maxP,
+                            g.bossKilled, g.runCoins, System.currentTimeMillis() - t0, build(g));
+                }
+            }
+            return;
+        }
+        if (mode.equals("stats")) {
+            int realm = Integer.parseInt(a[3]);
+            boolean god = a[4].equals("god");
+            for (int cls = 0; cls < Data.N_CLASS; cls++) {
+                StringBuilder sb = new StringBuilder("cls " + cls + ": ");
+                float sumT = 0;
+                int runs = god ? 1 : 4;
+                for (int k = 0; k < runs; k++) {
+                    v.sv.cls = cls;
+                    v.sv.classes = 63;
+                    v.g.start(realm);
+                    Game g = v.g;
+                    int next = 60;
+                    while (g.time < 600 && g.state != Game.DEAD) {
+                        bot(g, 0.0166f, god);
+                        if (g.time >= next && k == 0) {
+                            sb.append(String.format("[%d:%02d L%d k%d e%d hp%.0f] ", next / 60, next % 60, g.level, g.kills, g.enemies.size(), g.hp));
+                            next += next < 240 ? 60 : 120;
+                        }
+                    }
+                    sumT += g.time;
+                    if (k == 0) sb.append(" | ").append(build(g)).append(g.bossKilled ? " BOSS-KILLED" : "");
+                }
+                System.out.println(sb + String.format(" || avg survie %.0f s", sumT / runs));
+            }
+            return;
+        }
+        if (mode.equals("events")) {
+            v.sv.classes = 63;
+            v.sv.realmsOpen = 5;
+            v.sv.potions = 1;
+            for (int realm = 0; realm < 5; realm++) {
+                v.sv.cls = (realm + 1) % 6;
+                v.g.start(realm);
+                v.screen = GameView.PLAY;
+                Game g = v.g;
+                sim(40, true);
+                if (realm == 0) {
+                    g.shrineOn = true;
+                    g.shrineX = g.px + 120;
+                    g.shrineY = g.py - 260;
+                    g.shrineT = 30;
+                    g.shrineHold = 1.2f;
+                    g.pick(Game.PK_CHEST, g.px - 170, g.py - 120, 1);
+                    g.pick(Game.PK_HEART, g.px - 60, g.py + 150, 20);
+                    g.pick(Game.PK_MAGNET, g.px + 40, g.py + 190, 1);
+                    g.pick(Game.PK_GEM, g.px + 120, g.py + 150, 2);
+                    for (int i = 0; i < 4; i++) g.hazard(g.px - 200 + i * 130, g.py + 330, 80, 0.5f + i * 0.4f, 10, Data.FEU);
+                    g.spawn(Data.ROSTER[realm][2], g.px + 230, g.py + 40, true);
+                    Game.Enemy c = g.spawn(6, g.px - 220, g.py + 60, false);
+                    c.state = 1;
+                    c.st = 0.4f;
+                    for (int i = 0; i < 6; i++) g.update(0.016f);
+                } else {
+                    sim(60 + realm * 25, true);
+                    if (realm == 2) {
+                        g.wTarget = g.wAmount = 1;
+                        g.weather = 2;
+                        g.weatherT = 60;
+                    }
+                    if (realm == 3) {
+                        g.wTarget = g.wAmount = 0.8f;
+                        g.weather = 1;
+                        g.weatherT = 60;
+                    }
+                    if (realm == 4) {
+                        g.wTarget = g.wAmount = 1;
+                        g.weather = 2;
+                        g.weatherT = 60;
+                        g.dayT = 110;
+                    }
+                    sim(g.time + 4, true);
+                }
+                shot("ev" + realm);
+            }
+            v.g.inv = 0;
+            v.g.hp = 1;
+            v.g.revives = 0;
+            Game g = v.g;
+            g.spawn(0, g.px + 5, g.py, false);
+            for (int i = 0; i < 30 && g.state == Game.RUN; i++) g.update(0.016f);
+            System.out.println("apres coup fatal : state=" + g.state + " hp=" + g.hp + " potions=" + v.sv.potions + " banner=" + g.banner);
+            shot("revive");
+            return;
+        }
+        // ---- captures
+        frame(0.016f);
+        shot("home");
+        v.sv.coins = 4200;
+        v.sv.gems = 130;
+        v.sv.realmsOpen = 3;
+        v.sv.best[0] = 205;
+        v.sv.bossKills[0] = 1;
+        v.sv.seen[0] = 120;
+        v.sv.seen[2] = 44;
+        v.sv.seen[19] = 1;
+        v.sv.relics = (1 << 11) | (1 << 0) | (1 << 2);
+        v.sv.equip[0] = 11;
+        v.sv.talent[0] = 3;
+        v.sv.talent[1] = 1;
+        v.sv.talent[6] = 4;
+        v.sv.adn = 7;
+        v.sv.clsXp[0] = 800;
+        tap(360, VH - 280);
+        shot("realms");
+        tap(54, 58);
+        tap(100, VH - 110);
+        shot("shop");
+        drag(360, 1200, 500);
+        shot("shop2");
+        tap(54, 58);
+        tap(270, VH - 110);
+        tap(190, 384);
+        shot("lab");
+        tap(620, 260);
+        shot("lab2");
+        tap(54, 58);
+        tap(440, VH - 110);
+        shot("chars");
+        tap(306, 180);
+        shot("chars2");
+        tap(54, 58);
+        tap(620, VH - 110);
+        shot("wiki");
+        tap(220, 150);
+        shot("wiki1");
+        tap(360, 150);
+        shot("wiki2");
+        tap(500, 150);
+        shot("wiki3");
+        tap(54, 58);
+        tap(VW() - 56, 56);
+        shot("opts");
+        tap(54, 58);
+        // ---- partie
+        int realm = a.length > 3 ? Integer.parseInt(a[3]) : 0;
+        v.sv.cls = a.length > 4 ? Integer.parseInt(a[4]) : 0;
+        v.sv.classes = 63;
+        v.sv.realmsOpen = 5;
+        tap(360, VH - 280);
+        v.g.start(realm);
+        v.screen = GameView.PLAY;
+        sim(12, true);
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 300 * v.sc, 1200 * v.sc));
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 340 * v.sc, 1170 * v.sc));
+        shot("play_early");
+        v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 340 * v.sc, 1170 * v.sc));
+        boolean lv = false;
+        Game g = v.g;
+        while (g.time < 80) {
+            if (g.state == Game.LEVELUP && !lv && g.level > 3) {
+                shot("levelup");
+                lv = true;
+            }
+            bot(g, 0.0166f, true);
+        }
+        shot("play_mid");
+        sim(128, true);
+        g.dayT = 105;
+        sim(133, true);
+        shot("play_night");
+        sim(190, true);
+        shot("play_boss");
+        sim(300, true);
+        g.sp[Data.S_METEOR] = 3;
+        g.sp[Data.S_QUAKE] = 3;
+        g.sp[Data.S_NOVA] = 3;
+        g.sp[Data.S_WHIRL] = 3;
+        g.pendingLv++;
+        g.rollChoices();
+        shot("legend");
+        g.choose(0);
+        g.sp[Data.F_BLIZZARD] = 1;
+        g.sp[Data.F_BLACKHOLE] = 1;
+        g.sp[Data.F_JUDGMENT] = 1;
+        g.sp[Data.S_BOULDER] = 4;
+        g.sp[Data.S_SHIELD] = 2;
+        g.wTarget = 1;
+        g.weather = 2;
+        g.weatherT = 60;
+        sim(330, true);
+        shot("play_late");
+        System.out.println("late: t=" + g.time + " lvl=" + g.level + " kills=" + g.kills + " enemies=" + g.enemies.size() + " parts=" + g.ps.n + " | " + build(g));
+        v.paused = true;
+        shot("pause");
+        v.paused = false;
+        g.finish();
+        shot("over");
+    }
+
+    static float VW() {
+        return GameView.VW;
+    }
+}

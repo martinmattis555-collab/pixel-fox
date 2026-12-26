@@ -14,7 +14,7 @@ android {
         minSdk 21
         targetSdk 34
         versionCode buildNumber
-        versionName "1.${buildNumber}"
+        versionName "2.${buildNumber}"
     }
 
     // Cle de signature fixe, pour que chaque nouvelle version s'installe par-dessus l'ancienne.
@@ -31,6 +31,11 @@ android {
         debug {
             signingConfig signingConfigs.shared
         }
+    }
+
+    // Les sons restent non compresses pour etre lus directement depuis l'APK.
+    androidResources {
+        noCompress 'ogg'
     }
 
     compileOptions {

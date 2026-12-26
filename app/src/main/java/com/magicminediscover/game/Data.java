@@ -1,0 +1,213 @@
+package com.magicminediscover.game;
+
+/** Tables du jeu : elements, sorts, passifs, ennemis, royaumes, talents, reliques, classes. */
+final class Data {
+    private Data() {}
+
+    // ------------------------------------------------------------ elements
+    static final int FEU = 0, GLACE = 1, FOUDRE = 2, EAU = 3, TERRE = 4, OMBRE = 5, LUMIERE = 6, ARCANE = 7;
+    static final String[] ELEM = {"Feu", "Glace", "Foudre", "Eau", "Terre", "Ombre", "Lumière", "Arcane"};
+    static final int[] ELEM_COL = {0xFFF07832, 0xFF96DCF5, 0xFFF5E15A, 0xFF469BEB, 0xFFBE8C5A, 0xFFA55FEB, 0xFFFAF0BE, 0xFFE16EF0};
+
+    // ------------------------------------------------------------ sorts
+    static final int S_FIREBALL = 0, S_METEOR = 1, S_SHARDS = 2, S_NOVA = 3, S_CHAIN = 4, S_STORM = 5, S_WAVE = 6, S_WHIRL = 7,
+            S_QUAKE = 8, S_BOULDER = 9, S_PORTAL = 10, S_MIASMA = 11, S_BEAM = 12, S_SHIELD = 13, S_MISSILE = 14, S_SINGULARITY = 15,
+            F_ERUPTION = 16, F_BLIZZARD = 17, F_BLACKHOLE = 18, F_JUDGMENT = 19, F_PLASMA = 20, F_AVALANCHE = 21;
+    static final int N_SPELL = 22, N_BASE = 16;
+    static final String[] SPELL = {"Boule de feu", "Météore", "Pics de glace", "Nova de givre", "Chaîne d'éclairs", "Orage",
+            "Raz-de-marée", "Tourbillon", "Séisme", "Rochers gardiens", "Portail d'ombre", "Miasme", "Rayon céleste",
+            "Bouclier divin", "Projectile arcane", "Singularité",
+            "Éruption volcanique", "Tempête glaciale", "Trou noir", "Jugement céleste", "Lance plasma", "Avalanche"};
+    static final int[] SPELL_ELEM = {FEU, FEU, GLACE, GLACE, FOUDRE, FOUDRE, EAU, EAU, TERRE, TERRE, OMBRE, OMBRE, LUMIERE, LUMIERE, ARCANE, ARCANE,
+            FEU, GLACE, OMBRE, LUMIERE, FOUDRE, TERRE};
+    static final String[] SPELL_DESC = {
+            "Une boule de feu qui explose et enflamme les ennemis.",
+            "Des météores tombent du ciel sur les ennemis.",
+            "Un éventail de pics qui transpercent et ralentissent.",
+            "Une onde de givre qui gèle tout autour de toi.",
+            "Un éclair qui rebondit d'ennemi en ennemi.",
+            "La foudre frappe plusieurs ennemis au hasard.",
+            "Une vague qui repousse et trempe les ennemis.",
+            "Un tourbillon qui aspire et noie les ennemis.",
+            "Le sol tremble : dégâts et étourdissement autour de toi.",
+            "Des rochers tournent autour de toi et écrasent tout.",
+            "Un portail qui tire des traits d'ombre sur les ennemis.",
+            "Un nuage toxique qui ronge et maudit les ennemis.",
+            "Un rayon de lumière frappe l'ennemi le plus fort.",
+            "Un bouclier qui absorbe un coup puis explose en lumière.",
+            "Des projectiles arcaniques qui suivent leur cible.",
+            "Un puits de gravité qui aspire puis implose.",
+            "LÉGENDAIRE. Des geysers de lave jaillissent sous les ennemis.",
+            "LÉGENDAIRE. Un blizzard permanent t'entoure et gèle les ennemis.",
+            "LÉGENDAIRE. Un trou noir géant dévore tout puis implose.",
+            "LÉGENDAIRE. Huit rayons s'abattent et se propagent en éclairs.",
+            "LÉGENDAIRE. Tes boules de feu libèrent des chaînes d'éclairs.",
+            "LÉGENDAIRE. Tes rochers tirent des pics de glace."};
+    /** Par sort : degats, +degats/niv, recharge, -recharge/niv, zone, +zone/niv, duree, +duree/niv. */
+    static final float[][] ST = {
+            {20, 7, 2.2f, 0.15f, 62, 7, 0, 0},
+            {48, 16, 5.0f, 0.4f, 85, 9, 0, 0},
+            {9, 3, 1.4f, 0.1f, 0, 0, 0, 0},
+            {14, 6, 5.0f, 0.4f, 110, 14, 1.2f, 0.2f},
+            {16, 6, 2.4f, 0.15f, 0, 0, 0, 0},
+            {26, 9, 3.2f, 0.25f, 42, 3, 0, 0},
+            {13, 5, 3.6f, 0.25f, 220, 24, 0, 0},
+            {13, 5, 6.0f, 0.3f, 82, 9, 4.0f, 0.4f},
+            {22, 8, 4.2f, 0.3f, 125, 15, 0.6f, 0.1f},
+            {14, 5, 0, 0, 78, 5, 0, 0},
+            {10, 4, 7.0f, 0.4f, 0, 0, 5.0f, 0.6f},
+            {10, 4, 5.0f, 0.3f, 72, 8, 4.5f, 0.3f},
+            {36, 12, 3.0f, 0.25f, 46, 4, 0, 0},
+            {36, 14, 14.0f, 1.5f, 120, 10, 0, 0},
+            {10, 4, 0.7f, 0.05f, 0, 0, 0, 0},
+            {48, 18, 8.0f, 0.5f, 96, 8, 2.2f, 0},
+            {80, 0, 4.0f, 0, 80, 0, 4.0f, 0},
+            {20, 0, 3.0f, 0, 170, 0, 0.8f, 0},
+            {220, 0, 9.0f, 0, 200, 0, 3.5f, 0},
+            {100, 0, 5.0f, 0, 50, 0, 0, 0},
+            {0, 0, 0, 0, 0, 0, 0, 0},
+            {12, 0, 1.2f, 0, 0, 0, 0, 0}};
+    /** Nombre de projectiles / frappes par niveau (1..5). */
+    static final int[][] CNT = {
+            {1, 1, 1, 1, 2}, {1, 1, 2, 2, 3}, {3, 4, 5, 6, 7}, {1, 1, 1, 1, 1}, {3, 4, 5, 6, 7}, {2, 3, 4, 5, 6}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 2},
+            {1, 1, 1, 1, 1}, {2, 3, 4, 5, 6}, {1, 1, 1, 2, 2}, {1, 1, 1, 1, 1}, {1, 1, 2, 2, 3}, {1, 1, 1, 1, 1}, {1, 1, 2, 2, 3}, {1, 1, 1, 1, 1}};
+    static final String[] CNT_UNIT = {"boule", "météore", "pic", "", "rebond", "éclair", "", "tourbillon", "", "rocher", "portail", "", "rayon", "", "projectile", ""};
+    /** Fusions : {resultat, parent A, parent B}. Il faut les deux parents au niveau 3. */
+    static final int[][] FUSION = {{F_ERUPTION, S_METEOR, S_QUAKE}, {F_BLIZZARD, S_NOVA, S_WHIRL}, {F_BLACKHOLE, S_MIASMA, S_SINGULARITY},
+            {F_JUDGMENT, S_BEAM, S_STORM}, {F_PLASMA, S_FIREBALL, S_CHAIN}, {F_AVALANCHE, S_SHARDS, S_BOULDER}};
+    static final int MAX_LV = 5, MAX_SPELLS = 6, MAX_PASSIVES = 6;
+
+    static float dmg(int s, int lv) { return ST[s][0] + ST[s][1] * (lv - 1); }
+    static float cd(int s, int lv) { return ST[s][2] - ST[s][3] * (lv - 1); }
+    static float area(int s, int lv) { return ST[s][4] + ST[s][5] * (lv - 1); }
+    static float dur(int s, int lv) { return ST[s][6] + ST[s][7] * (lv - 1); }
+    static int cnt(int s, int lv) { return s < N_BASE ? CNT[s][Math.max(0, Math.min(4, lv - 1))] : 1; }
+
+    private static String num(float v) {
+        return v == (int) v ? String.valueOf((int) v) : String.valueOf(Math.round(v * 10) / 10f).replace('.', ',');
+    }
+
+    /** Texte d'une amelioration : description au niveau 1, gains ensuite. */
+    static String upgradeText(int s, int lv) {
+        if (lv <= 1 || s >= N_BASE) return SPELL_DESC[s];
+        StringBuilder b = new StringBuilder();
+        if (ST[s][1] > 0) b.append("Dégâts +").append(num(ST[s][1]));
+        if (ST[s][3] > 0) b.append(b.length() > 0 ? "  ·  " : "").append("Recharge −").append(num(ST[s][3])).append(" s");
+        if (ST[s][5] > 0) b.append(b.length() > 0 ? "  ·  " : "").append("Zone +").append(Math.round(ST[s][5] / ST[s][4] * 100)).append(" %");
+        if (ST[s][7] > 0) b.append(b.length() > 0 ? "  ·  " : "").append("Durée +").append(num(ST[s][7])).append(" s");
+        if (cnt(s, lv) > cnt(s, lv - 1)) b.append(b.length() > 0 ? "  ·  " : "").append("+1 ").append(CNT_UNIT[s]);
+        if (s == S_FIREBALL && lv == 3) b.append("  ·  laisse un sol en feu");
+        return b.toString();
+    }
+
+    // ------------------------------------------------------------ passifs
+    static final int P_VITA = 0, P_SPEED = 1, P_POWER = 2, P_HASTE = 3, P_AREA = 4, P_MAGNET = 5, P_WISDOM = 6, P_CRIT = 7;
+    static final int N_PASSIVE = 8;
+    static final String[] PASSIVE = {"Vitalité", "Célérité", "Puissance", "Hâte", "Envergure", "Aimant", "Sagesse", "Critique"};
+    static final String[] PASSIVE_DESC = {"+15 % de vie max et +0,3 vie/s", "+7 % de vitesse", "+10 % de dégâts", "−6 % de temps de recharge",
+            "+9 % de zone d'effet", "+25 % de portée de ramassage", "+8 % d'expérience", "+6 % de chance de coup critique"};
+
+    // ------------------------------------------------------------ ennemis
+    static final int B_CHASE = 0, B_RANGED = 1, B_CHARGER = 2, B_EXPLODER = 3, B_GHOST = 4, B_SPORE = 5, B_RANGED3 = 6, B_BRUTE = 7, B_BOSS = 8;
+    static final int N_ENEMY = 16, N_BOSS = 5;
+    static final String[] ENEMY = {"Gelée d'encre", "Chauve-souris", "Squelette", "Goule", "Spectre", "Diablotin", "Araignée",
+            "Élémentaire de feu", "Élémentaire de glace", "Golem", "Œil maudit", "Sporelin", "Chevalier maudit", "Loup corrompu",
+            "Cultiste", "Démon",
+            "Tréant corrompu", "Roi liche", "Seigneur démon", "Colosse gardien", "Titan de glace"};
+    static final String[] ENEMY_DESC = {"Lente et fragile.", "Rapide, arrive en nuée.", "Guerrier mort-vivant.", "Lente mais résistante.",
+            "Flotte en zigzag.", "Lance des boules de feu.", "Charge par bonds.", "Explose en mourant.", "Ralentit au contact.",
+            "Très résistant.", "Tire des orbes d'ombre.", "Laisse un nuage de spores.", "Charge avec son épée.", "Chasse en meute.",
+            "Tire trois traits d'ombre.", "Brute qui crache un anneau de feu.",
+            "Boss de la Forêt d'encre.", "Boss des Sables du temple.", "Boss des Terres corrompues.", "Boss de la Cour des runes.", "Boss des Monts gelés."};
+    /** pv, vitesse, degats, rayon, xp, comportement, taille affichee, vole(0/1). */
+    static final float[][] EN = {
+            {10, 50, 8, 15, 1, B_CHASE, 56, 0}, {6, 120, 6, 11, 1, B_CHASE, 56, 1}, {16, 70, 10, 13, 2, B_CHASE, 64, 0},
+            {30, 46, 14, 15, 3, B_CHASE, 66, 0}, {14, 86, 12, 13, 3, B_GHOST, 64, 1}, {14, 72, 9, 12, 3, B_RANGED, 58, 0},
+            {18, 62, 12, 15, 3, B_CHARGER, 64, 0}, {20, 76, 14, 14, 4, B_EXPLODER, 66, 0}, {34, 54, 12, 15, 5, B_CHASE, 68, 0},
+            {110, 38, 22, 21, 10, B_CHASE, 84, 0}, {22, 54, 10, 15, 5, B_RANGED, 66, 1}, {18, 56, 9, 14, 3, B_SPORE, 60, 0},
+            {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {22, 58, 10, 13, 5, B_RANGED3, 66, 0},
+            {150, 66, 26, 20, 14, B_BRUTE, 86, 0},
+            {1800, 46, 30, 46, 150, B_BOSS, 240, 0}, {1600, 54, 30, 40, 150, B_BOSS, 230, 1}, {2000, 60, 34, 44, 150, B_BOSS, 240, 0},
+            {1800, 42, 32, 48, 150, B_BOSS, 250, 0}, {2100, 48, 34, 46, 150, B_BOSS, 240, 0}};
+    /** Couleur (index d'element) des projectiles ennemis par type. */
+    static final int[] EN_ELEM = {OMBRE, OMBRE, OMBRE, OMBRE, GLACE, FEU, OMBRE, FEU, GLACE, TERRE, OMBRE, EAU, OMBRE, OMBRE, OMBRE, FEU,
+            EAU, GLACE, FEU, ARCANE, GLACE};
+    static final float ANCHOR = 0.8375f, ANCHOR_BOSS = 0.8184f;
+
+    // ------------------------------------------------------------ royaumes
+    static final int N_REALM = 5;
+    static final String[] REALM = {"Cour des runes", "Forêt d'encre", "Terres corrompues", "Sables du temple", "Monts gelés"};
+    static final String[] REALM_DESC = {"Des dalles anciennes gravées de runes.", "Un sous-bois noyé de racines.", "Une terre fendue de veines magenta.",
+            "Des dalles dorées à demi enfouies.", "Des plaques de glace sur une eau noire."};
+    /** Par royaume : types d'ennemis et temps d'apparition (s). */
+    static final int[][] ROSTER = {{0, 1, 2, 6, 14, 9, 12}, {0, 11, 1, 13, 6, 4, 3}, {0, 5, 13, 7, 10, 14, 15}, {1, 2, 6, 5, 12, 9, 15}, {1, 13, 8, 4, 9, 12, 15}};
+    static final int[] ROSTER_T = {0, 20, 45, 75, 110, 150, 190};
+    static final int[] REALM_BOSS = {19, 16, 18, 17, 20};
+    static final float[] REALM_MUL = {1f, 1.25f, 1.55f, 1.9f, 2.3f};
+    static final float[] REALM_GOLD = {1f, 1.3f, 1.6f, 2f, 2.5f};
+    /** Teinte d'ambiance (meteo) : 0 pluie, 1 feuilles, 2 cendres, 3 sable, 4 neige. */
+    static final int[] REALM_WEATHER = {0, 1, 2, 3, 4};
+    static final int[] REALM_ACCENT = {0xFF30BE9A, 0xFF78E6C8, 0xFFD63CAC, 0xFFE2B046, 0xFF96DCF5};
+    static final float BOSS_TIME = 180f;
+
+    // ------------------------------------------------------------ talents (recherche ADN)
+    static final int T_POWER = 0, T_CRIT = 1, T_BRUTAL = 2, T_AREA = 3, T_MULTI = 4, T_EXEC = 5, T_VITA = 6, T_REGEN = 7, T_ARMOR = 8,
+            T_REVIVE = 9, T_SPEED = 10, T_GAS = 11, T_WISDOM = 12, T_FORTUNE = 13, T_MAGNET = 14, T_HASTE = 15, T_REROLL = 16,
+            T_SCHOLAR = 17, T_SAT = 18, T_CHOICE = 19, T_ELEM = 20;
+    static final int N_TALENT = 28;
+    static final String[] TALENT = {"Puissance", "Critique", "Brutalité", "Envergure", "Multitir", "Exécution", "Vitalité", "Soin", "Armure",
+            "Seconde chance", "Célérité", "Gaz", "Sagesse", "Fortune", "Aimant", "Hâte", "Relance", "Érudit", "Satellite", "Choix élargi",
+            "Maîtrise du feu", "Maîtrise de la glace", "Maîtrise de la foudre", "Maîtrise de l'eau", "Maîtrise de la terre",
+            "Maîtrise de l'ombre", "Maîtrise de la lumière", "Maîtrise arcanique"};
+    static final String[] TALENT_DESC = {"+5 % de dégâts par rang.", "+3 % de chance de critique par rang.", "+15 % de dégâts critiques par rang.",
+            "+5 % de zone d'effet par rang.", "+1 projectile à tous les sorts à projectiles.", "+10 % de dégâts contre les élites et les boss par rang.",
+            "+10 points de vie par rang.", "Régénère +0,3 vie par seconde par rang.", "−1 dégât subi par rang.", "Ressuscite une fois par partie.",
+            "+3 % de vitesse par rang.", "Commence avec le Miasme. +10 % de dégâts du Miasme par rang.", "+5 % d'expérience par rang.",
+            "+8 % de pièces par rang.", "+12 % de portée de ramassage par rang.", "−3 % de temps de recharge par rang.",
+            "+1 relance des choix par partie et par rang.", "Commence la partie avec un niveau d'avance par rang.",
+            "Commence avec les Rochers gardiens. +10 % de leurs dégâts par rang.", "Un choix de plus à chaque niveau.",
+            "+6 % de dégâts de feu par rang.", "+6 % de dégâts de glace par rang.", "+6 % de dégâts de foudre par rang.", "+6 % de dégâts d'eau par rang.",
+            "+6 % de dégâts de terre par rang.", "+6 % de dégâts d'ombre par rang.", "+6 % de dégâts de lumière par rang.", "+6 % de dégâts arcaniques par rang."};
+    static final int[] TALENT_MAX = {5, 5, 3, 5, 1, 5, 10, 5, 5, 1, 5, 3, 5, 5, 5, 5, 3, 2, 3, 1, 5, 5, 5, 5, 5, 5, 5, 5};
+    static final int[] TALENT_BASE = {1, 1, 2, 1, 8, 2, 1, 1, 2, 8, 1, 3, 1, 1, 1, 2, 3, 4, 3, 10, 1, 1, 1, 1, 1, 1, 1, 1};
+    static final int[] TALENT_REQ = {-1, 0, 1, 0, 3, 2, -1, 6, 6, 7, 6, -1, -1, 12, 12, 12, 13, 15, -1, 16, -1, -1, -1, -1, -1, -1, -1, -1};
+    /** Icone de chaque talent (nom de fichier dans ico/). */
+    static final String[] TALENT_ICO = {"pa2", "pa7", "ui_sword", "pa4", "sp14", "ui_skull", "pa0", "ui_potion", "sp13", "re13", "pa1", "sp11",
+            "pa6", "ui_coin", "pa5", "pa3", "ui_dice", "ui_book", "sp9", "ui_star", "el0", "el1", "el2", "el3", "el4", "el5", "el6", "el7"};
+    static final String[] TAB = {"Destruction", "Survie", "Savoir", "Pouvoirs"};
+    static final int[][] TAB_NODES = {{0, 1, 3, 2, 4, 5}, {6, 7, 8, 10, 9}, {12, 13, 14, 15, 16, 17, 19}, {11, 18, 20, 21, 22, 23, 24, 25, 26, 27}};
+    static final int ADN_PRICE = 60;
+
+    static int talentCost(int i, int rank) { return TALENT_BASE[i] * (rank + 1); }
+
+    // ------------------------------------------------------------ reliques
+    static final int N_RELIC = 14;
+    static final String[] RELIC = {"Anneau du sage", "Bottes du vent", "Grimoire ancien", "Amulette de vie", "Bourse du marchand", "Loupe arcanique",
+            "Orbe du néant", "Sablier fêlé", "Cœur du tréant", "Couronne de la liche", "Corne du démon", "Noyau du gardien", "Larme du titan", "Plume de phénix"};
+    static final String[] RELIC_DESC = {"+15 % d'expérience.", "+12 % de vitesse.", "−10 % de temps de recharge.", "+30 vie max et +0,5 vie/s.",
+            "+25 % de pièces gagnées.", "+15 % de zone d'effet.", "+1 projectile.", "+25 % de durée des effets.",
+            "+20 vie max et +1,5 vie/s.", "+10 % de critique. Ombre et glace +20 %.", "+25 % de dégâts, mais −15 % de vie max.",
+            "−3 dégâts subis. Commence avec le Bouclier divin.", "Les ennemis gelés subissent +50 %. Glace et eau +20 %.", "Ressuscite une fois par partie."};
+    /** Prix : positif = pieces, negatif = gemmes, 0 = butin de boss. */
+    static final int[] RELIC_PRICE = {400, 400, 800, 600, 500, 800, -40, -40, 0, 0, 0, 0, 0, -60};
+    /** Relique lachee par le boss de chaque royaume. */
+    static final int[] REALM_RELIC = {11, 8, 10, 9, 12};
+    static final int RELIC_SLOTS = 3;
+
+    // ------------------------------------------------------------ classes
+    static final int N_CLASS = 6;
+    static final String[] CLASS = {"Archimage", "Pyromancien", "Cryomancienne", "Tempestaire", "Ombremage", "Druide"};
+    static final String[] CLASS_DESC = {"Équilibré. +10 % à tous les dégâts. Projectile arcane niveau 2.", "Feu et terre +25 %.", "Glace et eau +25 %. Effets +10 % plus longs.",
+            "Foudre et lumière +25 %. +10 % de vitesse.", "Ombre et arcane +25 %. Soigné parfois en tuant.", "Terre et eau +20 %. +30 vie et régénération."};
+    static final int[] CLASS_START = {S_MISSILE, S_FIREBALL, S_SHARDS, S_CHAIN, S_PORTAL, S_QUAKE};
+    /** Prix : positif = pieces, negatif = gemmes. */
+    static final int[] CLASS_PRICE = {0, 600, 600, 1200, -40, 1500};
+    static final int[] CLASS_COL = {0xFFAA82FF, 0xFFFF8C28, 0xFF82E1FF, 0xFFFFF06E, 0xFFE15FFF, 0xFF87F06E};
+    static final int[][] CLASS_ELEM = {{}, {FEU, TERRE}, {GLACE, EAU}, {FOUDRE, LUMIERE}, {OMBRE, ARCANE}, {TERRE, EAU}};
+
+    static int classLevel(int xp) { return Math.min(20, (int) Math.sqrt(xp / 60f)); }
+
+    static String clock(int s) {
+        return (s / 60 < 10 ? "0" : "") + (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+    }
+}

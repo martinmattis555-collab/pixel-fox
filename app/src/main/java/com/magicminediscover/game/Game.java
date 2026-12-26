@@ -1,0 +1,1844 @@
+package com.magicminediscover.game;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Random;
+
+/** Une partie : joueur, sorts, ennemis, boss, evenements, meteo. Aucune dependance a l'affichage. */
+final class Game {
+
+    static final class Enemy {
+        float x, y, hp, maxHp, r, spd, dmg, size, slow, freeze, stun, burn, burnDps, wet, curse, flash, hitCd, kx, ky, anim, cd, st, tx, ty, alpha;
+        int type, beh, state, phase, pat, mark;
+        boolean elite, boss, flip, flying;
+    }
+
+    static final class Shot {
+        float x, y, vx, vy, dmg, r, life, explode, trail;
+        int kind, elem, pierce, spell;
+        boolean homing;
+        Enemy last;
+    }
+
+    static final class EShot {
+        float x, y, vx, vy, dmg, r, life;
+        int elem;
+    }
+
+    static final class Zone {
+        float x, y, r, life, max, dps, pull, implode, tick, t;
+        int kind, elem;
+        boolean follow;
+    }
+
+    static final class Strike {
+        float x, y, r, delay, max, dmg, stun;
+        int kind, elem, spell;
+    }
+
+    static final class Hazard {
+        float x, y, r, delay, max, dmg, life, dps;
+        int elem;
+    }
+
+    static final class Pick {
+        float x, y, vx, vy, val, t;
+        int type;
+        boolean pulled;
+    }
+
+    static final class Fx {
+        float x, y, x2, y2, r, life, max;
+        int kind, col, seed;
+    }
+
+    static final class Decal {
+        float x, y, r, life, max, rot;
+        int kind, col, var;
+    }
+
+    static final class Txt {
+        float x, y, life;
+        int val, col;
+        boolean big;
+    }
+
+    static final int RUN = 0, LEVELUP = 1, DEAD = 2;
+    static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
+    static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
+    static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7;
+    static final int K_METEOR = 0, K_BOLT = 1, K_BEAM = 2, K_GEYSER = 3;
+    static final int PK_XP = 0, PK_COIN = 1, PK_GEM = 2, PK_HEART = 3, PK_MAGNET = 4, PK_CHEST = 5;
+    static final int C_HEAL = 100, C_GOLD = 101, C_PASSIVE = 30;
+    static final int CELL = 300;
+
+    final Save sv;
+    final Audio au;
+    final Particles ps = new Particles();
+    final Random rnd = new Random();
+
+    int realm, cls, state;
+    float viewW = 720, viewH = 1400;
+
+    // joueur
+    float px, py, hp, maxHp, inv, faceX = 1, faceY, anim, hurtFlash, chill, joyX, joyY, xp, time, buffT, orbitA, shieldCd;
+    boolean flip, moving, shieldUp;
+    int level, kills, runCoins, runGems, earned, pendingLv, revives, rerolls;
+    final int[] sp = new int[Data.N_SPELL];
+    final int[] pas = new int[Data.N_PASSIVE];
+    final float[] cd = new float[Data.N_SPELL];
+
+    // statistiques derivees
+    float dmgMul, cdMul, areaMul, durMul, speed, magnet, xpMul, goldMul, crit, critMul, armor, regen, execMul;
+    int projBonus, choices;
+    final float[] elemMul = new float[8];
+    boolean relicTear, lifeSteal;
+
+    final ArrayList<Enemy> enemies = new ArrayList<Enemy>();
+    final ArrayList<Shot> shots = new ArrayList<Shot>();
+    final ArrayList<EShot> eshots = new ArrayList<EShot>();
+    final ArrayList<Zone> zones = new ArrayList<Zone>();
+    final ArrayList<Strike> strikes = new ArrayList<Strike>();
+    final ArrayList<Hazard> hazards = new ArrayList<Hazard>();
+    final ArrayList<Pick> picks = new ArrayList<Pick>();
+    final ArrayList<Fx> fxs = new ArrayList<Fx>();
+    final ArrayList<Decal> decals = new ArrayList<Decal>();
+    final ArrayList<Txt> txts = new ArrayList<Txt>();
+    private final ArrayList<Enemy> freeE = new ArrayList<Enemy>();
+
+    final int[] choice = new int[4];
+    int nChoice;
+
+    // monde
+    float shake, flash, bannerT, dayT, night, weatherT, wAmount, wTarget, stormT, rainT, spawnT, eventT, bossNext, blizT, avaT;
+    int flashCol, bannerCol, weather, bossCount, stamp;
+    String banner = "";
+    Enemy boss;
+    boolean bossKilled, newRecord, relicFound, hinted;
+    boolean shrineOn;
+    float shrineX, shrineY, shrineT, shrineHold;
+    final long[] broken = new long[64];
+    int nBroken;
+
+    Game(Save sv, Audio au) {
+        this.sv = sv;
+        this.au = au;
+    }
+
+    // ------------------------------------------------------------------ depart
+
+    void start(int realmIndex) {
+        realm = realmIndex;
+        cls = sv.cls;
+        enemies.clear();
+        shots.clear();
+        eshots.clear();
+        zones.clear();
+        strikes.clear();
+        hazards.clear();
+        picks.clear();
+        fxs.clear();
+        decals.clear();
+        txts.clear();
+        ps.clear();
+        Arrays.fill(sp, 0);
+        Arrays.fill(pas, 0);
+        Arrays.fill(cd, 0.4f);
+        px = py = 0;
+        level = 1;
+        xp = 0;
+        kills = runCoins = runGems = earned = pendingLv = 0;
+        time = 0;
+        inv = 1f;
+        chill = buffT = hurtFlash = shake = flash = bannerT = 0;
+        faceX = 1;
+        faceY = 0;
+        flip = false;
+        boss = null;
+        bossKilled = newRecord = relicFound = false;
+        hinted = sv.runs >= 2;
+        bossNext = Data.BOSS_TIME;
+        bossCount = 0;
+        spawnT = 0.5f;
+        eventT = 38;
+        shrineOn = false;
+        dayT = rnd.nextFloat() * 40;
+        weather = 0;
+        wAmount = wTarget = 0;
+        weatherT = 30 + rnd.nextFloat() * 30;
+        nBroken = 0;
+        shieldUp = false;
+        shieldCd = 0;
+        sp[Data.S_MISSILE] = 1;
+        sp[Data.CLASS_START[cls]] = cls == 0 ? 2 : 1;
+        if (sv.talent[Data.T_GAS] > 0) sp[Data.S_MIASMA] = Math.max(1, sp[Data.S_MIASMA]);
+        if (sv.talent[Data.T_SAT] > 0) sp[Data.S_BOULDER] = Math.max(1, sp[Data.S_BOULDER]);
+        if (sv.equipped(11)) sp[Data.S_SHIELD] = Math.max(1, sp[Data.S_SHIELD]);
+        revives = sv.talent[Data.T_REVIVE] + (sv.equipped(13) ? 1 : 0);
+        rerolls = 1 + sv.talent[Data.T_REROLL];
+        choices = 3 + sv.talent[Data.T_CHOICE];
+        recalc();
+        hp = maxHp;
+        pendingLv = sv.talent[Data.T_SCHOLAR];
+        level += pendingLv;
+        state = RUN;
+        say(Data.REALM[realm], Data.REALM_ACCENT[realm]);
+        if (pendingLv > 0) rollChoices();
+    }
+
+    void recalc() {
+        int[] t = sv.talent;
+        int cl = Data.classLevel(sv.clsXp[cls]);
+        dmgMul = 1 + 0.05f * t[Data.T_POWER] + 0.10f * pas[Data.P_POWER] + 0.02f * cl + (cls == 0 ? 0.10f : 0);
+        crit = 0.05f + 0.03f * t[Data.T_CRIT] + 0.06f * pas[Data.P_CRIT];
+        critMul = 2f + 0.15f * t[Data.T_BRUTAL];
+        areaMul = 1 + 0.05f * t[Data.T_AREA] + 0.09f * pas[Data.P_AREA];
+        projBonus = t[Data.T_MULTI];
+        execMul = 1 + 0.10f * t[Data.T_EXEC];
+        float hpBase = 100 + 10 * t[Data.T_VITA] + 2 * cl + (cls == 5 ? 30 : 0);
+        regen = 0.3f * t[Data.T_REGEN] + 0.3f * pas[Data.P_VITA] + (cls == 5 ? 0.8f : 0);
+        armor = t[Data.T_ARMOR];
+        speed = 165f * (1 + 0.03f * t[Data.T_SPEED] + 0.07f * pas[Data.P_SPEED] + (cls == 3 ? 0.10f : 0));
+        xpMul = 1 + 0.05f * t[Data.T_WISDOM] + 0.08f * pas[Data.P_WISDOM];
+        goldMul = 1 + 0.08f * t[Data.T_FORTUNE];
+        magnet = 75f * (1 + 0.12f * t[Data.T_MAGNET] + 0.25f * pas[Data.P_MAGNET]);
+        cdMul = (1 - 0.03f * t[Data.T_HASTE]) * (1 - 0.06f * pas[Data.P_HASTE]);
+        durMul = 1 + (cls == 2 ? 0.10f : 0);
+        for (int e = 0; e < 8; e++) elemMul[e] = 1 + 0.06f * t[Data.T_ELEM + e];
+        for (int e : Data.CLASS_ELEM[cls]) elemMul[e] += cls == 5 ? 0.20f : 0.25f;
+        relicTear = false;
+        lifeSteal = cls == 4;
+        float hpMul = 1 + 0.15f * pas[Data.P_VITA];
+        for (int r : sv.equip) {
+            switch (r) {
+                case 0: xpMul += 0.15f; break;
+                case 1: speed *= 1.12f; break;
+                case 2: cdMul *= 0.90f; break;
+                case 3: hpBase += 30; regen += 0.5f; break;
+                case 4: goldMul += 0.25f; break;
+                case 5: areaMul += 0.15f; break;
+                case 6: projBonus += 1; break;
+                case 7: durMul += 0.25f; break;
+                case 8: hpBase += 20; regen += 1.5f; break;
+                case 9: crit += 0.10f; elemMul[Data.OMBRE] += 0.20f; elemMul[Data.GLACE] += 0.20f; break;
+                case 10: dmgMul += 0.25f; hpMul *= 0.85f; break;
+                case 11: armor += 3; break;
+                case 12: relicTear = true; elemMul[Data.GLACE] += 0.20f; elemMul[Data.EAU] += 0.20f; break;
+                default: break;
+            }
+        }
+        float old = maxHp;
+        maxHp = hpBase * hpMul;
+        if (old > 0 && maxHp > old) hp += maxHp - old;
+    }
+
+    float need() {
+        return 4 + 3f * level + 0.35f * level * level;
+    }
+
+    void say(String s, int color) {
+        banner = s;
+        bannerT = 2.6f;
+        bannerCol = color;
+    }
+
+    private float fs() {
+        return 1 + level * 0.03f;
+    }
+
+    // ------------------------------------------------------------------ outils
+
+    private Enemy nearest(float x, float y, float range, int skipMark) {
+        float best = range * range;
+        Enemy out = null;
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            if (e.hp <= 0 || (skipMark != 0 && e.mark == skipMark)) continue;
+            float dx = e.x - x, dy = e.y - y, d = dx * dx + dy * dy;
+            if (d < best) {
+                best = d;
+                out = e;
+            }
+        }
+        return out;
+    }
+
+    private Enemy randomEnemy(float range) {
+        int n = enemies.size();
+        if (n == 0) return null;
+        for (int k = 0; k < 12; k++) {
+            Enemy e = enemies.get(rnd.nextInt(n));
+            float dx = e.x - px, dy = e.y - py;
+            if (e.hp > 0 && dx * dx + dy * dy < range * range) return e;
+        }
+        return nearest(px, py, range, 0);
+    }
+
+    private float rf(float a, float b) {
+        return a + rnd.nextFloat() * (b - a);
+    }
+
+    void fx(int kind, float x, float y, float x2, float y2, float r, float life, int col) {
+        if (fxs.size() > 90) return;
+        Fx f = new Fx();
+        f.kind = kind;
+        f.x = x;
+        f.y = y;
+        f.x2 = x2;
+        f.y2 = y2;
+        f.r = r;
+        f.life = f.max = life;
+        f.col = col;
+        f.seed = rnd.nextInt(10000);
+        fxs.add(f);
+    }
+
+    void decal(int kind, float x, float y, float r, float life, int col) {
+        if (decals.size() > 70) decals.remove(0);
+        Decal d = new Decal();
+        d.kind = kind;
+        d.x = x;
+        d.y = y;
+        d.r = r;
+        d.life = d.max = life;
+        d.col = col;
+        d.rot = rnd.nextFloat() * 360;
+        d.var = rnd.nextInt(3);
+        decals.add(d);
+    }
+
+    private void text(float x, float y, float val, int col, boolean big) {
+        if (!sv.numbers || val < 1) return;
+        if (txts.size() > 44) txts.remove(0);
+        Txt t = new Txt();
+        t.x = x + rf(-8, 8);
+        t.y = y;
+        t.val = (int) val;
+        t.col = col;
+        t.big = big;
+        t.life = 0.7f;
+        txts.add(t);
+    }
+
+    /** Gerbe de particules autour d'un point. */
+    void burst(float x, float y, int n, float v0, float v1, float life, float s0, float s1, int spr, int pal, boolean add, float grav, float drag) {
+        for (int i = 0; i < n; i++) {
+            double a = rnd.nextDouble() * Math.PI * 2;
+            float v = rf(v0, v1);
+            int k = ps.spawn(x, y, (float) Math.cos(a) * v, (float) Math.sin(a) * v, life * rf(0.7f, 1.2f), s0 * rf(0.7f, 1.2f), s1, spr, pal, add);
+            if (k < 0) return;
+            ps.grav[k] = grav;
+            ps.drag[k] = drag;
+            ps.rot[k] = (float) Math.toDegrees(a);
+            if (spr != Assets.STREAK && spr != Assets.SHARD) ps.spin[k] = rf(-200, 200);
+        }
+    }
+
+    /** Effet visuel d'impact selon l'element. */
+    void elemBurst(float x, float y, float r, int elem, boolean big) {
+        int c = Pal.ELEM + elem, l = Pal.LIGHT + elem;
+        int n = big ? 14 : 7;
+        fx(FX_RING, x, y, 0, 0, r, 0.32f, c);
+        switch (elem) {
+            case Data.FEU:
+                burst(x, y, n, 20, r * 1.6f, 0.45f, r * 0.55f, r * 0.15f, Assets.FLAME + rnd.nextInt(2), c, false, -120, 2.5f);
+                burst(x, y, n / 2, 10, r, 0.35f, r * 0.4f, r * 0.1f, Assets.FLAME, Pal.LIGHT + Data.FEU, false, -140, 2.5f);
+                burst(x, y, n / 2, 20, r, 0.7f, r * 0.5f, r * 0.8f, Assets.PUFF, Pal.DARK, false, -30, 2f);
+                decal(D_SCORCH, x, y, r * 0.8f, 7, Pal.INK);
+                break;
+            case Data.GLACE:
+                burst(x, y, n, r * 1.5f, r * 3.2f, 0.35f, 34, 10, Assets.SHARD, l, false, 0, 3f);
+                burst(x, y, n / 2, 10, r, 0.5f, 20, 4, Assets.STAR, Pal.WHITE, true, 0, 2f);
+                decal(D_FROST, x, y, r * 0.9f, 5, l);
+                break;
+            case Data.FOUDRE:
+                burst(x, y, n, r * 2f, r * 4f, 0.2f, 40, 8, Assets.STREAK, c, true, 0, 2f);
+                fx(FX_SHOCK, x, y, 0, 0, r * 0.7f, 0.12f, l);
+                break;
+            case Data.EAU:
+                burst(x, y, n + 4, r * 1.2f, r * 2.6f, 0.45f, 16, 5, Assets.DROP, c, false, 260, 1.5f);
+                decal(D_PUDDLE, x, y, r * 0.7f, 5, c);
+                break;
+            case Data.TERRE:
+                burst(x, y, n, r * 1.2f, r * 2.8f, 0.5f, 18, 8, Assets.CHIP, c, false, 420, 1.2f);
+                burst(x, y, n / 2, 20, r, 0.6f, r * 0.5f, r * 0.9f, Assets.PUFF, Pal.GREY, false, -20, 2f);
+                decal(D_CRACK, x, y, r * 0.9f, 8, Pal.INK);
+                break;
+            case Data.OMBRE:
+                burst(x, y, n, 20, r * 1.3f, 0.6f, r * 0.5f, r * 0.9f, Assets.PUFF, Pal.INK, false, -20, 2.2f);
+                burst(x, y, n / 2, r, r * 2.4f, 0.4f, 16, 3, Assets.DOT, c, true, 0, 2.5f);
+                break;
+            case Data.LUMIERE:
+                burst(x, y, n, r * 1.5f, r * 3f, 0.35f, 46, 10, Assets.STREAK, Pal.WHITE, true, 0, 2.5f);
+                burst(x, y, n / 2, 10, r, 0.5f, 26, 4, Assets.STAR, l, true, 0, 2f);
+                fx(FX_SHOCK, x, y, 0, 0, r * 0.8f, 0.14f, l);
+                break;
+            default:
+                burst(x, y, n, r, r * 2.2f, 0.5f, 22, 6, Assets.RUNE + rnd.nextInt(8), c, true, 0, 2.5f);
+                burst(x, y, n / 2, 10, r, 0.4f, 24, 4, Assets.STAR, l, true, 0, 2f);
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ degats
+
+    void hurt(Enemy e, float dmg, int elem) {
+        if (e.hp <= 0) return;
+        float m = dmgMul * elemMul[elem] * (buffT > 0 ? 1.3f : 1f);
+        if (e.curse > 0) m *= 1.25f;
+        if (elem == Data.FOUDRE && e.wet > 0) m *= 1.5f;
+        if (e.freeze > 0) {
+            if (relicTear) m *= 1.5f;
+            if (elem == Data.TERRE) {
+                m *= 2f;
+                e.freeze = 0;
+                burst(e.x, e.y - e.r, 6, 80, 200, 0.3f, 26, 8, Assets.SHARD, Pal.LIGHT + Data.GLACE, false, 0, 3f);
+            }
+        }
+        if (e.elite || e.boss) m *= execMul;
+        boolean cr = rnd.nextFloat() < crit + (elem == Data.LUMIERE ? 0.15f : 0f);
+        if (cr) m *= critMul;
+        float d = dmg * m;
+        e.hp -= d;
+        e.flash = 0.1f;
+        switch (elem) {
+            case Data.FEU:
+                e.burn = 3f;
+                e.burnDps = Math.max(e.burnDps, d * 0.2f);
+                break;
+            case Data.GLACE: e.slow = Math.max(e.slow, 2f); break;
+            case Data.EAU: e.wet = 5f; break;
+            case Data.OMBRE: e.curse = 4f; break;
+            default: break;
+        }
+        text(e.x, e.y - e.size * 0.7f, d, cr ? Pal.GOLD : Pal.WHITE, cr);
+        au.play(Audio.HIT, 0.25f);
+    }
+
+    private void dot(Enemy e, float dmg, int elem) {
+        if (e.hp <= 0) return;
+        float m = dmgMul * elemMul[elem] * (buffT > 0 ? 1.3f : 1f);
+        if (e.curse > 0) m *= 1.25f;
+        if (e.elite || e.boss) m *= execMul;
+        e.hp -= dmg * m;
+    }
+
+    void explode(float x, float y, float r, float dmg, int elem, boolean big) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            float dx = e.x - x, dy = e.y - y, rr = r + e.r;
+            if (dx * dx + dy * dy < rr * rr) {
+                hurt(e, dmg, elem);
+                if (!e.boss) {
+                    float d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+                    e.kx += dx / d * 90;
+                    e.ky += dy / d * 90;
+                }
+            }
+        }
+        elemBurst(x, y, r, elem, big);
+        if (big) {
+            shake = Math.max(shake, 0.25f);
+            breakDecor(x, y, r);
+            au.play(elem == Data.FEU || elem == Data.TERRE ? Audio.BOOM : Audio.ELEM_SFX[elem], 0.7f);
+        }
+    }
+
+    private void chain(float x, float y, int jumps, float dmg, float firstRange) {
+        stamp++;
+        float cx = x, cy = y;
+        for (int j = 0; j < jumps; j++) {
+            Enemy e = nearest(cx, cy, j == 0 ? firstRange : 170, stamp);
+            if (e == null) break;
+            e.mark = stamp;
+            hurt(e, dmg, Data.FOUDRE);
+            fx(FX_BOLT, cx, cy - (j == 0 ? 24 : 0), e.x, e.y - e.r, 0, 0.16f, Pal.ELEM + Data.FOUDRE);
+            burst(e.x, e.y - e.r, 3, 80, 220, 0.18f, 26, 6, Assets.STREAK, Pal.LIGHT + Data.FOUDRE, true, 0, 2f);
+            cx = e.x;
+            cy = e.y - e.r;
+        }
+    }
+
+    private void hitPlayer(float dmg, int elem) {
+        if (inv > 0 || state != RUN) return;
+        if (shieldUp) {
+            shieldUp = false;
+            shieldCd = Data.cd(Data.S_SHIELD, sp[Data.S_SHIELD]) * cdMul;
+            inv = 0.5f;
+            int lv = sp[Data.S_SHIELD];
+            explode(px, py, Data.area(Data.S_SHIELD, lv) * areaMul, Data.dmg(Data.S_SHIELD, lv), Data.LUMIERE, true);
+            au.play(Audio.SHIELD);
+            return;
+        }
+        float d = Math.max(1f, dmg - armor);
+        hp -= d;
+        inv = 0.55f;
+        hurtFlash = 0.35f;
+        shake = Math.max(shake, 0.2f);
+        au.play(Audio.HURT);
+        burst(px, py - 30, 6, 60, 180, 0.35f, 14, 4, Assets.DOT, Pal.RED, false, 300, 1f);
+        if (hp <= 0) {
+            if (revives > 0 || sv.potions > 0) {
+                if (revives > 0) revives--;
+                else {
+                    sv.potions--;
+                    sv.save();
+                }
+                hp = maxHp * 0.5f;
+                inv = 2.5f;
+                explode(px, py, 260, 150 + 20 * level, Data.LUMIERE, true);
+                say("Résurrection !", Pal.C[Pal.GOLD]);
+                au.play(Audio.LEGEND);
+            } else {
+                finish();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ decors
+
+    static int hash(int x, int y) {
+        int h = x * 73856093 ^ y * 19349663;
+        h ^= h >>> 13;
+        h *= 0x5bd1e995;
+        h ^= h >>> 15;
+        return h;
+    }
+
+    static long cellKey(int cx, int cy) {
+        return ((long) cx << 32) ^ (cy & 0xFFFFFFFFL);
+    }
+
+    /** Decor de la cellule : renvoie -1 (rien) ou 0/1 (modele) et remplit out = {x, y}. */
+    static int decorAt(int cx, int cy, float[] out) {
+        int h = hash(cx * 7 + 3, cy * 13 + 5);
+        if ((h & 255) > 80 || (cx == 0 && cy == 0)) return -1;
+        out[0] = cx * CELL + 40 + ((h >>> 8) & 127) * (CELL - 80) / 127f;
+        out[1] = cy * CELL + 40 + ((h >>> 15) & 127) * (CELL - 80) / 127f;
+        return (h >>> 22) & 1;
+    }
+
+    boolean isBroken(long key) {
+        for (int i = 0; i < nBroken; i++) if (broken[i] == key) return true;
+        return false;
+    }
+
+    private final float[] tmp2 = new float[2];
+
+    private void breakDecor(float x, float y, float r) {
+        int c0 = (int) Math.floor((x - r) / CELL), c1 = (int) Math.floor((x + r) / CELL);
+        int r0 = (int) Math.floor((y - r) / CELL), r1 = (int) Math.floor((y + r) / CELL);
+        for (int cy = r0; cy <= r1; cy++) {
+            for (int cx = c0; cx <= c1; cx++) {
+                if (decorAt(cx, cy, tmp2) < 0) continue;
+                float dx = tmp2[0] - x, dy = tmp2[1] - y;
+                long key = cellKey(cx, cy);
+                if (dx * dx + dy * dy < r * r && !isBroken(key)) {
+                    broken[nBroken % broken.length] = key;
+                    nBroken = Math.min(nBroken + 1, broken.length);
+                    burst(tmp2[0], tmp2[1] - 40, 14, 80, 300, 0.6f, 22, 8, Assets.CHIP, Pal.INK, false, 500, 1f);
+                    burst(tmp2[0], tmp2[1] - 30, 5, 20, 80, 0.7f, 50, 90, Assets.PUFF, Pal.GREY, false, -20, 2f);
+                    decal(D_SPLAT, tmp2[0], tmp2[1], 46, 14, Pal.INK);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ apparition des ennemis
+
+    Enemy spawn(int type, float x, float y, boolean elite) {
+        Enemy e = freeE.isEmpty() ? new Enemy() : freeE.remove(freeE.size() - 1);
+        float[] d = Data.EN[type];
+        boolean bs = type >= Data.N_ENEMY;
+        float mul = Data.REALM_MUL[realm] * (1 + time / 110f + (time / 400f) * (time / 400f));
+        e.type = type;
+        e.x = x;
+        e.y = y;
+        e.maxHp = d[0] * (bs ? Data.REALM_MUL[realm] * (1 + bossCount * 0.9f) * (1 + time / 400f) : mul) * (elite ? 6f : 1f);
+        e.hp = e.maxHp;
+        e.spd = d[1] * rf(0.92f, 1.08f);
+        e.dmg = d[2] * (elite ? 1.5f : 1f);
+        e.r = d[3] * (elite ? 1.3f : 1f);
+        e.beh = (int) d[5];
+        e.size = d[6] * (elite ? 1.35f : 1f);
+        e.flying = d[7] > 0;
+        e.elite = elite;
+        e.boss = bs;
+        e.slow = e.freeze = e.stun = e.burn = e.burnDps = e.wet = e.curse = e.flash = e.hitCd = e.kx = e.ky = e.st = 0;
+        e.anim = rnd.nextFloat() * 2;
+        e.cd = rf(1f, 2.5f);
+        e.state = e.phase = e.pat = e.mark = 0;
+        e.alpha = 1;
+        e.flip = false;
+        enemies.add(e);
+        return e;
+    }
+
+    private void spawnRing(int type, boolean elite) {
+        double a = rnd.nextDouble() * Math.PI * 2;
+        float d = (float) Math.hypot(viewW, viewH) / 2f + 50;
+        spawn(type, px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d, elite);
+    }
+
+    private int unlocked() {
+        int n = 0;
+        for (int i = 0; i < Data.ROSTER_T.length; i++) if (time >= Data.ROSTER_T[i]) n = i + 1;
+        return n;
+    }
+
+    private int pickType() {
+        int n = unlocked();
+        int k = n - 1 - (int) (Math.abs(rnd.nextGaussian()) * 1.6);
+        if (rnd.nextInt(4) == 0) k = rnd.nextInt(n);
+        return Data.ROSTER[realm][Math.max(0, Math.min(n - 1, k))];
+    }
+
+    private void spawning(float dt) {
+        spawnT -= dt;
+        int cap = Math.min(320, 50 + (int) (time * 0.9f));
+        if (spawnT <= 0) {
+            float iv = Math.max(0.3f, 0.9f - time / 450f);
+            if (boss != null) iv *= 1.8f;
+            if (night > 0.5f) iv *= 0.85f;
+            spawnT = iv;
+            int n = 1 + (int) (time / 150f);
+            for (int i = 0; i < n && enemies.size() < cap; i++) spawnRing(pickType(), false);
+        }
+        if (time >= bossNext && boss == null) {
+            bossNext += Data.BOSS_TIME;
+            double a = rnd.nextDouble() * Math.PI * 2;
+            boss = spawn(Data.REALM_BOSS[realm], px + (float) Math.cos(a) * 520, py + (float) Math.sin(a) * 520, false);
+            boss.cd = 2.5f;
+            say(Data.ENEMY[boss.type] + " approche !", Pal.C[Pal.RED]);
+            au.play(Audio.BOSS, 1f);
+            shake = 0.5f;
+        }
+        eventT -= dt;
+        if (eventT <= 0) {
+            eventT = 42 + rnd.nextFloat() * 10;
+            event();
+        }
+    }
+
+    private void event() {
+        int r = rnd.nextInt(100);
+        if (r < 30) {
+            int n = 22 + (int) (time / 9f);
+            int type = Data.ROSTER[realm][Math.min(unlocked() - 1, rnd.nextInt(2))];
+            float d = (float) Math.hypot(viewW, viewH) / 2f + 40;
+            for (int i = 0; i < n && enemies.size() < 360; i++) {
+                double a = i * Math.PI * 2 / n;
+                spawn(type, px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d, false);
+            }
+            say("Une horde approche !", Pal.C[Pal.RED]);
+            au.play(Audio.BOSS, 0.5f);
+        } else if (r < 50) {
+            spawnRing(Data.ROSTER[realm][unlocked() - 1], true);
+            say("Un élite rôde...", Pal.C[Pal.GOLD]);
+        } else if (r < 68 && !shrineOn) {
+            double a = rnd.nextDouble() * Math.PI * 2;
+            shrineOn = true;
+            shrineX = px + (float) Math.cos(a) * 430;
+            shrineY = py + (float) Math.sin(a) * 430;
+            shrineT = 40;
+            shrineHold = 0;
+            say("Un sanctuaire est apparu", Data.REALM_ACCENT[realm]);
+            au.play(Audio.LIGHT);
+        } else if (r < 84) {
+            double a = rnd.nextDouble() * Math.PI * 2;
+            pick(PK_CHEST, px + (float) Math.cos(a) * 400, py + (float) Math.sin(a) * 400, 1);
+            say("Un coffre est apparu !", Pal.C[Pal.GOLD]);
+            au.play(Audio.COIN);
+        } else {
+            for (int i = 0; i < 10; i++) {
+                double a = rnd.nextDouble() * Math.PI * 2;
+                float d = rf(0, 300);
+                hazard(px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d, 80, 0.9f + i * 0.45f, 18 * Data.REALM_MUL[realm], Data.FEU);
+            }
+            say("Pluie de météores !", Pal.C[Pal.ELEM + Data.FEU]);
+        }
+    }
+
+    void hazard(float x, float y, float r, float delay, float dmg, int elem) {
+        Hazard h = new Hazard();
+        h.x = x;
+        h.y = y;
+        h.r = r;
+        h.delay = h.max = delay;
+        h.dmg = dmg;
+        h.elem = elem;
+        hazards.add(h);
+    }
+
+    void pick(int type, float x, float y, float val) {
+        if (type == PK_XP && picks.size() > 380) {
+            Pick p = picks.get(rnd.nextInt(picks.size()));
+            if (p.type == PK_XP) {
+                p.val += val;
+                return;
+            }
+        }
+        Pick p = new Pick();
+        p.type = type;
+        p.x = x;
+        p.y = y;
+        p.val = val;
+        double a = rnd.nextDouble() * Math.PI * 2;
+        p.vx = (float) Math.cos(a) * 60;
+        p.vy = (float) Math.sin(a) * 60;
+        picks.add(p);
+    }
+
+    private void eshot(float x, float y, double a, float spd, float dmg, int elem) {
+        if (eshots.size() > 160) return;
+        EShot s = new EShot();
+        s.x = x;
+        s.y = y;
+        s.vx = (float) Math.cos(a) * spd;
+        s.vy = (float) Math.sin(a) * spd;
+        s.dmg = dmg;
+        s.r = 9;
+        s.life = 4.5f;
+        s.elem = elem;
+        eshots.add(s);
+    }
+
+    // ------------------------------------------------------------------ sorts
+
+    private Shot shot(int kind, int spell, double a, float spd, float dmg, float r, float life) {
+        Shot s = new Shot();
+        s.kind = kind;
+        s.spell = spell;
+        s.elem = Data.SPELL_ELEM[spell];
+        s.x = px;
+        s.y = py - 26;
+        s.vx = (float) Math.cos(a) * spd;
+        s.vy = (float) Math.sin(a) * spd;
+        s.dmg = dmg;
+        s.r = r;
+        s.life = life;
+        shots.add(s);
+        return s;
+    }
+
+    private void zone(int kind, int elem, float x, float y, float r, float life, float dps) {
+        Zone z = new Zone();
+        z.kind = kind;
+        z.elem = elem;
+        z.x = x;
+        z.y = y;
+        z.r = r;
+        z.life = z.max = life;
+        z.dps = dps;
+        zones.add(z);
+    }
+
+    private Strike strike(int kind, int spell, float x, float y, float r, float delay, float dmg) {
+        Strike s = new Strike();
+        s.kind = kind;
+        s.spell = spell;
+        s.elem = Data.SPELL_ELEM[spell];
+        s.x = x;
+        s.y = y;
+        s.r = r;
+        s.delay = s.max = delay;
+        s.dmg = dmg;
+        strikes.add(s);
+        return s;
+    }
+
+    private void cast(float dt) {
+        for (int s = 0; s < Data.N_SPELL; s++) {
+            int lv = sp[s];
+            if (lv <= 0 || s == Data.S_BOULDER || s == Data.S_SHIELD || s == Data.F_PLASMA || s == Data.F_BLIZZARD || s == Data.F_AVALANCHE) continue;
+            cd[s] -= dt;
+            if (cd[s] > 0) continue;
+            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul;
+            else cd[s] = 0.25f;
+        }
+        if (sp[Data.S_SHIELD] > 0 && !shieldUp) {
+            shieldCd -= dt;
+            if (shieldCd <= 0) {
+                shieldUp = true;
+                au.play(Audio.SHIELD, 0.5f);
+            }
+        }
+    }
+
+    private boolean castSpell(int s, int lv) {
+        float dmg = Data.dmg(s, lv), area = Data.area(s, lv) * areaMul, dur = Data.dur(s, lv) * durMul;
+        int n = Data.cnt(s, lv);
+        int el = Data.SPELL_ELEM[s];
+        switch (s) {
+            case Data.S_MISSILE: {
+                Enemy e = nearest(px, py, 430, 0);
+                if (e == null) return false;
+                n += projBonus;
+                double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
+                for (int j = 0; j < n; j++) {
+                    Shot sh = shot(0, s, a + (j - (n - 1) / 2f) * 0.3, 520, dmg, 7, 1.1f);
+                    sh.homing = true;
+                }
+                au.play(Audio.ARCANE, 0.35f);
+                return true;
+            }
+            case Data.S_FIREBALL: {
+                Enemy e = nearest(px, py, 460, 0);
+                if (e == null) return false;
+                n += projBonus;
+                double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
+                for (int j = 0; j < n; j++) shot(1, s, a + (j - (n - 1) / 2f) * 0.28, 330, dmg, 9, 1.6f).explode = area;
+                au.play(Audio.FIRE, 0.6f);
+                return true;
+            }
+            case Data.S_METEOR: {
+                if (enemies.isEmpty()) return false;
+                for (int j = 0; j < n; j++) {
+                    Enemy e = randomEnemy(520);
+                    if (e == null) return j > 0;
+                    strike(K_METEOR, s, e.x + rf(-20, 20), e.y + rf(-20, 20), area, 0.8f + j * 0.15f, dmg);
+                }
+                return true;
+            }
+            case Data.S_SHARDS: {
+                Enemy e = nearest(px, py, 420, 0);
+                if (e == null) return false;
+                n += projBonus;
+                double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
+                float spread = 0.16f;
+                for (int j = 0; j < n; j++) shot(2, s, a + (j - (n - 1) / 2f) * spread, 480, dmg, 6, 0.9f).pierce = 2;
+                au.play(Audio.ICE, 0.4f);
+                return true;
+            }
+            case Data.S_NOVA: {
+                if (nearest(px, py, area + 40, 0) == null) return false;
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - px, dy = e.y - py, rr = area + e.r;
+                    if (dx * dx + dy * dy < rr * rr) {
+                        hurt(e, dmg, el);
+                        e.freeze = Math.max(e.freeze, e.boss ? dur * 0.3f : dur);
+                    }
+                }
+                fx(FX_NOVA, px, py, 0, 0, area, 0.4f, Pal.LIGHT + Data.GLACE);
+                elemBurst(px, py, area * 0.6f, el, true);
+                au.play(Audio.ICE, 0.8f);
+                return true;
+            }
+            case Data.S_CHAIN: {
+                if (nearest(px, py, 360, 0) == null) return false;
+                chain(px, py, n, dmg, 360);
+                au.play(Audio.ZAP, 0.6f);
+                return true;
+            }
+            case Data.S_STORM: {
+                if (enemies.isEmpty()) return false;
+                boolean any = false;
+                for (int j = 0; j < n; j++) {
+                    Enemy e = randomEnemy(440);
+                    if (e == null) break;
+                    Strike k = strike(K_BOLT, s, e.x, e.y, area, 0.05f + j * 0.08f, dmg);
+                    k.stun = 0.3f;
+                    any = true;
+                }
+                return any;
+            }
+            case Data.S_WAVE: {
+                Enemy t = nearest(px, py, area, 0);
+                if (t == null) return false;
+                double a = Math.atan2(t.y - py, t.x - px);
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - px, dy = e.y - py, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+                    if (d < area + e.r && (dx * ca + dy * sa) / d > 0.55f) {
+                        hurt(e, dmg, el);
+                        if (!e.boss) {
+                            e.kx += dx / d * 300;
+                            e.ky += dy / d * 300;
+                        }
+                    }
+                }
+                fx(FX_SLASH, px, py - 20, (float) a, 0, area, 0.4f, Pal.ELEM + Data.EAU);
+                for (int i = 0; i < 10; i++) {
+                    double b = a + rf(-0.9f, 0.9f);
+                    int k = ps.spawn(px, py - 20, (float) Math.cos(b) * rf(200, 520), (float) Math.sin(b) * rf(200, 520), 0.5f, 16, 4, Assets.DROP, Pal.LIGHT + Data.EAU, false);
+                    if (k >= 0) ps.drag[k] = 2f;
+                }
+                au.play(Audio.WATER, 0.7f);
+                return true;
+            }
+            case Data.S_WHIRL: {
+                boolean any = false;
+                for (int j = 0; j < n; j++) {
+                    Enemy e = j == 0 ? nearest(px, py, 400, 0) : randomEnemy(400);
+                    if (e == null) break;
+                    zone(Z_WHIRL, el, e.x, e.y, area, dur, dmg);
+                    zones.get(zones.size() - 1).pull = 95;
+                    any = true;
+                }
+                if (any) au.play(Audio.WATER, 0.6f);
+                return any;
+            }
+            case Data.S_QUAKE: {
+                if (nearest(px, py, area + 30, 0) == null) return false;
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - px, dy = e.y - py, rr = area + e.r;
+                    if (dx * dx + dy * dy < rr * rr && !e.flying) {
+                        hurt(e, dmg, el);
+                        e.stun = Math.max(e.stun, e.boss ? dur * 0.3f : dur);
+                    }
+                }
+                fx(FX_RING, px, py, 0, 0, area, 0.4f, Pal.ELEM + Data.TERRE);
+                decal(D_CRACK, px, py, area * 0.9f, 8, Pal.INK);
+                burst(px, py, 16, area * 1.2f, area * 2.6f, 0.5f, 20, 8, Assets.CHIP, Pal.ELEM + Data.TERRE, false, 300, 1.5f);
+                breakDecor(px, py, area);
+                shake = Math.max(shake, 0.35f);
+                au.play(Audio.QUAKE, 0.8f);
+                return true;
+            }
+            case Data.S_PORTAL: {
+                for (int j = 0; j < n; j++) {
+                    double a = rnd.nextDouble() * Math.PI * 2;
+                    float d = rf(70, 150);
+                    zone(Z_PORTAL, el, px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d * 0.7f, 34, dur, dmg);
+                }
+                au.play(Audio.SHADOW, 0.6f);
+                return true;
+            }
+            case Data.S_MIASMA: {
+                zone(Z_MIASMA, el, px, py, area, dur, dmg * (1 + 0.1f * sv.talent[Data.T_GAS]));
+                au.play(Audio.SHADOW, 0.35f);
+                return true;
+            }
+            case Data.S_BEAM: {
+                if (enemies.isEmpty()) return false;
+                stamp++;
+                boolean any = false;
+                for (int j = 0; j < n; j++) {
+                    Enemy best = null;
+                    for (int i = 0; i < enemies.size(); i++) {
+                        Enemy e = enemies.get(i);
+                        float dx = e.x - px, dy = e.y - py;
+                        if (e.mark != stamp && e.hp > 0 && dx * dx + dy * dy < 480 * 480 && (best == null || e.hp > best.hp)) best = e;
+                    }
+                    if (best == null) break;
+                    best.mark = stamp;
+                    strike(K_BEAM, s, best.x, best.y, area, 0.25f + j * 0.1f, dmg);
+                    any = true;
+                }
+                return any;
+            }
+            case Data.S_SINGULARITY: {
+                Enemy e = nearest(px, py, 400, 0);
+                if (e == null) return false;
+                zone(Z_SING, el, e.x, e.y, area, dur, 5);
+                Zone z = zones.get(zones.size() - 1);
+                z.pull = 150;
+                z.implode = dmg;
+                au.play(Audio.ARCANE, 0.7f);
+                return true;
+            }
+            case Data.F_ERUPTION: {
+                if (enemies.isEmpty()) return false;
+                for (int j = 0; j < 5; j++) {
+                    Enemy e = randomEnemy(460);
+                    if (e == null) break;
+                    strike(K_GEYSER, s, e.x + rf(-30, 30), e.y + rf(-30, 30), area, 0.5f + j * 0.12f, dmg * fs());
+                }
+                return true;
+            }
+            case Data.F_BLACKHOLE: {
+                Enemy e = nearest(px, py, 420, 0);
+                if (e == null) return false;
+                zone(Z_HOLE, el, e.x, e.y, area, dur, 40 * fs());
+                Zone z = zones.get(zones.size() - 1);
+                z.pull = 220;
+                z.implode = dmg * fs();
+                au.play(Audio.SHADOW, 1f);
+                return true;
+            }
+            case Data.F_JUDGMENT: {
+                if (enemies.isEmpty()) return false;
+                for (int j = 0; j < 8; j++) {
+                    Enemy e = randomEnemy(480);
+                    if (e == null) break;
+                    strike(K_BEAM, s, e.x, e.y, area, 0.2f + j * 0.07f, dmg * fs());
+                }
+                au.play(Audio.LIGHT, 0.9f);
+                return true;
+            }
+            default:
+                return true;
+        }
+    }
+
+    private void updateShots(float dt) {
+        for (int i = shots.size() - 1; i >= 0; i--) {
+            Shot s = shots.get(i);
+            if (s.homing) {
+                Enemy e = nearest(s.x, s.y, 220, 0);
+                if (e != null) {
+                    float dx = e.x - s.x, dy = e.y - e.r - s.y, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+                    float v = (float) Math.sqrt(s.vx * s.vx + s.vy * s.vy);
+                    s.vx += dx / d * 1700 * dt;
+                    s.vy += dy / d * 1700 * dt;
+                    float v2 = (float) Math.sqrt(s.vx * s.vx + s.vy * s.vy) + 0.01f;
+                    s.vx *= v / v2;
+                    s.vy *= v / v2;
+                }
+            }
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.life -= dt;
+            s.trail -= dt;
+            if (s.trail <= 0) {
+                s.trail = 0.035f;
+                int k;
+                if (s.kind == 1) k = ps.spawn(s.x, s.y, rf(-20, 20), rf(-20, 20), 0.3f, 22, 4, Assets.FLAME + rnd.nextInt(2), Pal.ELEM + Data.FEU, false);
+                else if (s.kind == 3) k = ps.spawn(s.x, s.y, 0, 0, 0.3f, 16, 2, Assets.DOT, Pal.ELEM + Data.OMBRE, false);
+                else if (s.kind == 0) k = ps.spawn(s.x, s.y, 0, 0, 0.22f, 12, 2, Assets.DOT, Pal.LIGHT + Data.ARCANE, true);
+                else k = -1;
+                if (k >= 0) ps.rot[k] = rnd.nextFloat() * 360;
+            }
+            boolean dead = s.life <= 0;
+            for (int j = 0; j < enemies.size() && !dead; j++) {
+                Enemy e = enemies.get(j);
+                if (e.hp <= 0 || e == s.last) continue;
+                float dx = e.x - s.x, dy = e.y - e.r * 0.8f - s.y, rr = e.r + s.r;
+                if (dx * dx + dy * dy < rr * rr) {
+                    if (s.explode > 0) {
+                        explode(s.x, s.y, s.explode, s.dmg, s.elem, true);
+                        if (s.spell == Data.S_FIREBALL) {
+                            if (sp[Data.S_FIREBALL] >= 3) zone(Z_BURN, Data.FEU, s.x, s.y, s.explode * 0.75f, 2.5f * durMul, s.dmg * 0.3f);
+                            if (sp[Data.F_PLASMA] > 0) chain(s.x, s.y, 4, s.dmg * 0.6f * fs(), 200);
+                        }
+                        dead = true;
+                    } else {
+                        hurt(e, s.dmg, s.elem);
+                        burst(s.x, s.y, 3, 40, 160, 0.25f, 14, 3, s.kind == 2 ? Assets.SHARD : Assets.STAR, Pal.LIGHT + s.elem, s.kind != 2, 0, 3f);
+                        s.last = e;
+                        if (--s.pierce < 0) dead = true;
+                    }
+                }
+            }
+            if (dead) shots.remove(i);
+        }
+    }
+
+    private void updateZones(float dt) {
+        for (int i = zones.size() - 1; i >= 0; i--) {
+            Zone z = zones.get(i);
+            z.life -= dt;
+            z.t += dt;
+            if (z.kind == Z_PORTAL) {
+                z.tick -= dt;
+                if (z.tick <= 0) {
+                    z.tick = 0.45f;
+                    Enemy e = nearest(z.x, z.y, 380, 0);
+                    if (e != null) {
+                        Shot s = shot(3, Data.S_PORTAL, Math.atan2(e.y - e.r - z.y + 20, e.x - z.x), 420, z.dps, 7, 1.2f);
+                        s.x = z.x;
+                        s.y = z.y - 20;
+                    }
+                }
+            } else {
+                float tick = z.dps * dt;
+                for (int j = 0; j < enemies.size(); j++) {
+                    Enemy e = enemies.get(j);
+                    float dx = z.x - e.x, dy = z.y - e.y, rr = z.r + e.r;
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 > rr * rr) continue;
+                    dot(e, tick, z.elem);
+                    if (z.elem == Data.EAU) e.wet = 5f;
+                    else if (z.elem == Data.OMBRE) e.curse = 4f;
+                    else if (z.elem == Data.FEU && e.burn <= 0) {
+                        e.burn = 2f;
+                        e.burnDps = Math.max(e.burnDps, z.dps * 0.5f);
+                    }
+                    if (z.pull > 0 && !e.boss) {
+                        float d = (float) Math.sqrt(d2) + 0.01f;
+                        float mv = Math.min(d, z.pull * dt * (e.elite ? 0.5f : 1f));
+                        e.x += dx / d * mv;
+                        e.y += dy / d * mv;
+                    }
+                }
+                if (rnd.nextFloat() < dt * 14) {
+                    double a = rnd.nextDouble() * Math.PI * 2;
+                    float d = rf(0.2f, 1f) * z.r;
+                    float x = z.x + (float) Math.cos(a) * d, y = z.y + (float) Math.sin(a) * d * 0.8f;
+                    int k;
+                    switch (z.kind) {
+                        case Z_BURN:
+                        case Z_LAVA:
+                            k = ps.spawn(x, y, 0, -50, 0.5f, 30, 6, Assets.FLAME + rnd.nextInt(2), Pal.ELEM + Data.FEU, false);
+                            break;
+                        case Z_WHIRL:
+                            k = ps.spawn(x, y, (float) -Math.sin(a) * 90, (float) Math.cos(a) * 70, 0.5f, 14, 4, Assets.DROP, Pal.LIGHT + Data.EAU, false);
+                            break;
+                        case Z_MIASMA:
+                            k = ps.spawn(x, y, rf(-12, 12), -14, 1.1f, 60, 100, Assets.PUFF, Pal.ELEM + Data.OMBRE, false);
+                            if (k >= 0) ps.a0[k] = 0.45f;
+                            break;
+                        default:
+                            k = ps.spawn(x, y, (z.x - x) * 1.6f, (z.y - y) * 1.6f, 0.5f, 14, 2, Assets.DOT, Pal.LIGHT + z.elem, true);
+                            break;
+                    }
+                }
+            }
+            if (z.life <= 0) {
+                if (z.implode > 0) explode(z.x, z.y, z.r * 0.9f, z.implode, z.elem, true);
+                zones.remove(i);
+            }
+        }
+    }
+
+    private void updateStrikes(float dt) {
+        for (int i = strikes.size() - 1; i >= 0; i--) {
+            Strike s = strikes.get(i);
+            s.delay -= dt;
+            if (s.delay > 0) continue;
+            strikes.remove(i);
+            if (s.kind == K_BOLT) {
+                fx(FX_BOLT, s.x + rf(-60, 60), s.y - 900, s.x, s.y, 0, 0.2f, Pal.ELEM + Data.FOUDRE);
+                flash = Math.max(flash, 0.12f);
+                flashCol = 0xFFFFFFFF;
+            } else if (s.kind == K_BEAM) {
+                fx(FX_BEAM, s.x, s.y, 0, 0, s.r, 0.35f, Pal.LIGHT + Data.LUMIERE);
+            }
+            explode(s.x, s.y, s.r, s.dmg, s.elem, true);
+            if (s.stun > 0) {
+                for (int j = 0; j < enemies.size(); j++) {
+                    Enemy e = enemies.get(j);
+                    float dx = e.x - s.x, dy = e.y - s.y, rr = s.r + e.r;
+                    if (dx * dx + dy * dy < rr * rr && !e.boss) e.stun = Math.max(e.stun, s.stun);
+                }
+            }
+            if (s.kind == K_GEYSER) zone(Z_LAVA, Data.FEU, s.x, s.y, s.r * 0.75f, 4f * durMul, 30 * fs());
+            if (s.spell == Data.F_JUDGMENT) chain(s.x, s.y, 3, s.dmg * 0.4f, 190);
+        }
+    }
+
+    private void updateOrbit(float dt) {
+        int lv = sp[Data.S_BOULDER];
+        if (lv <= 0) return;
+        orbitA += dt * 2.4f;
+        int n = Data.cnt(Data.S_BOULDER, lv) + (projBonus > 0 ? 1 : 0);
+        float rad = Data.area(Data.S_BOULDER, lv) * areaMul;
+        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]);
+        boolean ava = sp[Data.F_AVALANCHE] > 0;
+        avaT -= dt;
+        boolean fire = ava && avaT <= 0;
+        if (fire) avaT = Data.ST[Data.F_AVALANCHE][2];
+        for (int k = 0; k < n; k++) {
+            double a = orbitA + k * Math.PI * 2 / n;
+            float ox = px + (float) Math.cos(a) * rad, oy = py - 20 + (float) Math.sin(a) * rad * 0.8f;
+            for (int j = 0; j < enemies.size(); j++) {
+                Enemy e = enemies.get(j);
+                float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, rr = e.r + 15;
+                if (e.hitCd <= 0 && dx * dx + dy * dy < rr * rr) {
+                    hurt(e, dmg, Data.TERRE);
+                    e.hitCd = 0.5f;
+                    if (!e.boss) {
+                        float d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+                        e.kx += dx / d * 140;
+                        e.ky += dy / d * 140;
+                    }
+                    burst(ox, oy, 2, 60, 160, 0.3f, 12, 5, Assets.CHIP, Pal.ELEM + Data.TERRE, false, 300, 1f);
+                }
+            }
+            if (fire) {
+                for (int q = 0; q < 2; q++) {
+                    Shot s = shot(2, Data.S_SHARDS, a + (q == 0 ? 0 : Math.PI / 5), 460, Data.ST[Data.F_AVALANCHE][0] * fs(), 6, 0.8f);
+                    s.x = ox;
+                    s.y = oy;
+                    s.pierce = 2;
+                }
+            }
+        }
+    }
+
+    private void updateBlizzard(float dt) {
+        if (sp[Data.F_BLIZZARD] <= 0) return;
+        float r = Data.ST[Data.F_BLIZZARD][4] * areaMul;
+        blizT -= dt;
+        boolean pulse = blizT <= 0;
+        if (pulse) {
+            blizT = Data.ST[Data.F_BLIZZARD][2];
+            fx(FX_RING, px, py, 0, 0, r, 0.5f, Pal.LIGHT + Data.GLACE);
+        }
+        float tick = Data.ST[Data.F_BLIZZARD][0] * fs() * dt;
+        for (int j = 0; j < enemies.size(); j++) {
+            Enemy e = enemies.get(j);
+            float dx = e.x - px, dy = e.y - py, rr = r + e.r;
+            if (dx * dx + dy * dy > rr * rr) continue;
+            dot(e, tick, Data.GLACE);
+            e.slow = Math.max(e.slow, 0.5f);
+            if (pulse && !e.boss) e.freeze = Math.max(e.freeze, Data.ST[Data.F_BLIZZARD][6] * durMul);
+        }
+        for (int q = 0; q < 2; q++) {
+            double a = rnd.nextDouble() * Math.PI * 2;
+            float d = rf(0.3f, 1f) * r;
+            int k = ps.spawn(px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d * 0.8f, (float) -Math.sin(a) * 160, (float) Math.cos(a) * 130, 0.6f, 10, 2, Assets.DOT, Pal.WHITE, false);
+            if (k >= 0) ps.a0[k] = 0.8f;
+        }
+    }
+
+    // ------------------------------------------------------------------ ennemis
+
+    private void ring(Enemy e, int n, float spd, float off) {
+        for (int k = 0; k < n; k++) eshot(e.x, e.y - e.r, off + k * Math.PI * 2 / n, spd, e.dmg * 0.5f * Data.REALM_MUL[realm], Data.EN_ELEM[e.type]);
+    }
+
+    private void bossAI(Enemy e, float dt, float d, float ux, float uy) {
+        float frac = e.hp / e.maxHp;
+        int phase = frac > 0.66f ? 0 : frac > 0.33f ? 1 : 2;
+        if (phase != e.phase) {
+            e.phase = phase;
+            say(phase == 1 ? Data.ENEMY[e.type] + " s'enrage !" : Data.ENEMY[e.type] + " est furieux !", Pal.C[Pal.RED]);
+            au.play(Audio.BOSS, 1f);
+            shake = 0.5f;
+            ring(e, 18, 170, 0);
+            fx(FX_RING, e.x, e.y, 0, 0, 220, 0.5f, Pal.RED);
+        }
+        float sp2 = e.spd * (phase == 2 ? 1.4f : 1f) * (e.slow > 0 ? 0.8f : 1f);
+        if (e.state == 0) {
+            if (d > e.r) {
+                e.x += ux * sp2 * dt;
+                e.y += uy * sp2 * dt;
+            }
+        } else if (e.state == 1) {
+            e.st -= dt;
+            if (e.st <= 0) {
+                e.state = 2;
+                e.st = 0.6f;
+                au.play(Audio.QUAKE, 0.7f);
+            }
+        } else {
+            e.x += e.tx * sp2 * 6f * dt;
+            e.y += e.ty * sp2 * 6f * dt;
+            e.st -= dt;
+            if (rnd.nextFloat() < dt * 30) burst(e.x, e.y, 1, 10, 40, 0.5f, 60, 100, Assets.PUFF, Pal.GREY, false, -10, 2f);
+            if (e.st <= 0) e.state = 0;
+        }
+        e.cd -= dt;
+        if (e.cd <= 0 && e.state == 0) {
+            int pat = e.pat++ % (phase == 0 ? 2 : phase == 1 ? 4 : 5);
+            float mul = Data.REALM_MUL[realm];
+            switch (pat) {
+                case 0:
+                    ring(e, 12 + 4 * phase, 150, rnd.nextFloat());
+                    break;
+                case 1: {
+                    int n = 5 + 2 * phase;
+                    double a = Math.atan2(uy, ux);
+                    for (int k = 0; k < n; k++) eshot(e.x, e.y - e.r, a + (k - (n - 1) / 2f) * 0.2, 210, e.dmg * 0.5f * mul, Data.EN_ELEM[e.type]);
+                    break;
+                }
+                case 2:
+                    for (int k = 0; k < 3 + phase; k++) hazard(px + rf(-110, 110), py + rf(-110, 110), 78, 0.9f + k * 0.3f, e.dmg * 0.8f * mul, Data.EN_ELEM[e.type]);
+                    break;
+                case 3:
+                    for (int k = 0; k < 4 + 2 * phase && enemies.size() < 360; k++) {
+                        double a = rnd.nextDouble() * Math.PI * 2;
+                        spawn(pickType(), e.x + (float) Math.cos(a) * 90, e.y + (float) Math.sin(a) * 90, false);
+                    }
+                    fx(FX_RING, e.x, e.y, 0, 0, 120, 0.4f, Pal.ELEM + Data.OMBRE);
+                    break;
+                default:
+                    e.state = 1;
+                    e.st = 0.75f;
+                    e.tx = ux;
+                    e.ty = uy;
+                    break;
+            }
+            e.cd = phase == 0 ? 3.2f : phase == 1 ? 2.6f : 2.0f;
+        }
+    }
+
+    private void onKill(Enemy e) {
+        kills++;
+        sv.totalKills++;
+        sv.seen[e.type]++;
+        float[] d = Data.EN[e.type];
+        float xpv = d[4] * (e.elite ? 5 : 1) * (night > 0.5f ? 1.2f : 1f);
+        pick(PK_XP, e.x, e.y, xpv);
+        burst(e.x, e.y - e.r, e.boss ? 40 : 6, 60, e.boss ? 480 : 220, 0.45f, e.boss ? 34 : 16, 4, Assets.DOT, Pal.INK, false, 380, 1.2f);
+        if (rnd.nextInt(3) == 0 || e.boss || e.elite) decal(D_SPLAT, e.x, e.y, e.r * 2.2f, 6, Pal.INK);
+        au.play(Audio.DIE, 0.4f);
+        if (lifeSteal && rnd.nextInt(25) == 0) hp = Math.min(maxHp, hp + 2);
+        if (e.beh == Data.B_EXPLODER) hazard(e.x, e.y, 70, 0.45f, e.dmg * Data.REALM_MUL[realm], Data.FEU);
+        if (e.beh == Data.B_SPORE) {
+            Hazard h = new Hazard();
+            h.x = e.x;
+            h.y = e.y;
+            h.r = 62;
+            h.delay = h.max = 0;
+            h.life = 3.5f;
+            h.dps = 7 * Data.REALM_MUL[realm];
+            h.elem = Data.EAU;
+            hazards.add(h);
+        }
+        if (e.boss) {
+            boss = null;
+            bossCount++;
+            pick(PK_CHEST, e.x, e.y, 3);
+            for (int i = 0; i < 12; i++) pick(PK_COIN, e.x + rf(-60, 60), e.y + rf(-60, 60), 5);
+            pick(PK_GEM, e.x + 30, e.y, 3);
+            pick(PK_GEM, e.x - 30, e.y, 2);
+            flash = 0.5f;
+            flashCol = 0xFFFFFFFF;
+            shake = 0.7f;
+            au.play(Audio.LEGEND, 1f);
+            sv.bossKills[realm]++;
+            if (!bossKilled) {
+                bossKilled = true;
+                if (sv.realmsOpen < Data.N_REALM && realm == sv.realmsOpen - 1) sv.realmsOpen++;
+                int rel = Data.REALM_RELIC[realm];
+                if (!sv.hasRelic(rel)) {
+                    sv.relics |= 1 << rel;
+                    relicFound = true;
+                    say("Relique : " + Data.RELIC[rel] + " !", Pal.C[Pal.GOLD]);
+                } else {
+                    say("Royaume purifié !", Pal.C[Pal.GOLD]);
+                }
+            } else {
+                say("Boss vaincu !", Pal.C[Pal.GOLD]);
+            }
+            sv.save();
+            return;
+        }
+        if (e.elite) {
+            pick(PK_CHEST, e.x, e.y, 1);
+            return;
+        }
+        int r = rnd.nextInt(1000);
+        if (r < 110) pick(PK_COIN, e.x + 10, e.y + 4, d[4] >= 9 ? 4 : 1);
+        else if (r < 122) pick(PK_HEART, e.x + 10, e.y + 4, 20);
+        else if (r < 126) pick(PK_MAGNET, e.x + 10, e.y + 4, 1);
+    }
+
+    private void updateEnemies(float dt) {
+        float rm = Data.REALM_MUL[realm] * (1 + time / 300f);
+        float far = (float) Math.hypot(viewW, viewH) / 2f + 60;
+        for (int i = enemies.size() - 1; i >= 0; i--) {
+            Enemy e = enemies.get(i);
+            if (e.hp <= 0) {
+                onKill(e);
+                int l = enemies.size() - 1;
+                enemies.set(i, enemies.get(l));
+                enemies.remove(l);
+                if (freeE.size() < 200) freeE.add(e);
+                continue;
+            }
+            e.flash -= dt;
+            e.hitCd -= dt;
+            e.wet -= dt;
+            e.curse -= dt;
+            e.slow -= dt;
+            if (e.burn > 0) {
+                e.burn -= dt;
+                e.hp -= e.burnDps * dt;
+                if (rnd.nextFloat() < dt * 5) ps.spawn(e.x + rf(-8, 8), e.y - e.r, 0, -60, 0.35f, 18, 4, Assets.FLAME, Pal.ELEM + Data.FEU, false);
+                if (e.burn <= 0) e.burnDps = 0;
+            }
+            if (e.kx != 0 || e.ky != 0) {
+                e.x += e.kx * dt;
+                e.y += e.ky * dt;
+                float k = Math.max(0f, 1f - 6f * dt);
+                e.kx *= k;
+                e.ky *= k;
+                if (Math.abs(e.kx) + Math.abs(e.ky) < 4) e.kx = e.ky = 0;
+            }
+            float dx = px - e.x, dy = py - e.y, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.001f;
+            if (d > far + 500 && !e.boss) {
+                double a = rnd.nextDouble() * Math.PI * 2;
+                e.x = px + (float) Math.cos(a) * far;
+                e.y = py + (float) Math.sin(a) * far;
+                continue;
+            }
+            if (e.freeze > 0 || e.stun > 0) {
+                e.freeze -= dt;
+                e.stun -= dt;
+                continue;
+            }
+            e.anim += dt;
+            float v = e.spd * (e.slow > 0 ? 0.6f : 1f) * (1 + 0.1f * night);
+            float ux = dx / d, uy = dy / d;
+            e.flip = dx < 0;
+            switch (e.beh) {
+                case Data.B_RANGED:
+                case Data.B_RANGED3:
+                    if (d > 280) {
+                        e.x += ux * v * dt;
+                        e.y += uy * v * dt;
+                    } else if (d < 190) {
+                        e.x -= ux * v * 0.7f * dt;
+                        e.y -= uy * v * 0.7f * dt;
+                    } else {
+                        e.x += -uy * v * 0.4f * dt;
+                        e.y += ux * v * 0.4f * dt;
+                    }
+                    e.cd -= dt;
+                    if (e.cd <= 0 && d < 440) {
+                        double a = Math.atan2(py - 26 - (e.y - e.r), dx);
+                        if (e.beh == Data.B_RANGED3) {
+                            for (int k = -1; k <= 1; k++) eshot(e.x, e.y - e.r, a + k * 0.24, 170, e.dmg * rm, Data.EN_ELEM[e.type]);
+                            e.cd = 3.4f + rnd.nextFloat();
+                        } else {
+                            eshot(e.x, e.y - e.r, a, 190, e.dmg * rm, Data.EN_ELEM[e.type]);
+                            e.cd = 2.4f + rnd.nextFloat();
+                        }
+                    }
+                    break;
+                case Data.B_CHARGER:
+                    if (e.state == 0) {
+                        e.x += ux * v * dt;
+                        e.y += uy * v * dt;
+                        e.cd -= dt;
+                        if (d < 250 && e.cd <= 0) {
+                            e.state = 1;
+                            e.st = 0.5f;
+                            e.tx = ux;
+                            e.ty = uy;
+                        }
+                    } else if (e.state == 1) {
+                        e.st -= dt;
+                        if (e.st <= 0) {
+                            e.state = 2;
+                            e.st = 0.42f;
+                        }
+                    } else {
+                        e.x += e.tx * v * 4.4f * dt;
+                        e.y += e.ty * v * 4.4f * dt;
+                        e.st -= dt;
+                        if (e.st <= 0) {
+                            e.state = 0;
+                            e.cd = 2.2f + rnd.nextFloat();
+                        }
+                    }
+                    break;
+                case Data.B_GHOST: {
+                    float w = (float) Math.sin(e.anim * 3.2f + e.spd) * 0.9f;
+                    e.x += (ux - uy * w) * v * dt;
+                    e.y += (uy + ux * w) * v * dt;
+                    e.alpha = 0.6f + 0.3f * (float) Math.sin(e.anim * 2.3f);
+                    break;
+                }
+                case Data.B_BRUTE:
+                    e.x += ux * v * dt;
+                    e.y += uy * v * dt;
+                    e.cd -= dt;
+                    if (e.cd <= 0 && d < 340) {
+                        e.cd = 4.5f;
+                        ring(e, 8, 150, rnd.nextFloat());
+                    }
+                    break;
+                case Data.B_BOSS:
+                    bossAI(e, dt, d, ux, uy);
+                    break;
+                default:
+                    e.x += ux * v * dt;
+                    e.y += uy * v * dt;
+                    break;
+            }
+            if (d < e.r + 13 && inv <= 0) {
+                hitPlayer(e.dmg * rm, Data.EN_ELEM[e.type]);
+                if (e.type == 8) chill = 2f;
+                if (state != RUN) return;
+            }
+        }
+        // les ennemis se repoussent pour ne pas s'empiler
+        int n = enemies.size();
+        for (int i = 0; i < n; i++) {
+            Enemy a = enemies.get(i);
+            if (a.boss) continue;
+            for (int j = i + 1; j < n; j++) {
+                Enemy b = enemies.get(j);
+                float dx = b.x - a.x;
+                float rr = (a.r + b.r) * 0.8f;
+                if (dx > rr || dx < -rr) continue;
+                float dy = b.y - a.y;
+                if (dy > rr || dy < -rr || b.boss) continue;
+                float d2 = dx * dx + dy * dy;
+                if (d2 >= rr * rr || d2 < 0.0001f) continue;
+                float d = (float) Math.sqrt(d2), push = (rr - d) * 0.5f * 0.5f;
+                dx /= d;
+                dy /= d;
+                a.x -= dx * push;
+                a.y -= dy * push;
+                b.x += dx * push;
+                b.y += dy * push;
+            }
+        }
+    }
+
+    private void updateHazards(float dt) {
+        for (int i = hazards.size() - 1; i >= 0; i--) {
+            Hazard h = hazards.get(i);
+            if (h.dps > 0) {
+                h.life -= dt;
+                float dx = px - h.x, dy = py - h.y;
+                if (dx * dx + dy * dy < h.r * h.r && inv <= 0) hitPlayer(h.dps, h.elem);
+                if (rnd.nextFloat() < dt * 8) {
+                    int k = ps.spawn(h.x + rf(-h.r, h.r) * 0.7f, h.y + rf(-h.r, h.r) * 0.5f, 0, -12, 1f, 50, 90, Assets.PUFF, Pal.GREEN, false);
+                    if (k >= 0) ps.a0[k] = 0.4f;
+                }
+                if (h.life <= 0) hazards.remove(i);
+                continue;
+            }
+            h.delay -= dt;
+            if (h.delay <= 0) {
+                float dx = px - h.x, dy = py - h.y;
+                if (dx * dx + dy * dy < (h.r + 8) * (h.r + 8)) hitPlayer(h.dmg, h.elem);
+                elemBurst(h.x, h.y, h.r, h.elem, true);
+                shake = Math.max(shake, 0.15f);
+                au.play(Audio.BOOM, 0.5f);
+                hazards.remove(i);
+            }
+            if (state != RUN) return;
+        }
+        for (int i = eshots.size() - 1; i >= 0; i--) {
+            EShot s = eshots.get(i);
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.life -= dt;
+            float dx = px - s.x, dy = py - 24 - s.y;
+            boolean dead = s.life <= 0;
+            if (dx * dx + dy * dy < (s.r + 13) * (s.r + 13)) {
+                if (inv <= 0) hitPlayer(s.dmg, s.elem);
+                dead = true;
+            }
+            if (dead) eshots.remove(i);
+            if (state != RUN) return;
+        }
+    }
+
+    // ------------------------------------------------------------------ butin
+
+    private void gainXp(float v) {
+        xp += v * xpMul;
+        while (xp >= need()) {
+            xp -= need();
+            level++;
+            pendingLv++;
+            if (level % 10 == 0) runGems++;
+        }
+    }
+
+    private void openChest(float tier) {
+        int gold = (int) ((30 + rnd.nextInt(40)) * Data.REALM_GOLD[realm] * tier);
+        runCoins += gold;
+        au.play(Audio.CHEST, 1f);
+        int best = -1;
+        for (int k = 0; k < 12; k++) {
+            int s = rnd.nextInt(Data.N_BASE);
+            if (sp[s] > 0 && sp[s] < Data.MAX_LV) {
+                best = s;
+                break;
+            }
+        }
+        if (best >= 0) {
+            sp[best]++;
+            say("Coffre : " + Data.SPELL[best] + " +1, +" + gold + " pièces", Pal.C[Pal.GOLD]);
+        } else {
+            say("Coffre : +" + gold + " pièces", Pal.C[Pal.GOLD]);
+        }
+        burst(px, py - 30, 18, 80, 320, 0.6f, 26, 4, Assets.STAR, Pal.GOLD, true, 0, 2f);
+    }
+
+    private void updatePicks(float dt) {
+        for (int i = picks.size() - 1; i >= 0; i--) {
+            Pick p = picks.get(i);
+            p.t += dt;
+            if (p.t < 0.25f) {
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+            }
+            float dx = px - p.x, dy = py - 14 - p.y, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+            if (d < 22) {
+                switch (p.type) {
+                    case PK_XP:
+                        gainXp(p.val);
+                        au.play(Audio.XP, 0.25f);
+                        break;
+                    case PK_COIN:
+                        runCoins += (int) p.val;
+                        au.play(Audio.COIN, 0.5f);
+                        break;
+                    case PK_GEM:
+                        runGems += (int) p.val;
+                        au.play(Audio.COIN, 0.8f);
+                        break;
+                    case PK_HEART:
+                        hp = Math.min(maxHp, hp + p.val);
+                        au.play(Audio.HEAL, 0.7f);
+                        burst(px, py - 30, 6, 30, 120, 0.5f, 18, 4, Assets.STAR, Pal.GREEN, true, -100, 2f);
+                        break;
+                    case PK_MAGNET:
+                        for (int j = 0; j < picks.size(); j++) if (picks.get(j).type <= PK_GEM) picks.get(j).pulled = true;
+                        au.play(Audio.LIGHT, 0.6f);
+                        break;
+                    default:
+                        openChest(p.val);
+                        break;
+                }
+                picks.remove(i);
+                continue;
+            }
+            if (p.pulled || (d < magnet && p.type != PK_CHEST)) {
+                p.pulled = p.type != PK_CHEST;
+                float v = 380 + p.t * 200;
+                p.x += dx / d * v * dt;
+                p.y += dy / d * v * dt;
+            } else if (d > 2200 && p.type == PK_XP) {
+                picks.remove(i);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ niveaux
+
+    private int spellCount() {
+        int n = 0;
+        for (int s = 0; s < Data.N_BASE; s++) if (sp[s] > 0) n++;
+        return n;
+    }
+
+    private int passiveCount() {
+        int n = 0;
+        for (int p : pas) if (p > 0) n++;
+        return n;
+    }
+
+    void rollChoices() {
+        int[] ids = new int[40];
+        int[] w = new int[40];
+        int n = 0;
+        nChoice = 0;
+        for (int[] f : Data.FUSION) {
+            if (sp[f[0]] == 0 && sp[f[1]] >= 3 && sp[f[2]] >= 3 && nChoice < 1) choice[nChoice++] = f[0];
+        }
+        boolean room = spellCount() < Data.MAX_SPELLS, proom = passiveCount() < Data.MAX_PASSIVES;
+        for (int s = 0; s < Data.N_BASE; s++) {
+            if (sp[s] > 0 && sp[s] < Data.MAX_LV) {
+                ids[n] = s;
+                w[n++] = 3;
+            } else if (sp[s] == 0 && room) {
+                boolean aff = false;
+                for (int e : Data.CLASS_ELEM[cls]) if (e == Data.SPELL_ELEM[s]) aff = true;
+                ids[n] = s;
+                w[n++] = aff ? 3 : 1;
+            }
+        }
+        for (int p = 0; p < Data.N_PASSIVE; p++) {
+            if ((pas[p] > 0 && pas[p] < Data.MAX_LV) || (pas[p] == 0 && proom)) {
+                ids[n] = C_PASSIVE + p;
+                w[n++] = 2;
+            }
+        }
+        while (nChoice < choices && n > 0) {
+            int tot = 0;
+            for (int i = 0; i < n; i++) tot += w[i];
+            int r = rnd.nextInt(tot), k = 0;
+            while (r >= w[k]) r -= w[k++];
+            choice[nChoice++] = ids[k];
+            ids[k] = ids[n - 1];
+            w[k] = w[n - 1];
+            n--;
+        }
+        if (nChoice == 0) {
+            choice[nChoice++] = C_HEAL;
+            choice[nChoice++] = C_GOLD;
+        }
+        joyX = joyY = 0;
+        state = LEVELUP;
+        au.play(Audio.LEVELUP, 0.9f);
+    }
+
+    void reroll() {
+        if (rerolls <= 0) return;
+        rerolls--;
+        rollChoices();
+    }
+
+    void choose(int idx) {
+        if (state != LEVELUP || idx < 0 || idx >= nChoice) return;
+        int id = choice[idx];
+        if (id < Data.N_SPELL) {
+            if (sp[id] == 0) cd[id] = 0.3f;
+            sp[id]++;
+            if (id >= Data.N_BASE) {
+                say(Data.SPELL[id] + " !", Pal.C[Pal.GOLD]);
+                au.play(Audio.LEGEND, 1f);
+                flash = 0.4f;
+                flashCol = 0xFFFFE9A8;
+            }
+        } else if (id < C_HEAL) {
+            pas[id - C_PASSIVE]++;
+            recalc();
+        } else if (id == C_HEAL) {
+            hp = Math.min(maxHp, hp + maxHp * 0.3f);
+        } else {
+            runCoins += 25;
+        }
+        pendingLv--;
+        if (pendingLv > 0) rollChoices();
+        else {
+            state = RUN;
+            inv = Math.max(inv, 0.6f);
+        }
+    }
+
+    // ------------------------------------------------------------------ boucle
+
+    private void world(float dt) {
+        dayT += dt;
+        float ph = (dayT % 150f) / 150f;
+        float up = Math.max(0f, Math.min(1f, (ph - 0.55f) / 0.1f)), down = Math.max(0f, Math.min(1f, (ph - 0.92f) / 0.08f));
+        night = up * (1 - down);
+        weatherT -= dt;
+        if (weatherT <= 0) {
+            weatherT = 45 + rnd.nextFloat() * 30;
+            int r = rnd.nextInt(100);
+            weather = r < 50 ? 0 : r < 82 ? 1 : 2;
+            wTarget = weather == 0 ? 0 : weather == 1 ? 0.6f : 1f;
+            if (weather == 2) say(realm == 3 ? "Tempête de sable" : realm == 4 ? "Blizzard" : "Un orage éclate", Pal.C[Pal.PALE]);
+        }
+        wAmount += (wTarget - wAmount) * Math.min(1f, dt * 0.6f);
+        if (weather == 2 && realm <= 2) {
+            stormT -= dt;
+            if (stormT <= 0) {
+                stormT = 2.2f + rnd.nextFloat() * 1.6f;
+                Enemy e = randomEnemy(460);
+                if (e != null) {
+                    Strike k = strike(K_BOLT, Data.S_STORM, e.x, e.y, 50, 0.05f, (25 + time / 5f) / Math.max(1f, dmgMul));
+                    k.stun = 0.3f;
+                }
+                au.play(Audio.THUNDER, 0.8f);
+            }
+        }
+        if (weather > 0 && realm <= 1) {
+            rainT -= dt;
+            if (rainT <= 0) {
+                rainT = 1f;
+                for (int i = 0; i < enemies.size(); i++) enemies.get(i).wet = Math.max(enemies.get(i).wet, 1.5f);
+            }
+        }
+        if (shrineOn) {
+            shrineT -= dt;
+            float dx = px - shrineX, dy = py - shrineY;
+            if (dx * dx + dy * dy < 70 * 70) {
+                shrineHold += dt;
+                if (shrineHold >= 2.2f) bless();
+            } else {
+                shrineHold = Math.max(0, shrineHold - dt * 2);
+            }
+            if (shrineT <= 0) shrineOn = false;
+        }
+    }
+
+    private void bless() {
+        shrineOn = false;
+        int r = rnd.nextInt(5);
+        au.play(Audio.LEGEND, 0.9f);
+        flash = 0.3f;
+        flashCol = 0xFFFFFFFF;
+        burst(shrineX, shrineY, 24, 100, 420, 0.7f, 30, 4, Assets.STAR, Pal.WHITE, true, 0, 2f);
+        switch (r) {
+            case 0:
+                hp = maxHp;
+                say("Bénédiction : vie restaurée", Pal.C[Pal.GREEN]);
+                break;
+            case 1:
+                buffT = 40;
+                say("Bénédiction : +30 % de dégâts", Pal.C[Pal.GOLD]);
+                break;
+            case 2:
+                for (int j = 0; j < picks.size(); j++) if (picks.get(j).type <= PK_GEM) picks.get(j).pulled = true;
+                say("Bénédiction : aimant", Pal.C[Pal.XP]);
+                break;
+            case 3:
+                for (int j = 0; j < enemies.size(); j++) {
+                    Enemy e = enemies.get(j);
+                    float dx = e.x - px, dy = e.y - py;
+                    if (dx * dx + dy * dy < 700 * 700 && !e.boss) hurt(e, 60 + 10 * level, Data.LUMIERE);
+                }
+                fx(FX_RING, px, py, 0, 0, 700, 0.6f, Pal.WHITE);
+                say("Bénédiction : châtiment", Pal.C[Pal.PALE]);
+                break;
+            default:
+                pendingLv++;
+                level++;
+                say("Bénédiction : niveau gagné", Pal.C[Pal.GOLD]);
+                break;
+        }
+    }
+
+    void update(float dt) {
+        if (state != RUN) return;
+        time += dt;
+        world(dt);
+        if (!hinted && time > 3f) {
+            hinted = true;
+            say("Glisse ton doigt pour te déplacer", Pal.C[Pal.PALE]);
+        }
+        if (chill > 0) chill -= dt;
+        if (buffT > 0) buffT -= dt;
+        if (inv > 0) inv -= dt;
+        if (hurtFlash > 0) hurtFlash -= dt;
+        if (shake > 0) shake -= dt;
+        if (flash > 0) flash -= dt * 1.6f;
+        if (bannerT > 0) bannerT -= dt;
+        float mv = (float) Math.sqrt(joyX * joyX + joyY * joyY);
+        moving = mv > 0.05f;
+        if (moving) {
+            float v = speed * (chill > 0 ? 0.6f : 1f) * Math.min(1f, mv);
+            px += joyX / mv * v * dt;
+            py += joyY / mv * v * dt;
+            faceX = joyX / mv;
+            faceY = joyY / mv;
+            if (Math.abs(joyX) > 0.15f) flip = joyX < 0;
+            anim += dt;
+        }
+        hp = Math.min(maxHp, hp + regen * dt);
+        spawning(dt);
+        cast(dt);
+        updateShots(dt);
+        updateZones(dt);
+        updateStrikes(dt);
+        updateOrbit(dt);
+        updateBlizzard(dt);
+        updateEnemies(dt);
+        if (state != RUN) return;
+        updateHazards(dt);
+        if (state != RUN) return;
+        updatePicks(dt);
+        for (int i = fxs.size() - 1; i >= 0; i--) if ((fxs.get(i).life -= dt) <= 0) fxs.remove(i);
+        for (int i = decals.size() - 1; i >= 0; i--) if ((decals.get(i).life -= dt) <= 0) decals.remove(i);
+        for (int i = txts.size() - 1; i >= 0; i--) {
+            Txt t = txts.get(i);
+            t.y -= 46 * dt;
+            if ((t.life -= dt) <= 0) txts.remove(i);
+        }
+        ps.update(dt);
+        if (pendingLv > 0) rollChoices();
+    }
+
+    /** Fin de partie : calcule et enregistre les gains. */
+    void finish() {
+        if (state == DEAD) return;
+        state = DEAD;
+        earned = (int) ((runCoins + time / 4f + kills / 8f) * goldMul * Data.REALM_GOLD[realm]);
+        sv.coins += earned;
+        sv.gems += runGems;
+        sv.clsXp[cls] += (int) (time + kills / 4f);
+        newRecord = (int) time > sv.best[realm];
+        if (newRecord) sv.best[realm] = (int) time;
+        sv.runs++;
+        sv.realm = realm;
+        sv.save();
+        au.play(Audio.GAMEOVER, 0.9f);
+    }
+}

@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        view.onAppResume();
         checkUpdate();
     }
 
@@ -46,6 +47,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        view.onAppDestroy();
+        super.onDestroy();
+    }
+
+    @Override
     public void onBackPressed() {
         if (!view.onBack()) super.onBackPressed();
     }
@@ -59,7 +66,7 @@ public class MainActivity extends Activity {
     }
 
     String versionLabel() {
-        return String.valueOf(versionCode());
+        return "2." + versionCode();
     }
 
     /** Compare le numero de version installe avec celui publie sur GitHub. */

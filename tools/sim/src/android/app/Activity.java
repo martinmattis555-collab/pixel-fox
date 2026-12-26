@@ -1,0 +1,3 @@
+package android.app; import android.content.Context; import android.os.Bundle; import android.view.*;
+public class Activity extends Context { protected void onCreate(Bundle b) {} protected void onResume() {} protected void onPause() {} protected void onDestroy() {} public void onBackPressed() {}
+    public Window getWindow() { return null; } public void setContentView(View v) {} public void onWindowFocusChanged(boolean f) {} }
