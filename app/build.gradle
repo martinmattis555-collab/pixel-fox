@@ -2,16 +2,35 @@ plugins {
     id 'com.android.application'
 }
 
+// Le numero de version suit le numero de construction GitHub : le jeu s'en sert pour detecter les mises a jour.
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
 android {
-    namespace 'com.pixelfox.game'
+    namespace 'com.magicminediscover.game'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.pixelfox.game'
+        applicationId 'com.magicminediscover.game'
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode buildNumber
+        versionName "1.${buildNumber}"
+    }
+
+    // Cle de signature fixe, pour que chaque nouvelle version s'installe par-dessus l'ancienne.
+    signingConfigs {
+        shared {
+            storeFile rootProject.file('keystore.jks')
+            storePassword 'magicmine'
+            keyAlias 'magic'
+            keyPassword 'magicmine'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.shared
+        }
     }
 
     compileOptions {

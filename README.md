@@ -1,11 +1,22 @@
-# Pixel Fox
+# Magic MineDiscover
 
-Petit jeu Android en pixel art : un renard court, touchez l'écran pour sauter (double saut possible).
-Évitez les rochers et les cactus, passez sous les chauves-souris, ramassez les pièces.
+Jeu Android de survie magique en pixel art, en mode portrait.
 
-## Installer l'APK
+Tu incarnes un mage face à des vagues de monstres : glisse le doigt pour te déplacer, les sorts se lancent seuls.
+Ramasse l'XP pour monter de niveau et choisir tes pouvoirs (arcane, feu, givre, foudre, gaz, satellite...).
 
-1. Ouvrez l'onglet **Releases** du dépôt et téléchargez `PixelFox.apk`.
-2. Ouvrez le fichier sur le téléphone et autorisez l'installation depuis cette source.
+- **Boutique** : pièces, potion de résurrection, artefacts
+- **Recherche ADN** : points achetés avec les pièces, bonus permanents
+- **Personnages** : sorcier, pyro, givre, druide
+- **Wiki** : sorts, ennemis, recherches, synergies
 
-L'APK est reconstruit automatiquement par GitHub Actions à chaque modification de la branche `main`.
+## Installer
+
+Téléchargez `MagicMineDiscover.apk` depuis l'onglet **Releases**, ouvrez-le et autorisez l'installation.
+
+## Mises à jour
+
+L'APK est reconstruit par GitHub Actions à chaque modification de `main`.
+Au lancement, le jeu compare sa version à la dernière publiée et affiche un bouton « Mise à jour » sur l'accueil.
+
+La clé de signature (`keystore.jks`) est volontairement dans le dépôt : elle sert seulement à ce que les mises à jour s'installent par-dessus l'ancienne version.

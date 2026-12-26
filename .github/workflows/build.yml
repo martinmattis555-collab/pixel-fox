@@ -23,14 +23,14 @@ jobs:
       - name: Build
         run: gradle assembleDebug --no-daemon
       - name: Rename
-        run: cp app/build/outputs/apk/debug/app-debug.apk PixelFox.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk MagicMineDiscover.apk && echo "$GITHUB_RUN_NUMBER" > version.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: PixelFox-apk
-          path: PixelFox.apk
+          name: MagicMineDiscover-apk
+          path: MagicMineDiscover.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest PixelFox.apk --title "Pixel Fox" --notes "APK Android de Pixel Fox" --target "$GITHUB_SHA"
+          gh release create latest MagicMineDiscover.apk version.txt --title "Magic MineDiscover v1.$GITHUB_RUN_NUMBER" --notes "APK Android de Magic MineDiscover" --target "$GITHUB_SHA"
