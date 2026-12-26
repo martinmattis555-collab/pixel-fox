@@ -84,7 +84,9 @@ final class Data {
     static int cnt(int s, int lv) { return s < N_BASE ? CNT[s][Math.max(0, Math.min(4, lv - 1))] : 1; }
 
     private static String num(float v) {
-        return v == (int) v ? String.valueOf((int) v) : String.valueOf(Math.round(v * 10) / 10f).replace('.', ',');
+        if (v == (int) v) return String.valueOf((int) v);
+        float r = v < 0.1f ? Math.round(v * 100) / 100f : Math.round(v * 10) / 10f;
+        return String.valueOf(r).replace('.', ',');
     }
 
     /** Texte d'une amelioration : description au niveau 1, gains ensuite. */

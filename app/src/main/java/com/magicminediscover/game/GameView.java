@@ -47,6 +47,8 @@ public class GameView extends View {
     private final Bitmap[] icSp = new Bitmap[Data.N_SPELL], icPa = new Bitmap[Data.N_PASSIVE];
     private Bitmap icCoin, icSkull, icSun, icMoon, icPotion;
     private String crash;
+    private int lastState = -1;
+    private float stateT;
 
     public GameView(Context c) {
         super(c);
@@ -887,6 +889,13 @@ public class GameView extends View {
     private void play(Canvas canvas) {
         rd.world(canvas, g, VW, VH, time);
         hud();
+        // court delai apres l'ouverture d'un panneau, pour ne pas choisir par accident en jouant
+        int st = paused ? 9 : g.state;
+        if (st != lastState) {
+            lastState = st;
+            stateT = time;
+        }
+        if (st != Game.RUN && time - stateT < 0.45f) ui.tap = false;
         if (g.state == Game.LEVELUP) levelUp();
         else if (g.state == Game.DEAD) over();
         else if (paused) pause();

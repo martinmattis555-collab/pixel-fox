@@ -241,6 +241,81 @@ public class Harness {
             shot("revive");
             return;
         }
+        if (mode.equals("ui")) {
+            v.sv.coins = 9000;
+            v.sv.gems = 400;
+            frame(0.016f);
+            // boutique : potion, sac, puis toutes les reliques en faisant defiler
+            tap(100, VH - 110);
+            tap(600, 250);
+            tap(600, 380);
+            for (int k = 0; k < 9; k++) {
+                for (int yy = 300; yy < VH - 60; yy += 120) tap(600, yy);
+                drag(360, VH - 200, VH - 700);
+            }
+            System.out.println("boutique : potions=" + v.sv.potions + " reliques=" + Integer.toBinaryString(v.sv.relics) + " pieces=" + v.sv.coins + " gemmes=" + v.sv.gems);
+            tap(54, 58);
+            // recherche ADN : points, puis recherches dans chaque onglet
+            tap(270, VH - 110);
+            for (int k = 0; k < 40; k++) tap(560, 172);
+            for (int t = 0; t < 4; t++) {
+                tap(100 + t * 171, 260);
+                for (int k = 0; k < 6; k++) {
+                    tap(190 + (k % 2) * 340, 384 + (k / 2) * 164 + (k % 2) * 44);
+                    tap(360, VH - 62);
+                    tap(360, VH - 62);
+                }
+            }
+            shot("ui_lab");
+            System.out.println("adn=" + v.sv.adn + " talents=" + java.util.Arrays.toString(v.sv.talent));
+            tap(54, 58);
+            // personnages : debloquer, choisir, equiper des reliques
+            tap(440, VH - 110);
+            for (int c = 1; c < 6; c++) {
+                tap(16 + c * 116 + 50, 180);
+                tap(510, 574);
+            }
+            tap(16 + 2 * 116 + 50, 180);
+            tap(500, 574);
+            drag(360, VH - 300, VH - 900);
+            shot("ui_chars");
+            System.out.println("classes=" + Integer.toBinaryString(v.sv.classes) + " cls=" + v.sv.cls + " equip=" + java.util.Arrays.toString(v.sv.equip));
+            tap(54, 58);
+            tap(440, VH - 110);
+            tap(130, 900);
+            shot("ui_pick");
+            tap(360, 1180);
+            System.out.println("apres choix : equip=" + java.util.Arrays.toString(v.sv.equip));
+            tap(360, 900);
+            tap(360, 1062);
+            System.out.println("apres retrait : equip=" + java.util.Arrays.toString(v.sv.equip));
+            shot("ui_pick2");
+            System.out.println("equip=" + java.util.Arrays.toString(v.sv.equip));
+            tap(54, 58);
+            // parametres : bascules puis effacement
+            tap(VW() - 56, 56);
+            for (int k = 0; k < 6; k++) tap(360, 170 + k * 86);
+            shot("ui_opts");
+            System.out.println("reglages : musique=" + v.sv.music + " sons=" + v.sv.sound + " qualite=" + v.sv.quality);
+            tap(360, 136 + 6 * 86 + 14 + 30);
+            tap(360, 136 + 6 * 86 + 14 + 30);
+            System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
+            // retour, pause, abandon
+            v.onBack();
+            tap(360, VH - 280);
+            tap(360, 240);
+            System.out.println("ecran=" + v.screen + " etat=" + v.g.state);
+            for (int i = 0; i < 120; i++) frame(0.016f);
+            v.onBack();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("ui_pause");
+            tap(360, VH / 2 + 150);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            System.out.println("apres abandon : etat=" + v.g.state + " ecran=" + v.screen);
+            tap(500, VH / 2 + 275);
+            System.out.println("apres Accueil : ecran=" + v.screen);
+            return;
+        }
         // ---- captures
         frame(0.016f);
         shot("home");
