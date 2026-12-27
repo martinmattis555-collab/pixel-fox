@@ -179,7 +179,7 @@ public final class Pc {
                 }
                 if (latest <= version) return;
                 File dir = Boot.updateDir();
-                File jar = new File(dir, "game.jar"), tmp = new File(dir, "game.jar.tmp");
+                File jar = Boot.updateJar(latest), tmp = new File(dir, "game-" + latest + ".jar.tmp");
                 if (Boot.versionOf(jar) < latest) {
                     dir.mkdirs();
                     try (InputStream in = get("MagicMineDiscover-PC.jar"); java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {

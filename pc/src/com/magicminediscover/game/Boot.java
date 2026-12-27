@@ -54,14 +54,43 @@ public final class Boot {
         new File(updateDir(), "essai").delete();
     }
 
+    /** Fichier d'une mise a jour telechargee. Un nom par version : on n'ecrase jamais le fichier du jeu en cours (Windows le verrouille). */
+    static File updateJar(int version) {
+        return new File(updateDir(), "game-" + version + ".jar");
+    }
+
+    /** La mise a jour valide la plus recente du dossier, ou null. Les fichiers perimes ou incomplets sont supprimes. */
+    private static File newest(int floor) {
+        File[] all = updateDir().listFiles();
+        File best = null;
+        int bestV = floor;
+        if (all == null) return null;
+        for (File f : all) {
+            String n = f.getName();
+            if (!n.startsWith("game") || n.equals("essai")) continue;
+            int v = n.endsWith(".jar") ? versionOf(f) : 0;
+            if (v > bestV) {
+                if (best != null) best.delete();
+                best = f;
+                bestV = v;
+            } else {
+                f.delete();
+            }
+        }
+        return best;
+    }
+
     public static void main(String[] args) throws Exception {
-        File jar = new File(updateDir(), "game.jar"), mark = new File(updateDir(), "essai");
+        File mark = new File(updateDir(), "essai");
+        int mine = builtIn();
         if (mark.exists()) {
-            // le dernier lancement de cette mise a jour ne s'est pas termine correctement : on revient au jeu d'origine
-            jar.delete();
+            // le dernier lancement d'une mise a jour ne s'est pas termine correctement : on revient au jeu d'origine
+            File bad = newest(mine);
+            if (bad != null) bad.delete();
             mark.delete();
         }
-        if (versionOf(jar) > builtIn()) {
+        File jar = newest(mine);
+        if (jar != null) {
             try {
                 mark.createNewFile();
                 URLClassLoader cl = new URLClassLoader(new URL[]{jar.toURI().toURL()}, ClassLoader.getPlatformClassLoader());
