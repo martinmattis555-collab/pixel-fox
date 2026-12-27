@@ -446,6 +446,15 @@ public class Harness {
             netWait(60);
             for (int i = 0; i < 30; i++) { lea.update(0.016f); tom.update(0.016f); Thread.sleep(5); }
             System.out.println("joueurs : " + java.util.Arrays.toString(v.lobby.names) + ", difficulte changee par l'hote et vue par Léa : " + v.lobby.diff + " / " + lea.diff);
+            v.sv.realmsOpen = 3;
+            tap(500, 858);
+            netWait(50);
+            for (int i = 0; i < 30; i++) { lea.update(0.016f); Thread.sleep(5); }
+            System.out.println("royaume change par l'hote : " + Data.REALM[v.lobby.realm] + ", vu par Lea : " + Data.REALM[lea.realm]);
+            tap(70, 858);
+            tap(70, 858);
+            netWait(50);
+            System.out.println("deux fois en arriere : " + Data.REALM[v.lobby.realm]);
             shot("m5_hote");
             v.onBack();
             for (int i = 0; i < 60; i++) { lea.update(0.016f); frame(0.016f); Thread.sleep(10); }

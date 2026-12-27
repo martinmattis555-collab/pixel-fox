@@ -1216,7 +1216,7 @@ public class GameView extends View {
     private void room(Lobby lb) {
         float y = 144;
         ui.text(lb.name, VW / 2, y + 44, ui.fit(lb.name, 50, 660, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.text("Code " + lb.code + "  ·  " + Data.REALM[lb.realm], VW / 2, y + 84, 27, Ui.GREY, Ui.CENTER, Ui.BODY);
+        ui.text("Code " + lb.code + "  ·  " + lb.count() + "/" + Lobby.MAX + " joueurs", VW / 2, y + 84, 27, Ui.GREY, Ui.CENTER, Ui.BODY);
         y += 112;
         for (int i = 0; i < Lobby.MAX; i++) {
             String n = lb.names[i];
@@ -1246,8 +1246,22 @@ public class GameView extends View {
                 lb.set(i, lb.realm);
             }
         }
-        y += 96;
-        ui.wrap("Plus il y a de joueurs, plus les monstres sont nombreux et solides.", 40, y + 22, 640, 24, Ui.GREY, Ui.BODY);
+        y += 90;
+        // royaume : l'hote choisit parmi ceux qu'il a debloques
+        int open = Math.max(1, Math.min(Data.N_REALM, sv.realmsOpen));
+        boolean pick = lb.isHost() && open > 1;
+        ui.panel(24, y, 672, 80, Data.REALM_ACCENT[lb.realm]);
+        ui.text(Data.REALM[lb.realm], VW / 2, y + 54, ui.fit(Data.REALM[lb.realm], 36, 440, Ui.TITLE), Data.REALM_ACCENT[lb.realm], Ui.CENTER, Ui.TITLE);
+        if (pick) {
+            ui.text("<", 70, y + 56, 46, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            ui.text(">", 650, y + 56, 46, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            int r = Math.min(lb.realm, open - 1);
+            if (ui.hit(24, y, 200, 80)) lb.set(lb.diff, (r + open - 1) % open);
+            else if (ui.hit(224, y, 472, 80)) lb.set(lb.diff, (r + 1) % open);
+        }
+        y += 88;
+        String hint = lb.isHost() && open < Data.N_REALM ? "Bats les boss en solo pour débloquer d'autres royaumes." : "Plus il y a de joueurs, plus les monstres sont nombreux et solides.";
+        ui.wrap(hint, 40, y + 22, 640, 24, Ui.GREY, Ui.BODY);
         float by = Math.max(y + 70, VH - 200);
         if (lb.isHost()) {
             if (ui.button("Lancer la partie", 40, by, 640, 88, Ui.BTN, 44)) lb.start();
