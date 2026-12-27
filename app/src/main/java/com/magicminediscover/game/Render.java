@@ -198,6 +198,7 @@ final class Render {
         }
 
         sprites(c, g, t, x0, x1, y0, y1);
+        if (g.mp != null) mates(c, g);
 
         // rochers gardiens
         int lv = g.sp[Data.S_BOULDER];
@@ -477,7 +478,7 @@ final class Render {
         int ne = g.enemies.size();
         for (int i = 0; i < ne && n < keys.length - 2; i++) {
             Game.Enemy e = g.enemies.get(i);
-            if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
+            if (e.dead || e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
             keys[n++] = ((long) ((e.y - camY + 4000) * 8) << 24) | (1L << 20) | i;
         }
         keys[n++] = ((long) ((g.py - camY + 4000) * 8) << 24) | (2L << 20);
@@ -533,7 +534,7 @@ final class Render {
             tint(pb, Pal.GOLD, 0.9f);
             spr(c, as.ring[0], x, y, s * 0.95f, s * 0.5f, t * 60, pb);
         }
-        ColorFilter f = e.flash > 0 ? fHit : e.freeze > 0 ? fFrozen : e.elite ? fElite : e.curse > 0 ? fCurse : null;
+        ColorFilter f = e.flash > 0 ? fHit : e.freeze > 0 || e.hostFz ? fFrozen : e.elite ? fElite : e.curse > 0 ? fCurse : null;
         pb.setColorFilter(f);
         pb.setAlpha((int) (255 * e.alpha));
         if (e.flip) {
@@ -558,7 +559,42 @@ final class Render {
         }
     }
 
+    /** Les autres joueurs : mage, pseudo et petite barre de vie. */
+    private void mates(Canvas c, Game g) {
+        for (Mp.Mate m : g.mp.mates) {
+            if (!m.on || !m.alive) continue;
+            float x = m.x, y = m.y, s = 78;
+            plain(pb, 0.5f);
+            spr(c, as.shadow, x, y, 50, 20, 0, pb);
+            Bitmap b = as.mage[m.cls];
+            int fw = b.getWidth() / 4, fh = b.getHeight();
+            int fr = m.moving ? ((int) (m.anim * 8)) & 3 : 0;
+            pb.setColorFilter(null);
+            pb.setAlpha(255);
+            if (m.flip) {
+                c.save();
+                c.scale(-1, 1, x, y);
+            }
+            src.set(fr * fw, 0, fr * fw + fw, fh);
+            dst.set(x - s / 2, y - s * Data.ANCHOR, x + s / 2, y + s * (1 - Data.ANCHOR));
+            c.drawBitmap(b, src, dst, pb);
+            if (m.flip) c.restore();
+            float w = 52, f = Math.max(0f, Math.min(1f, m.hp));
+            pf.setStyle(Paint.Style.FILL);
+            pf.setColor(0xFF101014);
+            c.drawRect(x - w / 2 - 2, y + 14, x + w / 2 + 2, y + 23, pf);
+            pf.setColor(0xFF53E6CF);
+            c.drawRect(x - w / 2, y + 16, x - w / 2 + w * f, y + 21, pf);
+            pt.setTextSize(22);
+            pt.setColor(0xFF101014);
+            c.drawText(m.name, x + 1.5f, y - 74 + 1.5f, pt);
+            pt.setColor(0xFF53E6CF);
+            c.drawText(m.name, x, y - 74, pt);
+        }
+    }
+
     private void player(Canvas c, Game g, float t) {
+        if (g.down) return;
         float x = g.px, y = g.py, s = 78;
         if (g.sp[Data.S_SHIELD] > 0 && g.shieldUp) {
             tint(pa, Pal.LIGHT + Data.LUMIERE, 0.2f);

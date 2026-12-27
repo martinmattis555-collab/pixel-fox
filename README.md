@@ -71,10 +71,15 @@ Polices [Kalam](https://fonts.google.com/specimen/Kalam) et [Protest Revolution]
 sous licence SIL Open Font License (textes dans `app/src/main/assets/licenses`).
 Tous les dessins, sons et musiques sont originaux et générés par les scripts de ce dépôt.
 
-## Multijoueur (salon prêt, jeu à plusieurs en préparation)
+## Multijoueur
 
 `server/` contient le serveur relais (Node.js, sans dépendance) : liste des parties ouvertes, 4 joueurs par partie,
 relais des messages entre l'hôte et les joueurs. `render.yaml` le déploie sur l'offre gratuite de Render.
 Essai local : `PORT=18123 node server/server.js`, puis `tools/net/NetTest.java` (trois clients réels).
 Côté jeu : `Net.java` (client WebSocket), `Lobby.java` (salon) et l'écran Multijoueur (pseudo, créer ou rejoindre une partie, difficulté).
-Essai du salon avec de vrais appuis : `tools/sim/run.sh multi 720 1600` (serveur local lancé). Le jeu à plusieurs lui-même reste à faire.
+Essai du salon avec de vrais appuis : `tools/sim/run.sh multi 720 1600` (serveur local lancé). 
+Partie à plusieurs (`Mp.java`) : l'hôte fait vivre les monstres et envoie leur état 8 fois par seconde ; chaque joueur fait
+vivre son propre mage (sorts, niveaux, butin) et signale à l'hôte les dégâts qu'il inflige. Les monstres visent le joueur
+le plus proche ; leur nombre et leur vie montent avec le nombre de joueurs et la difficulté. Un joueur tombé revient
+12 secondes plus tard près d'un équipier ; la partie finit quand tout le monde est à terre ou quand l'hôte part.
+Essai à deux joueurs : `tools/sim/run.sh mp 720 1600 ws://127.0.0.1:18123/ 60`.

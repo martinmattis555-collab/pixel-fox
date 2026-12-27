@@ -11,6 +11,10 @@ final class Game {
         float x, y, hp, maxHp, r, spd, dmg, size, slow, freeze, stun, burn, burnDps, wet, curse, flash, hitCd, kx, ky, anim, cd, st, tx, ty, alpha;
         int type, beh, state, phase, pat, mark;
         boolean elite, boss, flip, flying;
+        // partie a plusieurs : numero chez l'hote, position annoncee, vie deja signalee, mort vu ici avant la confirmation de l'hote
+        int id, seen;
+        float nx, ny, last, deadT;
+        boolean dead, hostFz;
     }
 
     static final class Shot {
@@ -123,6 +127,13 @@ final class Game {
     final ArrayList<Decal> decals = new ArrayList<Decal>();
     final ArrayList<Txt> txts = new ArrayList<Txt>();
     private final ArrayList<Enemy> freeE = new ArrayList<Enemy>();
+    /** Partie a plusieurs (null en solo), difficulte 0 a 2, joueur a terre en attente de retour. */
+    Mp mp;
+    int diff = 1;
+    boolean down;
+    float downT;
+    private float aimX, aimY;
+    private boolean muteEv, frozen;
 
     final int[] choice = new int[4];
     int nChoice;
@@ -145,7 +156,19 @@ final class Game {
 
     // ------------------------------------------------------------------ depart
 
+    /** Lance une partie a plusieurs dans ce royaume. */
+    void startMp(int realmIndex, Mp m) {
+        start(realmIndex);
+        mp = m;
+        diff = m.diff;
+        hinted = true;
+    }
+
     void start(int realmIndex) {
+        mp = null;
+        diff = 1;
+        down = false;
+        frozen = false;
         realm = realmIndex;
         cls = sv.cls;
         enemies.clear();
@@ -306,7 +329,7 @@ final class Game {
         Enemy out = null;
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
-            if (e.hp <= 0 || (skipMark != 0 && e.mark == skipMark)) continue;
+            if (e.hp <= 0 || e.dead || (skipMark != 0 && e.mark == skipMark)) continue;
             float dx = e.x - x, dy = e.y - y, d = dx * dx + dy * dy;
             if (d < best) {
                 best = d;
@@ -513,7 +536,8 @@ final class Game {
     }
 
     private void hitPlayer(float dmg, int elem) {
-        if (inv > 0 || state != RUN) return;
+        if (inv > 0 || state != RUN || down) return;
+        if (mp != null) dmg *= Mp.DIFF_DMG[diff];
         if (shieldUp) {
             shieldUp = false;
             shieldCd = Data.cd(Data.S_SHIELD, sp[Data.S_SHIELD]) * cdMul;
@@ -542,8 +566,123 @@ final class Game {
                 explode(px, py, 260, 150 + 20 * level, Data.LUMIERE, true);
                 say("Résurrection !", Pal.C[Pal.GOLD]);
                 au.play(Audio.LEGEND);
+            } else if (mp != null && mp.anyAlive()) {
+                // a plusieurs : on tombe, puis on revient pres d'un equipier
+                down = true;
+                downT = 12f;
+                hp = 0;
+                say("À terre !", Pal.C[Pal.RED]);
             } else {
                 finish();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ partie a plusieurs
+
+    /** Avance une partie a plusieurs : le monde continue meme pendant un choix ou la pause. */
+    void tick(float dt, boolean paused) {
+        if (mp == null || state == DEAD) return;
+        mp.receive(this);
+        if (down) {
+            downT -= dt;
+            if (!mp.anyAlive()) {
+                finish();
+                return;
+            }
+            if (downT <= 0) {
+                Mp.Mate t = mp.firstAlive();
+                down = false;
+                px = t.x + 40;
+                py = t.y;
+                hp = maxHp * 0.5f;
+                inv = 3f;
+                say("De retour !", Pal.C[Pal.GOLD]);
+            }
+        }
+        frozen = paused || state != RUN || down;
+        int keep = state;
+        state = RUN;
+        if (frozen) {
+            inv = Math.max(inv, 0.3f);
+            joyX = joyY = 0;
+        }
+        update(dt);
+        frozen = false;
+        if (state == RUN) state = keep;
+        mp.send(this, dt);
+    }
+
+    /** Un monstre mort chez l'hote : butin et effets ici aussi. */
+    void netKill(Enemy e) {
+        e.hp = 0;
+        onKill(e);
+    }
+
+    void removeEnemy(int i) {
+        Enemy e = enemies.get(i);
+        if (e == boss) boss = null;
+        int l = enemies.size() - 1;
+        enemies.set(i, enemies.get(l));
+        enemies.remove(l);
+        if (freeE.size() < 200) freeE.add(e);
+    }
+
+    void netShot(float x, float y, float vx, float vy, float dmg, int elem) {
+        if (eshots.size() > 160) return;
+        EShot s = new EShot();
+        s.x = x;
+        s.y = y;
+        s.vx = vx;
+        s.vy = vy;
+        s.dmg = dmg;
+        s.r = 9;
+        s.life = 4.5f;
+        s.elem = elem;
+        eshots.add(s);
+    }
+
+    void netHazard(float x, float y, float r, float delay, float dmg, int elem) {
+        boolean m = muteEv;
+        muteEv = true;
+        hazard(x, y, r, delay, dmg, elem);
+        muteEv = m;
+    }
+
+    /** Invite : les monstres suivent les positions envoyees par l'hote ; seuls les contacts et les morts sont geres ici. */
+    private void guestEnemies(float dt) {
+        float rm = Data.REALM_MUL[realm] * (1 + time / 300f);
+        float k = Math.min(1f, dt * 10f);
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            e.x += (e.nx - e.x) * k;
+            e.y += (e.ny - e.y) * k;
+            e.kx = e.ky = 0;
+            if (e.dead) continue;
+            e.flash -= dt;
+            e.hitCd -= dt;
+            e.wet -= dt;
+            e.curse -= dt;
+            e.slow -= dt;
+            e.freeze -= dt;
+            e.stun -= dt;
+            if (e.burn > 0) {
+                e.burn -= dt;
+                e.hp -= e.burnDps * dt;
+                if (e.burn <= 0) e.burnDps = 0;
+            }
+            if (e.hp <= 0) {
+                e.dead = true;
+                e.deadT = 0;
+                onKill(e);
+                continue;
+            }
+            if (!e.hostFz) e.anim += dt;
+            if (e.beh == Data.B_GHOST) e.alpha = 0.6f + 0.3f * (float) Math.sin(e.anim * 2.3f);
+            float dx = px - e.x, dy = py - e.y, rr = e.r + 13;
+            if (inv <= 0 && !down && dx * dx + dy * dy < rr * rr) {
+                hitPlayer(e.dmg * rm, Data.EN_ELEM[e.type]);
+                if (e.type == 8) chill = 2f;
             }
         }
     }
@@ -608,7 +747,14 @@ final class Game {
         e.x = x;
         e.y = y;
         e.maxHp = d[0] * (bs ? Data.REALM_MUL[realm] * (1 + bossCount * 0.9f) * (1 + time / 400f) : mul) * (elite ? 6f : 1f);
-        e.hp = e.maxHp;
+        if (mp != null && mp.host) e.maxHp *= Mp.DIFF_HP[diff] * (1 + (bs ? 0.9f : 0.5f) * (mp.count() - 1));
+        e.hp = e.last = e.maxHp;
+        e.id = mp != null && mp.host ? mp.newId(e) : 0;
+        e.dead = e.hostFz = false;
+        e.seen = 0;
+        e.deadT = 0;
+        e.nx = x;
+        e.ny = y;
         e.spd = d[1] * rf(0.92f, 1.08f);
         e.dmg = d[2] * (elite ? 1.5f : 1f);
         e.r = d[3] * (elite ? 1.3f : 1f);
@@ -655,6 +801,12 @@ final class Game {
             if (night > 0.5f) iv *= 0.85f;
             spawnT = iv;
             int n = 1 + (int) (time / 150f);
+            if (mp != null) {
+                // plus de joueurs : plus de monstres a la fois, et un plafond plus haut
+                int c = mp.count();
+                n = Math.max(1, Math.round(n * (1 + 0.6f * (c - 1)) * Mp.DIFF_N[diff]));
+                cap = Math.min(260, (int) (cap * (1 + 0.35f * (c - 1))));
+            }
             for (int i = 0; i < n && enemies.size() < cap; i++) spawnRing(pickType(), false);
         }
         if (time >= bossNext && boss == null) {
@@ -721,6 +873,7 @@ final class Game {
         h.dmg = dmg;
         h.elem = elem;
         hazards.add(h);
+        if (mp != null && mp.host && !muteEv) mp.evHazard(h);
     }
 
     void pick(int type, float x, float y, float val) {
@@ -754,6 +907,7 @@ final class Game {
         s.life = 4.5f;
         s.elem = elem;
         eshots.add(s);
+        if (mp != null && mp.host && !muteEv) mp.evShot(s);
     }
 
     // ------------------------------------------------------------------ sorts
@@ -1301,7 +1455,7 @@ final class Game {
                     break;
                 }
                 case 2:
-                    for (int k = 0; k < 3 + phase; k++) hazard(px + rf(-110, 110), py + rf(-110, 110), 78, 0.9f + k * 0.3f, e.dmg * 0.8f * mul, Data.EN_ELEM[e.type]);
+                    for (int k = 0; k < 3 + phase; k++) hazard(aimX + rf(-110, 110), aimY + rf(-110, 110), 78, 0.9f + k * 0.3f, e.dmg * 0.8f * mul, Data.EN_ELEM[e.type]);
                     break;
                 case 3:
                     for (int k = 0; k < 4 + 2 * phase && enemies.size() < 360; k++) {
@@ -1322,6 +1476,15 @@ final class Game {
     }
 
     private void onKill(Enemy e) {
+        muteEv = true;
+        try {
+            onKill2(e);
+        } finally {
+            muteEv = false;
+        }
+    }
+
+    private void onKill2(Enemy e) {
         kills++;
         sv.totalKills++;
         sv.seen[e.type]++;
@@ -1394,6 +1557,7 @@ final class Game {
             Enemy e = enemies.get(i);
             if (e.hp <= 0) {
                 onKill(e);
+                if (mp != null && mp.byId[e.id] == e) mp.byId[e.id] = null;
                 int l = enemies.size() - 1;
                 enemies.set(i, enemies.get(l));
                 enemies.remove(l);
@@ -1419,11 +1583,21 @@ final class Game {
                 e.ky *= k;
                 if (Math.abs(e.kx) + Math.abs(e.ky) < 4) e.kx = e.ky = 0;
             }
-            float dx = px - e.x, dy = py - e.y, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.001f;
+            float tpx = px, tpy = py;
+            if (mp != null) {
+                Mp.Mate tg = mp.target(e.x, e.y, px, py, down);
+                if (tg != null) {
+                    tpx = tg.x;
+                    tpy = tg.y;
+                }
+            }
+            aimX = tpx;
+            aimY = tpy;
+            float dx = tpx - e.x, dy = tpy - e.y, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.001f;
             if (d > far + 500 && !e.boss) {
                 double a = rnd.nextDouble() * Math.PI * 2;
-                e.x = px + (float) Math.cos(a) * far;
-                e.y = py + (float) Math.sin(a) * far;
+                e.x = tpx + (float) Math.cos(a) * far;
+                e.y = tpy + (float) Math.sin(a) * far;
                 continue;
             }
             if (e.freeze > 0 || e.stun > 0) {
@@ -1450,7 +1624,7 @@ final class Game {
                     }
                     e.cd -= dt;
                     if (e.cd <= 0 && d < (e.beh == Data.B_RANGED3 ? 360 : 440)) {
-                        double a = Math.atan2(py - 26 - (e.y - e.r), dx);
+                        double a = Math.atan2(tpy - 26 - (e.y - e.r), dx);
                         if (e.beh == Data.B_RANGED3) {
                             // mage a trois boules : tirs plus lents, plus espaces et moins douloureux qu'avant
                             for (int k = -1; k <= 1; k++) eshot(e.x, e.y - e.r, a + k * 0.30, 130, e.dmg * rm * 0.6f, Data.EN_ELEM[e.type]);
@@ -1512,7 +1686,8 @@ final class Game {
                     e.y += uy * v * dt;
                     break;
             }
-            if (d < e.r + 13 && inv <= 0) {
+            if (mp != null) d = (float) Math.sqrt((px - e.x) * (px - e.x) + (py - e.y) * (py - e.y));
+            if (d < e.r + 13 && inv <= 0 && !down) {
                 hitPlayer(e.dmg * rm, Data.EN_ELEM[e.type]);
                 if (e.type == 8) chill = 2f;
                 if (state != RUN) return;
@@ -2142,7 +2317,7 @@ final class Game {
         if (flash > 0) flash -= dt * 1.6f;
         if (bannerT > 0) bannerT -= dt;
         float mv = (float) Math.sqrt(joyX * joyX + joyY * joyY);
-        moving = mv > 0.05f;
+        moving = mv > 0.05f && !frozen;
         if (moving) {
             float v = speed * (chill > 0 ? 0.6f : 1f) * Math.min(1f, mv);
             px += joyX / mv * v * dt;
@@ -2153,8 +2328,21 @@ final class Game {
             anim += dt;
         }
         hp = Math.min(maxHp, hp + regen * dt);
-        spawning(dt);
-        cast(dt);
+        if (mp == null) {
+            spawning(dt);
+        } else if (mp.host) {
+            // les monstres arrivent autour d'un joueur vivant pris au hasard
+            Mp.Mate t = mp.randomAlive(rnd, down);
+            float ox = px, oy = py;
+            if (t != null) {
+                px = t.x;
+                py = t.y;
+            }
+            spawning(dt);
+            px = ox;
+            py = oy;
+        }
+        if (!frozen) cast(dt);
         updateShots(dt);
         updateZones(dt);
         updateStrikes(dt);
@@ -2162,7 +2350,8 @@ final class Game {
         updateStars(dt);
         updateRay(dt);
         updateBlizzard(dt);
-        updateEnemies(dt);
+        if (mp != null && !mp.host) guestEnemies(dt);
+        else updateEnemies(dt);
         if (state != RUN) return;
         updateHazards(dt);
         if (state != RUN) return;
@@ -2175,6 +2364,7 @@ final class Game {
             if ((t.life -= dt) <= 0) txts.remove(i);
         }
         ps.update(dt);
+        if (frozen) return;
         if (pendingLv > 0) rollChoices();
         else if (chestQueue > 0 && state == RUN) rollArtifacts();
     }
@@ -2190,7 +2380,7 @@ final class Game {
         newRecord = (int) time > sv.best[realm];
         if (newRecord) sv.best[realm] = (int) time;
         sv.runs++;
-        sv.realm = realm;
+        if (mp == null) sv.realm = realm;
         sv.save();
         au.play(Audio.GAMEOVER, 0.9f);
     }

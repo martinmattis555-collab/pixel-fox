@@ -166,7 +166,7 @@ public class GameView extends View {
     }
 
     private void go(int s) {
-        if (s != MULTI && lobby != null) {
+        if (s != MULTI && s != PLAY && lobby != null) {
             lobby.close();
             lobby = null;
         }
@@ -324,7 +324,23 @@ public class GameView extends View {
                 g.joyX = keyX;
                 g.joyY = keyY;
             }
-            g.update(dt);
+            if (g.mp == null) g.update(dt);
+        }
+        if (screen == PLAY && g.mp != null) {
+            // partie a plusieurs : le monde ne s'arrete jamais, meme en pause ou pendant un choix
+            if (!playing) g.joyX = g.joyY = 0;
+            if (lobby != null) {
+                lobby.update(dt);
+                if (g.state != Game.DEAD && !lobby.inRoom()) {
+                    say(lobby.net.state == Net.CLOSED ? "Connexion perdue" : "L'hôte a quitté la partie");
+                    g.finish();
+                }
+            }
+            g.tick(dt, paused);
+            if (g.state == Game.DEAD && lobby != null) {
+                lobby.close();
+                lobby = null;
+            }
         }
         canvas.save();
         canvas.scale(sc, sc);
@@ -1107,6 +1123,13 @@ public class GameView extends View {
         if (lobby == null) lobby = new Lobby(lobbyUrl, sv.pseudo);
         Lobby lb = lobby;
         lb.update(dt);
+        if (lb.inRoom() && lb.started) {
+            // l'hote a lance : tout le monde entre en jeu en meme temps
+            lb.bins.clear();
+            g.startMp(lb.realm, new Mp(lb));
+            go(PLAY);
+            return;
+        }
         if (lb.inRoom()) {
             room(lb);
             return;
@@ -1227,10 +1250,7 @@ public class GameView extends View {
         ui.wrap("Plus il y a de joueurs, plus les monstres sont nombreux et solides.", 40, y + 22, 640, 24, Ui.GREY, Ui.BODY);
         float by = Math.max(y + 70, VH - 200);
         if (lb.isHost()) {
-            if (ui.button("Lancer la partie", 40, by, 640, 88, Ui.BTN, 44)) {
-                say("Bientôt : prochaine mise à jour");
-                au.play(Audio.ERROR);
-            }
+            if (ui.button("Lancer la partie", 40, by, 640, 88, Ui.BTN, 44)) lb.start();
         } else {
             String dots = "...".substring(0, 1 + (int) (time * 2) % 3);
             ui.text("En attente de l'hôte" + dots, VW / 2, by + 56, 36, Ui.GOLD, Ui.CENTER, Ui.TITLE);
@@ -1251,6 +1271,10 @@ public class GameView extends View {
         }
         ui.t0 = stateT;
         if (st != Game.RUN && time - stateT < 0.45f) ui.tap = false;
+        if (g.mp != null && g.down && g.state == Game.RUN && !paused) {
+            ui.textO("À terre", VW / 2, VH * 0.4f, 84, Ui.RED, Ui.CENTER, Ui.TITLE);
+            ui.textO("Retour près d'un équipier dans " + Math.max(1, (int) Math.ceil(g.downT)) + " s", VW / 2, VH * 0.4f + 52, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        }
         if (g.state == Game.LEVELUP) levelUp();
         else if (g.state == Game.CHEST) chest();
         else if (g.state == Game.EVOLVE) evolve();
@@ -1652,6 +1676,10 @@ public class GameView extends View {
             int r = Data.REALM_RELIC[g.realm];
             ui.icon("re" + r, 160, yy + 10, 70, Ui.GOLD);
             ui.text("Relique : " + Data.RELIC[r], 208, yy + 22, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        }
+        if (g.mp != null) {
+            if (ui.button("Accueil", 210, y + 682, 300, 84, Ui.BTN, 44)) go(HOME);
+            return;
         }
         if (ui.button("Rejouer", 90, y + 682, 250, 84, Ui.BTN, 44)) {
             g.start(g.realm);

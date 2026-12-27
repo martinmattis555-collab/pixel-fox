@@ -7,7 +7,7 @@ final class Lobby {
     /** Adresse du serveur relais (offre gratuite : il s'endort sans joueur et met environ une minute a repartir). */
     static final String URL = "wss://magic-minediscover-relay.onrender.com/";
     /** Version du protocole : seuls les joueurs de meme version se voient. A augmenter quand le jeu a plusieurs change. */
-    static final String VER = "1";
+    static final String VER = "2";
     static final int MAX = 4;
     static final String[] DIFF = {"Facile", "Normal", "Difficile"};
     static final int[] DIFF_COL = {Ui.GREEN, Ui.GOLD, Ui.RED};
@@ -25,6 +25,8 @@ final class Lobby {
     /** Message d'erreur a montrer, ou vide. */
     String error = "";
     final ArrayList<Room> rooms = new ArrayList<Room>();
+    /** Messages de jeu recus (donnees), lus par la partie a plusieurs. */
+    final ArrayList<byte[]> bins = new ArrayList<byte[]>();
     boolean listed;
     // partie rejointe (code vide = aucune)
     String code = "", name = "";
@@ -142,6 +144,7 @@ final class Lobby {
         Net.Msg m;
         while ((m = net.poll()) != null) {
             if (m.text != null) text(m.text);
+            else if (m.bin != null && bins.size() < 400) bins.add(m.bin);
         }
     }
 

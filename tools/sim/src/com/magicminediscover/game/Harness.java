@@ -16,6 +16,8 @@ public class Harness {
     static Canvas canvas;
     static int W = 720, H = 1600;
     static Random r = new Random(4);
+    /** Vrai : le robot ne fait que choisir et diriger, c'est l'ecran de jeu qui fait avancer la partie. */
+    static boolean noUpdate;
 
     static void frame(float dt) {
         v.frame(canvas, dt);
@@ -130,6 +132,7 @@ public class Harness {
             g.inv = 1f;
             g.hp = g.maxHp;
         }
+        if (noUpdate) return;
         g.update(dt);
         if (Float.isNaN(g.px) || Float.isNaN(g.hp)) throw new RuntimeException("NaN at t=" + g.time);
     }
@@ -286,6 +289,106 @@ public class Harness {
             shot("revive");
             return;
         }
+        if (mode.equals("mp")) {
+            // partie a deux contre un serveur relais local : l'hote et un invite, chacun avec son ecran et son robot
+            String url = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
+            int secs = a.length > 4 ? Integer.parseInt(a[4]) : 60;
+            final GameView[] vs = {v, new GameView(new Context())};
+            vs[1].w = W;
+            vs[1].h = H;
+            vs[1].onSizeChanged(W, H, 0, 0);
+            Bitmap scr2 = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            Canvas[] cs = {canvas, new Canvas(scr2)};
+            cs[1].setFast(true);
+            Bitmap[] scr = {screen, scr2};
+            String[] who = {"HOTE", "INVITE"};
+            for (int k = 0; k < 2; k++) {
+                vs[k].lobbyUrl = url;
+                vs[k].sv.pseudo = who[k];
+                vs[k].sv.mpDiff = 1;
+            }
+            java.util.function.IntConsumer run = n -> {
+                for (int i = 0; i < n; i++) {
+                    for (int k = 0; k < 2; k++) vs[k].frame(cs[k], 0.016f);
+                    try { Thread.sleep(4); } catch (InterruptedException e) { }
+                }
+            };
+            java.util.function.BiConsumer<Integer, float[]> tapK = (k, xy) -> {
+                vs[k].onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, xy[0] * vs[k].sc, xy[1] * vs[k].sc));
+                vs[k].onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, xy[0] * vs[k].sc, xy[1] * vs[k].sc));
+                run.accept(5);
+            };
+            run.accept(3);
+            tapK.accept(0, new float[]{360, VH - 254});
+            tapK.accept(1, new float[]{360, VH - 254});
+            run.accept(120);
+            tapK.accept(0, new float[]{586, 336});
+            tapK.accept(0, new float[]{360, 436});
+            run.accept(60);
+            vs[1].lobby.refresh();
+            run.accept(60);
+            tapK.accept(1, new float[]{300, 640});
+            run.accept(60);
+            System.out.println("salle : hote " + vs[0].lobby.inRoom() + " " + java.util.Arrays.toString(vs[0].lobby.names) + ", invite dedans " + vs[1].lobby.inRoom() + ", difficulte " + vs[0].lobby.diff);
+            float by = Math.max(688 + 44 + 96 + 70, VH - 200);
+            tapK.accept(0, new float[]{360, by + 40});
+            run.accept(60);
+            System.out.println("depart : ecrans " + vs[0].screen + "/" + vs[1].screen + " (7 = jeu), a plusieurs " + (vs[0].g.mp != null) + "/" + (vs[1].g.mp != null) + ", hote ? " + (vs[0].g.mp != null && vs[0].g.mp.host) + "/" + (vs[1].g.mp != null && vs[1].g.mp.host) + ", difficulte en jeu " + vs[0].g.diff + "/" + vs[1].g.diff);
+            Game gh = vs[0].g, gg = vs[1].g;
+            noUpdate = true;
+            int next = 15, lvStops = 0;
+            long t0 = System.currentTimeMillis();
+            boolean downSeen = false, backSeen = false;
+            while (gh.time < secs && gh.state != Game.DEAD && gg.state != Game.DEAD) {
+                for (int k = 0; k < 2; k++) {
+                    Game g = vs[k].g;
+                    boolean god = !(k == 1 && gh.time > secs - 28 && !backSeen);
+                    if (k == 1 && !god && !downSeen && !g.down) {
+                        // on laisse tomber l'invite une fois pour verifier la chute et le retour
+                        g.inv = 0;
+                        g.hp = Math.min(g.hp, 3);
+                        g.revives = 0;
+                        vs[k].sv.potions = 0;
+                        if (!g.enemies.isEmpty()) {
+                            Game.Enemy e = g.enemies.get(0);
+                            g.px = e.x;
+                            g.py = e.y;
+                        }
+                    }
+                    if (g.state != Game.RUN) lvStops++;
+                    bot(g, 0.016f, god);
+                    vs[k].keyX = g.joyX;
+                    vs[k].keyY = g.joyY;
+                }
+                if (gg.down) downSeen = true;
+                if (downSeen && !gg.down) backSeen = true;
+                run.accept(1);
+                if (gh.time >= next) {
+                    next += 15;
+                    int match = 0;
+                    double err = 0;
+                    for (int i = 0; i < gg.enemies.size(); i++) {
+                        Game.Enemy e = gg.enemies.get(i), o = gh.mp.byId[e.id];
+                        if (o == null || e.dead) continue;
+                        match++;
+                        err += Math.hypot(e.x - o.x, e.y - o.y);
+                    }
+                    System.out.printf("t=%.0f/%.0f s  monstres %d/%d (ecart moyen %.0f)  niveaux %d/%d  vaincus %d/%d  etats recus %d  degats de l'invite recus %d coups, %.0f pts  joueurs vus %d/%d  ecart mage %.0f%n",
+                            gh.time, gg.time, gh.enemies.size(), gg.enemies.size(), match == 0 ? 0 : err / match, gh.level, gg.level, gh.kills, gg.kills,
+                            gg.mp.snaps, gh.mp.hitsIn, gh.mp.dmgIn, gh.mp.count(), gg.mp.count(), Math.hypot(gh.mp.mates[1].x - gg.px, gh.mp.mates[1].y - gg.py));
+                }
+            }
+            System.out.println("chute de l'invite vue : " + downSeen + ", retour en jeu : " + backSeen + ", temps reel " + (System.currentTimeMillis() - t0) / 1000 + " s, choix faits pendant que le monde continue : " + (lvStops > 0));
+            run.accept(2);
+            ImageIO.write(scr[0].im, "png", new File("shots/mp_hote.png"));
+            ImageIO.write(scr[1].im, "png", new File("shots/mp_invite.png"));
+            // l'hote abandonne : la partie de l'invite doit se terminer aussi
+            gh.finish();
+            run.accept(90);
+            System.out.println("hote parti : etat hote " + gh.state + ", etat invite " + gg.state + " (2 = fin), connexions fermees " + (vs[0].lobby == null) + "/" + (vs[1].lobby == null));
+            ImageIO.write(scr[1].im, "png", new File("shots/mp_fin.png"));
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
@@ -344,8 +447,6 @@ public class Harness {
             for (int i = 0; i < 30; i++) { lea.update(0.016f); tom.update(0.016f); Thread.sleep(5); }
             System.out.println("joueurs : " + java.util.Arrays.toString(v.lobby.names) + ", difficulte changee par l'hote et vue par Léa : " + v.lobby.diff + " / " + lea.diff);
             shot("m5_hote");
-            tap(360, by + 40);
-            shotNow("m6_lancer", 6);
             v.onBack();
             for (int i = 0; i < 60; i++) { lea.update(0.016f); frame(0.016f); Thread.sleep(10); }
             System.out.println("l'hote quitte : hote hors partie " + !v.lobby.inRoom() + ", Léa hors partie " + !lea.inRoom() + " (" + lea.error + ")");
