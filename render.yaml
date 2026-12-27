@@ -1,0 +1,10 @@
+# Deploiement du serveur multijoueur sur Render (offre gratuite : il s'endort apres 15 minutes sans joueur).
+services:
+  - type: web
+    name: magic-minediscover-relay
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /

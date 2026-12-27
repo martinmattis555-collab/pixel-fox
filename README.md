@@ -70,3 +70,10 @@ La clé de signature (`keystore.jks`) est volontairement dans le dépôt : elle 
 Polices [Kalam](https://fonts.google.com/specimen/Kalam) et [Protest Revolution](https://fonts.google.com/specimen/Protest+Revolution),
 sous licence SIL Open Font License (textes dans `app/src/main/assets/licenses`).
 Tous les dessins, sons et musiques sont originaux et générés par les scripts de ce dépôt.
+
+## Multijoueur (en préparation)
+
+`server/` contient le serveur relais (Node.js, sans dépendance) : liste des parties ouvertes, 4 joueurs par partie,
+relais des messages entre l'hôte et les joueurs. `render.yaml` le déploie sur l'offre gratuite de Render.
+Essai local : `PORT=18123 node server/server.js`, puis `tools/net/NetTest.java` (trois clients réels).
+Côté jeu, `Net.java` est le client WebSocket ; le mode multijoueur lui-même n'est pas encore branché.

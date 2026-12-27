@@ -1,0 +1,9 @@
+{
+  "name": "magic-minediscover-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serveur relais du multijoueur de Magic MineDiscover",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
