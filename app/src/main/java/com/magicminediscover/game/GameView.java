@@ -1056,24 +1056,6 @@ public class GameView extends View {
             ui.textO(Data.ENEMY[g.boss.type], VW / 2, 138, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
             ui.bar(130, 146, 460, 18, g.boss.hp / g.boss.maxHp, Ui.RED);
         }
-        int ns = 0;
-        for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
-        float step = Math.min(60f, (VW - 16) / Math.max(1, ns));
-        float x = 8, y = VH - 70;
-        for (int i = 0; i < Data.N_SPELL; i++) {
-            if (g.sp[i] <= 0) continue;
-            ui.blot(x + step / 2, y + 28, step * 0.98f, Ui.INK);
-            ui.icon(icSp[i], x + step / 2, y + 28, step * 0.7f, i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
-            if (i < Data.N_BASE && step >= 50) ui.pips(x + step / 2 - 23, y + 57, g.sp[i], Data.MAX_LV, Ui.TEAL, 6);
-            x += step;
-        }
-        x = 8;
-        for (int i = 0; i < Data.N_PASSIVE; i++) {
-            if (g.pas[i] <= 0) continue;
-            ui.blot(x + 24, y - 26, 46, Ui.INK);
-            ui.icon(icPa[i], x + 24, y - 26, 32, Ui.PALE);
-            x += 50;
-        }
         if (g.bannerT > 0 && g.state == Game.RUN) {
             float a = Math.min(1f, g.bannerT * 2.5f);
             ui.textO(g.banner, VW / 2, VH * 0.27f, 50, Pal.alpha(g.bannerCol, a), Ui.CENTER, Ui.TITLE);
@@ -1245,34 +1227,76 @@ public class GameView extends View {
         }
     }
 
+    /** Une rangee d'icones centree, precedee de son titre. Renvoie le y de la rangee suivante. */
+    private float pauseRow(String title, float y, float u, int count) {
+        ui.text(title, 96, y + 22 * u, 24, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.rule(96 + ui.width(title, 24, Ui.TITLE) + 12, y + 14 * u, 516 - ui.width(title, 24, Ui.TITLE), 2.5f, Ui.DIM);
+        if (count == 0) ui.text("Aucun pour l'instant", VW / 2, y + 70 * u, 22, Ui.DIM, Ui.CENTER, Ui.BODY);
+        return y + 108 * u;
+    }
+
+    /** Pause : tout ce que le mage possede (sorts, passifs, artefacts) et ses statistiques du moment. */
     private void pause() {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
-        float y = VH / 2 - 260;
-        ui.panel(60, y, 600, 520);
-        ui.text("Pause", VW / 2, y + 96, 96, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.rule(240, y + 116, 240, 6, Ui.TEAL);
-        ui.text(Data.REALM[g.realm] + "  ·  niveau " + g.level + "  ·  " + g.kills + " vaincus", VW / 2, y + 162, 25, Ui.PALE, Ui.CENTER, Ui.BODY);
-        int ns = 0;
+        float u = Math.min(1f, (VH - 24) / 920f);
+        float y = VH / 2 - 460 * u;
+        ui.panel(40, y, 640, 920 * u);
+        ui.text("Pause", VW / 2, y + 86 * u, 80 * Math.max(0.8f, u), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.rule(250, y + 102 * u, 220, 6, Ui.TEAL);
+        ui.text(Data.REALM[g.realm] + "  ·  niveau " + g.level + "  ·  " + g.kills + " vaincus", VW / 2, y + 142 * u, 24, Ui.PALE, Ui.CENTER, Ui.BODY);
+        // sorts, avec leur niveau
+        int ns = 0, np = 0;
         for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
-        float step = Math.min(60f, 520f / Math.max(1, ns)), x = VW / 2 - step * ns / 2;
+        for (int i = 0; i < Data.N_PASSIVE; i++) if (g.pas[i] > 0) np++;
+        float ry = y + 166 * u, next = pauseRow("Sorts", ry, u, ns);
+        float step = Math.min(64f, 540f / Math.max(1, ns)), x = VW / 2 - step * ns / 2;
         for (int i = 0; i < Data.N_SPELL; i++) {
             if (g.sp[i] <= 0) continue;
-            ui.icon(icSp[i], x + step / 2, y + 216, step * 0.86f, i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
+            ui.icon(icSp[i], x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
+            if (i < Data.N_BASE) ui.text(String.valueOf(g.sp[i]), x + step / 2 + 20, ry + 92 * u, 20, Ui.TEAL, Ui.CENTER, Ui.TITLE);
             x += step;
         }
-        if (g.artCount > 0) {
-            float as2 = Math.min(40f, 520f / g.artCount), ax = VW / 2 - as2 * g.artCount / 2;
-            for (int a = 0; a < Data.N_ART; a++) {
-                if (!g.art[a]) continue;
-                ui.image(as.get("art/a" + a), ax + as2 / 2, y + 264, as2 * 0.95f, 1f);
-                ax += as2;
-            }
+        ry = next;
+        next = pauseRow("Passifs", ry, u, np);
+        step = Math.min(64f, 540f / Math.max(1, np));
+        x = VW / 2 - step * np / 2;
+        for (int i = 0; i < Data.N_PASSIVE; i++) {
+            if (g.pas[i] <= 0) continue;
+            ui.icon(icPa[i], x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 52 * u), Ui.PALE);
+            ui.text(String.valueOf(g.pas[i]), x + step / 2 + 20, ry + 92 * u, 20, Ui.TEAL, Ui.CENTER, Ui.TITLE);
+            x += step;
         }
-        if (ui.button("Reprendre", 120, y + 286, 480, 78, Ui.BTN, 44)) paused = false;
-        if (ui.button("Abandonner la partie", 120, y + 400, 480, 70, Ui.RED_D, 36)) {
+        ry = next;
+        next = pauseRow("Artefacts", ry, u, g.artCount);
+        step = Math.min(60f, 540f / Math.max(1, g.artCount));
+        x = VW / 2 - step * g.artCount / 2;
+        for (int a = 0; a < Data.N_ART; a++) {
+            if (!g.art[a]) continue;
+            ui.image(as.get("art/a" + a), x + step / 2, ry + 62 * u, Math.min(step * 0.95f, 56 * u), 1f);
+            x += step;
+        }
+        // statistiques du moment, sur deux colonnes
+        ry = next;
+        pauseRow("Statistiques", ry, u, 1);
+        String[] k = {"Vie", "Régénération", "Dégâts", "Critique", "Zone d'effet", "Recharge", "Vitesse", "Armure", "Expérience", "Projectiles"};
+        String[] v = {Math.round(g.hp) + " / " + Math.round(g.maxHp), Data.num(g.regen) + " /s", pct(g.dmgMul - 1), Math.round(g.crit * 100) + " %  ×" + Data.num(g.critMul),
+                pct(g.areaMul - 1), pct(g.cdMul - 1), String.valueOf(Math.round(g.speed)), String.valueOf(Math.round(g.armor)), pct(g.xpMul - 1), "+" + g.projBonus};
+        for (int i = 0; i < 10; i++) {
+            float sx = 96 + (i % 2) * 284, sy = ry + (60 + (i / 2) * 36) * u;
+            ui.text(k[i], sx, sy, 22, Ui.GREY, Ui.LEFT, Ui.BODY);
+            ui.text(v[i], sx + 250, sy, 24, Ui.BLUE, Ui.RIGHT, Ui.TITLE);
+        }
+        if (ui.button("Reprendre", 120, y + 736 * u, 480, 74 * u, Ui.BTN, 42)) paused = false;
+        if (ui.button("Abandonner la partie", 150, y + 834 * u, 420, 58 * u, Ui.RED_D, 30)) {
             paused = false;
             g.finish();
         }
+    }
+
+    /** Bonus en pourcentage avec son signe : +25 %, −12 %. */
+    private static String pct(float f) {
+        int p = Math.round(f * 100);
+        return (p < 0 ? "−" + (-p) : "+" + p) + " %";
     }
 
     private void over() {

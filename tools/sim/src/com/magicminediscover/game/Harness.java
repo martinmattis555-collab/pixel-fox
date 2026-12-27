@@ -301,11 +301,11 @@ public class Harness {
             float t0 = g.time;
             for (int i = 0; i < 30; i++) frame(0.016f);
             System.out.println("temps fige pendant la pause : " + (g.time == t0));
-            tap(360, VH / 2 + 65);
+            tap(360, VH / 2 + 313);
             System.out.println("apres Reprendre : pause=" + v.paused);
             v.onBack();
             for (int i = 0; i < 40; i++) frame(0.016f);
-            tap(360, VH / 2 + 175);
+            tap(360, VH / 2 + 403);
             for (int i = 0; i < 40; i++) frame(0.016f);
             System.out.println("apres Abandonner : etat=" + g.state + " (2 = fin de partie)");
             shot("flow_over");
@@ -403,7 +403,7 @@ public class Harness {
             v.onBack();
             for (int i = 0; i < 40; i++) frame(0.016f);
             shot("ui_pause");
-            tap(360, VH / 2 + 150);
+            tap(360, VH / 2 + 403);
             for (int i = 0; i < 40; i++) frame(0.016f);
             System.out.println("apres abandon : etat=" + v.g.state + " ecran=" + v.screen);
             tap(500, VH / 2 + 310);

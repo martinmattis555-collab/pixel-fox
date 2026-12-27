@@ -121,7 +121,7 @@ public class PcTest {
         bot.keyPress(KeyEvent.VK_ESCAPE);
         bot.keyRelease(KeyEvent.VK_ESCAPE);
         Thread.sleep(800);
-        click(360, v.VH / 2 + 175);
+        click(360, v.VH / 2 + 403);
         Thread.sleep(600);
         Thread.sleep(2500);
         System.out.println("mise a jour proposee : " + v.updateAvailable);

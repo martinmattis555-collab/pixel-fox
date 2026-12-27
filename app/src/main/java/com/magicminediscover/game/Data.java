@@ -83,7 +83,7 @@ final class Data {
     static float dur(int s, int lv) { return ST[s][6] + ST[s][7] * (lv - 1); }
     static int cnt(int s, int lv) { return s < N_BASE ? CNT[s][Math.max(0, Math.min(4, lv - 1))] : 1; }
 
-    private static String num(float v) {
+    static String num(float v) {
         if (v == (int) v) return String.valueOf((int) v);
         float r = v < 0.1f ? Math.round(v * 100) / 100f : Math.round(v * 10) / 10f;
         return String.valueOf(r).replace('.', ',');
