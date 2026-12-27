@@ -83,3 +83,12 @@ vivre son propre mage (sorts, niveaux, butin) et signale à l'hôte les dégâts
 le plus proche ; leur nombre et leur vie montent avec le nombre de joueurs et la difficulté. Un joueur tombé revient
 12 secondes plus tard près d'un équipier ; la partie finit quand tout le monde est à terre ou quand l'hôte part.
 Essai à deux joueurs : `tools/sim/run.sh mp 720 1600 ws://127.0.0.1:18123/ 60`.
+
+## Règles récentes
+
+- 8 pouvoirs différents au maximum par partie (les passifs ne comptent pas).
+- Fusions : les deux sorts au niveau 7 ; une rangée dorée les propose au niveau suivant et la fusion remplace les deux sorts.
+- Royaumes : un par écran ; « Jouer classique » (12:00, victoire) ou « Jouer infini ». Tenir 12:00 ouvre le royaume suivant.
+- ADN : bouton « Dissoudre » qui retire un rang et rend ses points.
+- Boutique : uniquement des pièces contre des gemmes (25 → 3000, 180 → 22000, 620 → 78000).
+Essai : `tools/sim/run.sh new 720 1600`.

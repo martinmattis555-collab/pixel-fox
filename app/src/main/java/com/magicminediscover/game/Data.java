@@ -72,11 +72,15 @@ final class Data {
             {1, 1, 1, 1, 2}, {1, 1, 2, 2, 3}, {3, 4, 5, 6, 7}, {1, 1, 1, 1, 1}, {3, 4, 5, 6, 7}, {2, 3, 4, 5, 6}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 2},
             {1, 1, 1, 1, 1}, {2, 3, 4, 5, 6}, {1, 1, 1, 2, 2}, {1, 1, 1, 1, 1}, {1, 1, 2, 2, 3}, {1, 1, 1, 1, 1}, {1, 1, 2, 2, 3}, {1, 1, 1, 1, 1}};
     static final String[] CNT_UNIT = {"boule", "météore", "pic", "", "rebond", "éclair", "", "tourbillon", "", "rocher", "portail", "", "rayon", "", "projectile", ""};
-    /** Fusions : {resultat, parent A, parent B}. Il faut les deux parents au niveau 3. */
+    /** Fusions : {resultat, parent A, parent B}. Il faut les deux parents au niveau maximal ; la fusion les remplace. */
     static final int[][] FUSION = {{F_ERUPTION, S_METEOR, S_QUAKE}, {F_BLIZZARD, S_NOVA, S_WHIRL}, {F_BLACKHOLE, S_MIASMA, S_SINGULARITY},
             {F_JUDGMENT, S_BEAM, S_STORM}, {F_PLASMA, S_FIREBALL, S_CHAIN}, {F_AVALANCHE, S_SHARDS, S_BOULDER}};
     /** Niveau maximal : 7 pour les sorts, 5 pour les passifs. Le nombre de sorts et de passifs n'est plus limite. */
     static final int MAX_LV = 5, SPELL_MAX = 7;
+    /** Nombre maximal de pouvoirs differents dans une partie (les passifs ne comptent pas). */
+    static final int MAX_POWERS = 8;
+    /** Duree d'une partie classique, en secondes : la tenir ouvre le royaume suivant. */
+    static final int CLASSIC = 720;
 
     static float dmg(int s, int lv) { return ST[s][0] + ST[s][1] * (lv - 1); }
     static float cd(int s, int lv) { return ST[s][2] - ST[s][3] * (lv - 1); }

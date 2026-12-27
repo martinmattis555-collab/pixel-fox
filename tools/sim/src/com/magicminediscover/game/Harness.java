@@ -389,6 +389,85 @@ public class Harness {
             ImageIO.write(scr[1].im, "png", new File("shots/mp_fin.png"));
             System.exit(0);
         }
+        if (mode.equals("new")) {
+            // nouveautes : sacs de pieces, dissoudre, royaumes en grand, classique 12:00, limite de 8 pouvoirs, fusions
+            v.sv.gems = 900;
+            v.sv.coins = 100;
+            frame(0.016f);
+            tap(100, VH - 110);
+            shot("n_boutique");
+            tap(132, 350);
+            tap(360, 350);
+            tap(590, 350);
+            System.out.println("boutique : pieces=" + v.sv.coins + " (attendu 100+3000+22000+78000 = 103100), gemmes=" + v.sv.gems + " (attendu 900-825 = 75)");
+            tap(590, 350);
+            System.out.println("sans assez de gemmes : pieces=" + v.sv.coins + ", gemmes=" + v.sv.gems);
+            tap(54, 58);
+            // ADN
+            v.sv.adn = 10;
+            tap(270, VH - 110);
+            tap(190, 392);
+            tap(360, VH - 68);
+            tap(200, VH - 68);
+            int t0 = v.sv.talent[Data.TAB_NODES[0][0]];
+            System.out.println("ADN apres 2 recherches : rang=" + t0 + " points=" + v.sv.adn);
+            shot("n_adn");
+            tap(525, VH - 68);
+            System.out.println("apres Dissoudre : rang=" + v.sv.talent[Data.TAB_NODES[0][0]] + " points=" + v.sv.adn);
+            tap(525, VH - 68);
+            System.out.println("apres 2e Dissoudre : rang=" + v.sv.talent[Data.TAB_NODES[0][0]] + " points=" + v.sv.adn + " (points de depart : 10)");
+            tap(54, 58);
+            // royaumes
+            tap(360, VH - 370);
+            shot("n_royaume0");
+            float arrowY = 164 + Math.max(300, Math.min(780, VH - 146 - 660)) / 2;
+            tap(630, arrowY);
+            shot("n_royaume1");
+            tap(90, arrowY);
+            tap(360, VH - 240);
+            Game g = v.g;
+            System.out.println("Jouer classique : ecran=" + v.screen + " sans limite=" + g.endless);
+            noUpdate = false;
+            int maxP = 0;
+            while (g.state != Game.DEAD && g.time < 800) {
+                bot(g, 0.0166f, true);
+                maxP = Math.max(maxP, g.powers());
+                if (g.time > 30 && g.time < 30.02f) { frame(0.001f); shot("n_classique"); }
+            }
+            for (int i = 0; i < 20; i++) frame(0.016f);
+            shot("n_victoire");
+            System.out.println("classique : fin a " + Data.clock((int) g.time) + ", victoire=" + g.won + ", royaumes ouverts=" + v.sv.realmsOpen + ", pouvoirs max=" + maxP + " (limite 8), niveau " + g.level);
+            // infini : pas d'arret a 12:00
+            g.endless = true;
+            g.start(0);
+            while (g.state != Game.DEAD && g.time < 760) { bot(g, 0.0166f, true); maxP = Math.max(maxP, g.powers()); }
+            System.out.println("infini : a " + Data.clock((int) g.time) + " etat=" + g.state + " (0 = en jeu), pouvoirs max=" + maxP);
+            // fusion : deux sorts au niveau 7, puis un niveau
+            g.start(0);
+            v.screen = GameView.PLAY;
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            int[] f = Data.FUSION[0];
+            g.sp[f[1]] = 6;
+            g.sp[f[2]] = 7;
+            g.level++;
+            g.pendingLv++;
+            g.rollChoices();
+            System.out.println("un seul sort au max : fusions pretes=" + g.nFusion);
+            g.sp[f[1]] = 7;
+            g.rollChoices();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("n_fusion_rang");
+            float y0 = (VH - (210 + g.nChoice * 222 + 196)) / 2, rowY = y0 + 210 + g.nChoice * 222;
+            System.out.println("deux sorts au max : fusions pretes=" + g.nFusion + ", cartes=" + g.nChoice + ", pouvoirs=" + g.powers());
+            tap(668 - 92 + 44, rowY + 48);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("n_fusion_carte");
+            tap(240, Math.max(40, VH / 2 - 430) + 796);
+            System.out.println("apres Fusionner : " + Data.SPELL[f[0]] + "=" + g.sp[f[0]] + ", " + Data.SPELL[f[1]] + "=" + g.sp[f[1]] + ", " + Data.SPELL[f[2]] + "=" + g.sp[f[2]] + ", etat=" + g.state + ", pouvoirs=" + g.powers());
+            for (int i = 0; i < 600; i++) bot(g, 0.0166f, true);
+            System.out.println("10 s de jeu avec la fusion : sans erreur, etat=" + g.state);
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
@@ -476,10 +555,15 @@ public class Harness {
             shot("home_update");
             v.updateAvailable = false;
             tap(360, VH - 370);
-            tap(360, 146 + 222 + 100);
+            float arrowY = 164 + Math.max(300, Math.min(780, VH - 146 - 660)) / 2;
+            shot("r0_royaume");
+            tap(630, arrowY);
+            tap(360, VH - 240);
             shotNow("toast", 2);
             System.out.println("royaume verrouille touche : ecran=" + v.screen + " (1 = toujours sur les royaumes)");
-            tap(360, 240);
+            tap(90, arrowY);
+            tap(360, VH - 240);
+            System.out.println("classique : sans limite ? " + v.g.endless);
             Game g = v.g;
             System.out.println("partie lancee : ecran=" + v.screen + " etat=" + g.state);
             float x0 = g.px, y0 = g.py;
@@ -543,7 +627,7 @@ public class Harness {
                 tap(100 + t * 171, 260);
                 for (int k = 0; k < Data.TAB_NODES[t].length; k++) {
                     tap(190 + (k % 2) * 340, 392 + (k / 2) * 200 + (k % 2) * 56);
-                    for (int q = 0; q < 5; q++) tap(360, VH - 62);
+                    for (int q = 0; q < 5; q++) tap(200, VH - 62);
                 }
             }
             shot("ui_lab");
@@ -592,7 +676,7 @@ public class Harness {
             // retour, pause, abandon
             v.onBack();
             tap(360, VH - 370);
-            tap(360, 240);
+            tap(360, VH - 110);
             System.out.println("ecran=" + v.screen + " etat=" + v.g.state);
             for (int i = 0; i < 120; i++) frame(0.016f);
             v.onBack();
@@ -605,7 +689,7 @@ public class Harness {
             System.out.println("apres Accueil : ecran=" + v.screen);
             // ecran de niveau : Relancer, Repos, puis choix d'une carte, avec de vrais appuis
             tap(360, VH - 370);
-            tap(360, 240);
+            tap(360, VH - 110);
             Game g = v.g;
             for (int round = 0; round < 3; round++) {
                 while (g.state != Game.LEVELUP && g.state != Game.DEAD && g.time < 400) bot(g, 0.0166f, true);

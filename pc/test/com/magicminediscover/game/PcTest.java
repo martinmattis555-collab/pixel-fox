@@ -53,9 +53,9 @@ public class PcTest {
         shot("accueil");
         // capture de l'ecran virtuel lui-meme : prouve que l'image arrive bien dans la fenetre
         ImageIO.write(bot.createScreenCapture(Pc.frame.getBounds()), "png", new File("pc/build/test_fenetre.png"));
-        click(360, v.VH - 286);
+        click(360, v.VH - 370);
         System.out.println("clic JOUER -> ecran=" + v.screen + " (1 = royaumes)");
-        click(360, 240);
+        click(360, v.VH - 110);
         System.out.println("clic royaume 1 -> ecran=" + v.screen + " (7 = partie) etat=" + v.g.state);
         Thread.sleep(600);
         float x0 = v.g.px, y0 = v.g.py;

@@ -39,6 +39,7 @@ public class GameView extends View {
     volatile String updateLabel = "Mise à jour disponible !";
     /** Direction donnee au clavier (version PC), utilisee quand le joystick tactile est relache. */
     float keyX, keyY;
+    private boolean keyHeld;
     private float fpsAcc, fps = 60, slowT;
     private int fpsN;
     private boolean autoLow;
@@ -55,6 +56,8 @@ public class GameView extends View {
     private float stateT;
     private float guideH = 1300;
     private int evoSel = -1;
+    /** Royaume affiche sur l'ecran des royaumes ; fusion ouverte pendant un choix de niveau (-1 = aucune). */
+    private int realmView = -1, fuseSel = -1;
     /** Multijoueur : connexion au salon, clavier du pseudo ouvert ou non, texte en cours de saisie. */
     Lobby lobby;
     /** Adresse du serveur (remplacee pendant les essais). */
@@ -539,119 +542,113 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ royaumes
 
+    /** Royaumes : un seul a l'ecran, en grand ; fleches pour passer au suivant ; deux facons de jouer. */
     private void realms() {
         header("Royaumes");
-        float y0 = 128;
-        ui.scrollBegin(y0, VH - y0, VW, scroll);
-        float y = y0 + 18;
-        for (int i = 0; i < Data.N_REALM; i++) {
-            boolean open = i < sv.realmsOpen;
-            ui.enter(i);
-            if (i == sv.realm && open) ui.panel(22, y, 676, 200, Data.REALM_ACCENT[i]);
-            else ui.panel(22, y, 676, 200);
-            Bitmap fl = as.small("floor/f" + i, 2);
-            src.set(0, 120, fl.getWidth(), 120 + fl.getWidth() * 172 / 648);
-            dst.set(36, y + 14, 684, y + 186);
-            pb.setColorFilter(null);
-            pb.setAlpha((int) (255 * ui.a));
-            ui.c.drawBitmap(fl, src, dst, pb);
-            ui.fill(36, y + 14, 648, 172, Pal.alpha(Ui.INK, open ? 0.5f : 0.82f));
-            frame0(as.enemy[Data.REALM_BOSS[i]], 584, y + 176, 196, Data.ANCHOR_BOSS, open ? 1f : 0.3f);
-            ui.textO(Data.REALM[i], 54, y + 66, 54, open ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.TITLE);
-            if (open) {
-                ui.text(Data.REALM_DESC[i], 56, y + 98, 23, Ui.PALE, Ui.LEFT, Ui.BODY);
-                for (int k = 0; k < 5; k++) ui.icon("ui_star", 70 + k * 36, y + 128, 32, k <= i ? Ui.GOLD : Ui.OFF);
-                String rec = sv.best[i] > 0 ? "Record " + Data.clock(sv.best[i]) : "Jamais exploré";
-                if (sv.bossKills[i] > 0) rec += "  ·  boss vaincu";
-                ui.text(rec, 56, y + 174, 26, Data.REALM_ACCENT[i], Ui.LEFT, Ui.TITLE);
-            } else {
-                ui.icon("ui_lock", 82, y + 132, 60, Ui.GREY);
-                ui.wrap("Vaincs le boss du royaume précédent (il arrive à 3:00).", 124, y + 122, 360, 23, Ui.GREY, Ui.GOLD, Ui.BODY);
-            }
-            ui.leave();
-            if (ui.hit(22, y, 676, 200)) {
-                if (open) {
-                    sv.realm = i;
-                    g.start(i);
-                    go(PLAY);
-                } else {
-                    say("Royaume verrouillé");
-                    au.play(Audio.ERROR);
-                }
-            }
-            y += 222;
+        if (realmView < 0 || realmView >= Data.N_REALM) realmView = Math.max(0, Math.min(Data.N_REALM - 1, sv.realm));
+        int i = realmView;
+        boolean open = i < sv.realmsOpen, done = sv.best[i] >= Data.CLASSIC;
+        int acc = Data.REALM_ACCENT[i];
+        float top = 146, ih = Math.max(300, Math.min(780, VH - 146 - 660));
+        ui.panel(22, top, 676, VH - top - 20, open ? acc : Ui.DIM);
+        Bitmap fl = as.small("floor/f" + i, 2);
+        float sw = fl.getWidth(), sh = Math.min(fl.getHeight() - 40, sw * ih / 640);
+        src.set(0, 40, (int) sw, (int) (40 + sh));
+        dst.set(40, top + 18, 680, top + 18 + ih);
+        pb.setColorFilter(null);
+        pb.setAlpha(255);
+        ui.c.drawBitmap(fl, src, dst, pb);
+        ui.fill(40, top + 18, 640, ih, Pal.alpha(Ui.INK, open ? 0.28f : 0.78f));
+        float bs = Math.min(ih * 0.92f, 460);
+        frame0(as.enemy[Data.REALM_BOSS[i]], VW / 2, top + 18 + ih - 6, bs, Data.ANCHOR_BOSS, open ? 1f : 0.3f);
+        if (!open) ui.icon("ui_lock", VW / 2, top + 18 + ih / 2, 120, Ui.GREY);
+        float ay = top + 18 + ih / 2;
+        if (i > 0) {
+            ui.blot(84, ay, 96, Ui.INK);
+            ui.text("<", 84, ay + 22, 70, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         }
-        endScroll(y + 10, VH);
+        if (i < Data.N_REALM - 1) {
+            ui.blot(636, ay, 96, Ui.INK);
+            ui.text(">", 636, ay + 22, 70, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        }
+        boolean prev = i > 0 && ui.hit(22, top + 18, 150, ih), next = i < Data.N_REALM - 1 && ui.hit(548, top + 18, 150, ih);
+        // sur PC : fleches du clavier, une case par appui
+        if (keyX < -0.5f && !keyHeld && i > 0) prev = true;
+        if (keyX > 0.5f && !keyHeld && i < Data.N_REALM - 1) next = true;
+        keyHeld = Math.abs(keyX) > 0.5f;
+        if (prev || next) {
+            realmView += next ? 1 : -1;
+            au.play(Audio.CLICK);
+            return;
+        }
+        float y = top + 18 + ih;
+        for (int k = 0; k < Data.N_REALM; k++) ui.blot(VW / 2 + (k - (Data.N_REALM - 1) / 2f) * 30, y + 26, k == i ? 18 : 11, k == i ? acc : k < sv.realmsOpen ? Ui.GREY : Ui.DIM);
+        y += 52;
+        ui.textO(Data.REALM[i], VW / 2, y + 56, ui.fit(Data.REALM[i], 70, 620, Ui.TITLE), open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
+        ui.text(Data.REALM_DESC[i], VW / 2, y + 96, ui.fit(Data.REALM_DESC[i], 25, 630, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
+        for (int k = 0; k < 5; k++) ui.icon("ui_star", VW / 2 + (k - 2) * 40, y + 134, 34, k <= i ? Ui.GOLD : Ui.OFF);
+        y += 170;
+        if (!open) {
+            ui.wrap("Tiens 12:00 dans « " + Data.REALM[i - 1] + " » pour ouvrir ce royaume.", 90, y + 40, 540, 30, Ui.GREY, Ui.GOLD, Ui.BODY);
+            if (ui.hit(40, y, 640, VH - y - 40)) {
+                say("Royaume verrouillé");
+                au.play(Audio.ERROR);
+            }
+            return;
+        }
+        String rec = sv.best[i] > 0 ? "Record " + Data.clock(sv.best[i]) : "Jamais exploré";
+        if (sv.bossKills[i] > 0) rec += "  ·  boss vaincu";
+        ui.text(rec, VW / 2, y, 28, acc, Ui.CENTER, Ui.TITLE);
+        String goal = done ? "Royaume terminé : 12:00 tenues" : i < Data.N_REALM - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant" : "Tiens 12:00 pour terminer le dernier royaume";
+        ui.text(goal, VW / 2, y + 40, ui.fit(goal, 26, 630, Ui.BODY), done ? Ui.GOLD : Ui.GREY, Ui.CENTER, Ui.BODY);
+        float by = Math.max(y + 64, VH - 290);
+        boolean classic = ui.button("Jouer classique", 70, by, 580, 96, Ui.BTN, 46);
+        ui.text("Partie de 12:00", VW / 2, by + 122, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        boolean infinite = ui.dark("Jouer infini", 110, by + 142, 500, 80, Ui.GOLD, 40);
+        ui.text("Sans limite de temps", VW / 2, by + 248, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        if (classic || infinite) {
+            sv.realm = i;
+            g.endless = infinite;
+            g.start(i);
+            go(PLAY);
+        }
     }
 
     // ------------------------------------------------------------------ boutique
 
+    /** Sacs de pieces de la boutique : prix en gemmes, pieces obtenues, et dessin du tas (x, y, taille par piece). */
+    private static final int[] GOLD_GEMS = {25, 180, 620}, GOLD_COINS = {3000, 22000, 78000};
+    private static final float[][] GOLD_PILE = {
+            {-34, 14, 52, 34, 20, 52, 0, -16, 62},
+            {-58, 30, 44, -20, 36, 46, 22, 32, 46, 60, 28, 44, -40, 0, 48, 0, 2, 50, 40, -2, 48, -18, -34, 50, 20, -36, 50},
+            {-72, 44, 38, -36, 48, 40, 0, 50, 40, 36, 48, 40, 72, 44, 38, -56, 18, 40, -18, 22, 42, 18, 22, 42, 56, 18, 40, -38, -8, 42, 0, -6, 44, 38, -8, 42,
+                    -20, -36, 42, 20, -36, 42, 0, -64, 46}};
+
     private void shop() {
         header("Boutique");
-        float y0 = 128;
-        ui.scrollBegin(y0, VH - y0, VW, scroll);
-        float y = y0 + 8;
-        ui.text("Consommables", 30, y + 42, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
-        y += 64;
-        for (int i = 0; i < 2; i++) {
+        // pour l'instant la boutique ne vend que des pieces, contre des gemmes : trois sacs cote a cote
+        float y = 150;
+        ui.text("Pièces", 30, y + 42, 44, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        ui.text("S'achètent avec des gemmes", VW - 30, y + 40, 24, Ui.GREY, Ui.RIGHT, Ui.BODY);
+        y += 70;
+        for (int i = 0; i < 3; i++) {
+            float x = 24 + i * 228, cx = x + 108;
+            int price = GOLD_GEMS[i], gain = GOLD_COINS[i];
             ui.enter(i);
-            ui.panel(24, y, 672, 124);
-            ui.icon(i == 0 ? "ui_potion" : "ui_coin", 88, y + 62, 92);
-            ui.text(i == 0 ? "Potion de résurrection" : "Sac de pièces", 150, y + 50, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
-            ui.wrap(i == 0 ? "Te ramène à la vie une fois. En stock : " + sv.potions + "/3" : "Échange 10 gemmes contre 300 pièces.", 150, y + 82, 350, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
-            int p = i == 0 ? -15 : -10;
-            tag(p, 606, y + 62, 150);
+            ui.panel(x, y, 216, 400, Ui.GOLD);
+            ui.text(String.valueOf(gain), cx, y + 70, 46, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            float[] pile = GOLD_PILE[i];
+            for (int k = 0; k < pile.length; k += 3) ui.icon("ui_coin", cx + pile[k] * 1.15f, y + 208 + pile[k + 1] * 1.15f, pile[k + 2] * 1.15f, k % 2 == 0 ? Ui.GOLD : 0xFFE0B040);
+            tag(-price, cx, y + 344, 176);
             ui.leave();
-            if (ui.hit(24, y, 672, 124)) {
-                if (i == 0 && sv.potions >= 3) {
-                    say("3 potions maximum");
-                    au.play(Audio.ERROR);
-                } else if (pay(p)) {
-                    if (i == 0) sv.potions++;
-                    else sv.coins += 300;
-                    sv.save();
-                    say(i == 0 ? "Potion achetée" : "+300 pièces");
-                }
-            }
-            y += 148;
-        }
-        ui.text("Reliques", 30, y + 42, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
-        ui.text("À équiper dans l'écran Persos", VW - 30, y + 40, 22, Ui.GREY, Ui.RIGHT, Ui.BODY);
-        y += 64;
-        for (int i = 0; i < Data.N_RELIC; i++) {
-            boolean own = sv.hasRelic(i);
-            int p = Data.RELIC_PRICE[i];
-            ui.enter(i + 2);
-            if (own) ui.panel(24, y, 672, 124, Ui.GOLD);
-            else ui.panel(24, y, 672, 124);
-            ui.icon("re" + i, 88, y + 62, 92, own ? Ui.GOLD : p != 0 ? Ui.WHITE : Ui.DIM);
-            ui.text(Data.RELIC[i], 150, y + 50, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
-            ui.wrap(Data.RELIC_DESC[i], 150, y + 82, 360, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
-            if (own) {
-                ui.icon("ui_check", 606, y + 62, 56, Ui.GREEN);
-            } else if (p == 0) {
-                int realm = 0;
-                for (int r = 0; r < Data.N_REALM; r++) if (Data.REALM_RELIC[r] == i) realm = r;
-                ui.text("Butin du boss", 606, y + 52, 21, Ui.GREY, Ui.CENTER, Ui.BODY);
-                ui.wrap(Data.REALM[realm], 530, y + 82, 160, 20, Ui.GOLD, Ui.BODY);
-            } else {
-                tag(p, 606, y + 62, 150);
-            }
-            ui.leave();
-            if (!own && p != 0 && ui.hit(24, y, 672, 124) && pay(p)) {
-                sv.relics |= 1 << i;
-                for (int k = 0; k < Data.RELIC_SLOTS; k++) {
-                    if (sv.equip[k] < 0) {
-                        sv.equip[k] = i;
-                        break;
-                    }
-                }
+            if (ui.hit(x, y, 216, 400) && pay(-price)) {
+                sv.coins += gain;
                 sv.save();
-                say(Data.RELIC[i] + " obtenue !");
+                say("+" + gain + " pièces");
             }
-            y += 148;
         }
-        endScroll(y + 10, VH);
+        y += 440;
+        ui.wrap("Les gemmes se gagnent en battant les boss.", 60, y + 20, 600, 26, Ui.GREY, Ui.BODY);
     }
 
     // ------------------------------------------------------------------ recherche ADN
@@ -720,11 +717,14 @@ public class GameView extends View {
             ui.text(Data.TALENT[sel], 142, py + 56, 38, Ui.WHITE, Ui.LEFT, Ui.TITLE);
             ui.text("Rang " + rank + "/" + max, 672, py + 56, 30, full ? Ui.GOLD : Ui.GREEN, Ui.RIGHT, Ui.TITLE);
             ui.wrap(Data.TALENT_DESC[sel], 142, py + 90, 530, 23, Ui.PALE, Ui.BLUE, Ui.BODY);
+            // dissoudre : retire un rang et rend ses points, sauf si un autre talent en depend encore
+            boolean undo = rank > 0;
+            float bw = undo ? 318 : 440, bx = undo ? 36 : 140;
             if (full) {
-                ui.text("Rang maximum atteint", VW / 2, py + 204, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                ui.text("Rang maximum", 36 + 159, py + 202, 30, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             } else if (!open) {
                 ui.text("Nécessite : " + Data.TALENT[Data.TALENT_REQ[sel]], VW / 2, py + 204, 30, Ui.RED, Ui.CENTER, Ui.TITLE);
-            } else if (ui.button("Rechercher  (" + cost + " ADN)", 140, py + 160, 440, 62, sv.adn >= cost ? Ui.BTN : Ui.OFF, 32)) {
+            } else if (ui.button("Rechercher (" + cost + ")", bx, py + 160, bw, 62, sv.adn >= cost ? Ui.BTN : Ui.OFF, 30)) {
                 if (sv.adn >= cost) {
                     sv.adn -= cost;
                     sv.talent[sel]++;
@@ -733,6 +733,22 @@ public class GameView extends View {
                 } else {
                     say("Pas assez de points ADN");
                     au.play(Audio.ERROR);
+                }
+            }
+            if (undo) {
+                int back = Data.talentCost(sel, rank - 1);
+                if (ui.dark("Dissoudre (+" + back + ")", 366, py + 160, 318, 62, Ui.RED, 30)) {
+                    int dep = -1;
+                    if (rank == 1) for (int j = 0; j < Data.N_TALENT; j++) if (j != sel && Data.TALENT_REQ[j] == sel && sv.talent[j] > 0) dep = j;
+                    if (dep >= 0) {
+                        say("Dissous d'abord : " + Data.TALENT[dep]);
+                        au.play(Audio.ERROR);
+                    } else {
+                        sv.talent[sel]--;
+                        sv.adn += back;
+                        sv.save();
+                        au.play(Audio.CLICK);
+                    }
                 }
             }
         }
@@ -877,7 +893,7 @@ public class GameView extends View {
             String[] t = {"Survivre", "Tu incarnes un mage face à des vagues de monstres sans fin. Glisse le doigt n'importe où pour te déplacer : tes sorts se lancent tout seuls.",
                     "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux apprendre autant de sorts que tu veux. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
                     "Les huit éléments", "Feu : enflamme. Glace : ralentit et gèle. Foudre : frappe plus fort les ennemis trempés. Eau : trempe et repousse. Terre : étourdit et brise les ennemis gelés (dégâts doublés). Ombre : maudit (+25 % de dégâts subis). Lumière : critiques plus fréquents. Arcane : projectiles à tête chercheuse.",
-                    "Sorts légendaires", "Deux sorts précis au niveau 3 débloquent une fusion légendaire, proposée au niveau suivant. Voir l'onglet Fusions.",
+                    "Sorts légendaires", "Deux sorts précis au niveau maximal (7) préparent une fusion : au niveau suivant, une rangée dorée te la propose. La prendre remplace les deux sorts. Voir l'onglet Fusions.",
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
                     "Boss et royaumes", "Un boss arrive toutes les 3 minutes. Le vaincre ouvre le royaume suivant et donne une relique unique.",
                     "Événements", "Hordes, élites, coffres, sanctuaires (reste dans le cercle pour une bénédiction) et pluies de météores. La nuit, les monstres sont plus rapides mais donnent plus d'expérience. Sous la pluie, ils sont trempés.",
@@ -1320,6 +1336,7 @@ public class GameView extends View {
             clockS = s;
             clockTxt = Data.clock(s);
         }
+        if (!g.endless && g.mp == null) ui.textO("/ " + Data.clock(Data.CLASSIC), VW / 2 + 88, 90, 28, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         ui.textO(clockTxt, VW / 2, 92, 58, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         for (int k = 0; k < 2; k++) {
             float bx = VW - 70 + k * 28;
@@ -1357,7 +1374,12 @@ public class GameView extends View {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.68f));
         int n = g.nChoice;
         // sur un ecran court (tablette) ou avec quatre cartes, l'en-tete et les cartes se resserrent
-        float head = 210, gap = 26, foot = 90, ch = 196;
+        if (fuseSel >= g.nFusion) fuseSel = -1;
+        if (fuseSel >= 0) {
+            fusionCard();
+            return;
+        }
+        float head = 210, gap = 26, foot = g.nFusion > 0 ? 196 : 90, ch = 196;
         if (head + n * (ch + gap) + foot > VH - 24) {
             head = 168;
             gap = 14;
@@ -1462,6 +1484,23 @@ public class GameView extends View {
             }
             y += ch + gap;
         }
+        if (g.nFusion > 0) {
+            // petite rangee doree : les fusions pretes ; on en touche une pour la voir puis la prendre
+            ui.enter(n);
+            ui.panel(40, y, 640, 96, Ui.GOLD);
+            ui.text("Fusion prête", 62, y + 60, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+            for (int k = 0; k < g.nFusion; k++) {
+                float x = 668 - (g.nFusion - k) * 92;
+                ui.blot(x + 42, y + 48, 84, Ui.INK);
+                ui.icon("sp" + Data.FUSION[g.fusion[k]][0], x + 42, y + 48, 66 + 4 * (float) Math.sin(time * 5 + k), Ui.GOLD);
+                if (ui.hit(x, y, 88, 96)) {
+                    fuseSel = k;
+                    stateT = time;
+                }
+            }
+            ui.leave();
+            y += 106;
+        }
         ui.enter(n);
         boolean re = g.rerolls > 0;
         boolean reroll = re && ui.dark("Relancer (" + g.rerolls + ")", 40, y + 6, 300, 66, Ui.TEAL, 32);
@@ -1472,6 +1511,36 @@ public class GameView extends View {
             stateT = time;
         } else if (rest) {
             g.rest();
+            stateT = time;
+        }
+    }
+
+    /** Fusion choisie dans la rangee : ce qu'elle fait, ce qu'elle remplace, et le bouton pour la prendre. */
+    private void fusionCard() {
+        int[] f = Data.FUSION[g.fusion[fuseSel]];
+        float y = Math.max(40, VH / 2 - 430);
+        ui.panel(40, y, 640, 860, Ui.GOLD);
+        ui.text("Fusion légendaire", VW / 2, y + 76, 34, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.blot(VW / 2, y + 220, 230, Pal.alpha(Ui.GOLD, 0.25f));
+        ui.icon("sp" + f[0], VW / 2, y + 220, 190, Ui.GOLD);
+        ui.textO(Data.SPELL[f[0]], VW / 2, y + 400, ui.fit(Data.SPELL[f[0]], 70, 580, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.wrap(Data.upgradeText(f[0], 1).substring(12), 80, y + 452, 560, 27, Ui.PALE, Ui.BLUE, Ui.BODY);
+        ui.rule(120, y + 560, 480, 4, Ui.DIM);
+        ui.text("Remplace tes deux sorts :", VW / 2, y + 606, 27, Ui.GREY, Ui.CENTER, Ui.BODY);
+        for (int j = 1; j <= 2; j++) {
+            float x = j == 1 ? 200 : 520;
+            ui.icon("sp" + f[j], x, y + 660, 70, Data.ELEM_COL[Data.SPELL_ELEM[f[j]]]);
+            ui.text(Data.SPELL[f[j]], x, y + 722, ui.fit(Data.SPELL[f[j]], 26, 280, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        }
+        ui.text("+", VW / 2, y + 676, 50, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        if (ui.button("Fusionner", 70, y + 756, 340, 80, Ui.BTN, 42)) {
+            g.fuse(fuseSel);
+            fuseSel = -1;
+            stateT = time;
+            return;
+        }
+        if (ui.dark("Retour", 440, y + 756, 210, 80, Ui.WHITE, 36)) {
+            fuseSel = -1;
             stateT = time;
         }
     }
@@ -1664,9 +1733,9 @@ public class GameView extends View {
     private void over() {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.78f));
         float y = VH / 2 - 410;
-        int col = g.bossKilled ? Ui.GOLD : Ui.RED;
+        int col = g.bossKilled || g.won ? Ui.GOLD : Ui.RED;
         ui.panel(50, y, 620, 820, col);
-        String title = g.bossKilled ? "Royaume purifié" : "Fin de partie";
+        String title = g.won ? "Victoire !" : g.bossKilled ? "Royaume purifié" : "Fin de partie";
         ui.text(title, VW / 2, y + 104, ui.fit(title, 84, 540, Ui.TITLE), col, Ui.CENTER, Ui.TITLE);
         ui.rule(200, y + 126, 320, 6, col);
         ui.text(Data.REALM[g.realm], VW / 2, y + 172, 32, Ui.PALE, Ui.CENTER, Ui.TITLE);

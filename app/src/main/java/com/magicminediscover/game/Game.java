@@ -128,6 +128,12 @@ final class Game {
     final ArrayList<Txt> txts = new ArrayList<Txt>();
     private final ArrayList<Enemy> freeE = new ArrayList<Enemy>();
     /** Partie a plusieurs (null en solo), difficulte 0 a 2, joueur a terre en attente de retour. */
+    /** Fusions pretes (numero dans Data.FUSION) proposees a part pendant un choix de niveau. */
+    final int[] fusion = new int[Data.FUSION.length];
+    int nFusion;
+    /** Partie sans limite de temps (vrai) ou classique de 12 minutes (faux) ; victoire en classique. */
+    boolean endless = true, won;
+    private boolean cleared;
     Mp mp;
     int diff = 1;
     boolean down;
@@ -158,6 +164,7 @@ final class Game {
 
     /** Lance une partie a plusieurs dans ce royaume. */
     void startMp(int realmIndex, Mp m) {
+        endless = true;
         start(realmIndex);
         mp = m;
         diff = m.diff;
@@ -168,6 +175,9 @@ final class Game {
         mp = null;
         diff = 1;
         down = false;
+        won = false;
+        cleared = false;
+        nFusion = 0;
         frozen = false;
         realm = realmIndex;
         cls = sv.cls;
@@ -1525,7 +1535,6 @@ final class Game {
             sv.bossKills[realm]++;
             if (!bossKilled) {
                 bossKilled = true;
-                if (sv.realmsOpen < Data.N_REALM && realm == sv.realmsOpen - 1) sv.realmsOpen++;
                 int rel = Data.REALM_RELIC[realm];
                 if (!sv.hasRelic(rel)) {
                     sv.relics |= 1 << rel;
@@ -1899,10 +1908,13 @@ final class Game {
         int[] w = new int[40];
         int n = 0;
         nChoice = 0;
-        for (int[] f : Data.FUSION) {
-            if (sp[f[0]] == 0 && sp[f[1]] >= 3 && sp[f[2]] >= 3 && nChoice < 1) choice[nChoice++] = f[0];
+        // fusions : les deux sorts au niveau maximal ; elles sont proposees a part, pas parmi les cartes
+        nFusion = 0;
+        for (int k = 0; k < Data.FUSION.length; k++) {
+            int[] f = Data.FUSION[k];
+            if (sp[f[0]] == 0 && sp[f[1]] >= Data.SPELL_MAX && sp[f[2]] >= Data.SPELL_MAX) fusion[nFusion++] = k;
         }
-        boolean room = true, proom = true;
+        boolean room = powers() < Data.MAX_POWERS, proom = true;
         for (int s = 0; s < Data.N_BASE; s++) {
             if (sp[s] > 0 && sp[s] < Data.SPELL_MAX) {
                 ids[n] = s;
@@ -1918,7 +1930,7 @@ final class Game {
             ids[n] = C_STAR;
             w[n++] = star > 0 ? 3 : 2;
         }
-        if (ray < Data.STAR_MAX) {
+        if ((ray > 0 && ray < Data.STAR_MAX) || (ray == 0 && room)) {
             ids[n] = C_RAY;
             w[n++] = ray > 0 ? 3 : 2;
         }
@@ -1945,6 +1957,37 @@ final class Game {
         joyX = joyY = 0;
         state = LEVELUP;
         au.play(Audio.LEVELUP, 0.9f);
+    }
+
+    /** Nombre de pouvoirs differents possedes (sorts, fusions, etoiles, rayon). */
+    int powers() {
+        int n = (star > 0 ? 1 : 0) + (ray > 0 ? 1 : 0);
+        for (int i = 0; i < Data.N_SPELL; i++) if (sp[i] > 0) n++;
+        return n;
+    }
+
+    /** Prend la fusion prete numero k : les deux sorts d'origine disparaissent, la fusion les remplace. */
+    void fuse(int k) {
+        if (state != LEVELUP || k < 0 || k >= nFusion) return;
+        int[] f = Data.FUSION[fusion[k]];
+        for (int j = 1; j <= 2; j++) {
+            sp[f[j]] = 0;
+            cd[f[j]] = 0;
+            if (f[j] == Data.S_BOULDER) rockEvo = 0;
+        }
+        sp[f[0]] = 1;
+        cd[f[0]] = 0.3f;
+        say(Data.SPELL[f[0]] + " !", Pal.C[Pal.GOLD]);
+        au.play(Audio.LEGEND, 1f);
+        flash = 0.4f;
+        flashCol = 0xFFFFE9A8;
+        pendingLv--;
+        if (pendingLv > 0) rollChoices();
+        else {
+            nFusion = 0;
+            state = RUN;
+            inv = Math.max(inv, 0.6f);
+        }
     }
 
     void reroll() {
@@ -2304,6 +2347,20 @@ final class Game {
     void update(float dt) {
         if (state != RUN) return;
         time += dt;
+        if (mp == null && time >= Data.CLASSIC && !cleared) {
+            // 12 minutes tenues : le royaume suivant s'ouvre ; en classique, c'est la victoire
+            cleared = true;
+            if (sv.realmsOpen < Data.N_REALM && realm == sv.realmsOpen - 1) {
+                sv.realmsOpen++;
+                say("Royaume suivant ouvert !", Pal.C[Pal.GOLD]);
+            }
+            sv.save();
+            if (!endless) {
+                won = true;
+                finish();
+                return;
+            }
+        }
         world(dt);
         if (!hinted && time > 3f) {
             hinted = true;
@@ -2382,6 +2439,6 @@ final class Game {
         sv.runs++;
         if (mp == null) sv.realm = realm;
         sv.save();
-        au.play(Audio.GAMEOVER, 0.9f);
+        au.play(won ? Audio.LEGEND : Audio.GAMEOVER, 0.9f);
     }
 }
