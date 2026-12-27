@@ -548,6 +548,7 @@ public class Harness {
         sim(g.time + 3, true);
         shot("stars6");
         g.star = 7;
+        g.evoWhich = 0;
         g.state = Game.EVOLVE;
         shot("evo0");
         tap(360 + (float) Math.cos(Math.toRadians(30)) * 172, Math.max(90, VH * 0.11f) + 280 + 75);
@@ -560,6 +561,26 @@ public class Harness {
             sim(g.time + (evo == 3 ? 0.15f : 2f), true);
             shot("star_evo" + evo);
         }
+        // rayon arcanique et rochers : chaque eveil en jeu, et leurs ecrans de choix
+        for (int evo = 0; evo <= 3; evo++) {
+            g.ray = evo == 0 ? 5 : 7;
+            g.rayEvo = evo;
+            g.sp[Data.S_BOULDER] = evo == 0 ? 5 : 7;
+            g.rockEvo = evo;
+            sim(g.time + 2.05f, true);
+            shot("ray_evo" + evo);
+        }
+        for (int w = 1; w <= 2; w++) {
+            g.evoWhich = w;
+            g.state = Game.EVOLVE;
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            tap(360, Math.max(90, VH * 0.11f) + 280 - 150);
+            shot("evo_w" + w);
+            g.state = Game.RUN;
+        }
+        for (int i = 0; i < 12; i++) g.pick(Game.PK_XP, g.px - 150 + i * 28, g.py + 120, 2);
+        for (int i = 0; i < 8; i++) g.picks.get(g.picks.size() - 1 - i).tier = i < 4 ? 1 : 2;
+        shot("xp_rares");
         g.chestQueue = 1;
         g.rollArtifacts();
         shot("chest");

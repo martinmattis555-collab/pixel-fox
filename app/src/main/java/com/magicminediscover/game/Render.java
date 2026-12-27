@@ -41,7 +41,9 @@ final class Render {
     private final ColorFilter fFrozen = new LightingColorFilter(0xFF9CCBE8, 0x00405E78);
     private final ColorFilter fElite = new LightingColorFilter(0xFFFFE0A0, 0x00503000);
     private final ColorFilter fCurse = new LightingColorFilter(0xFFD0A0FF, 0x00200838);
-    private final ColorFilter[] fXp = {new LightingColorFilter(0xFF3CC8F0, 0), new LightingColorFilter(0xFF78E070, 0), new LightingColorFilter(0xFFFFC840, 0)};
+    /** Cristaux d'experience : trois bleus selon la valeur, puis le jaune rare (double) et le blanc rare (triple). */
+    private final ColorFilter[] fXp = {new LightingColorFilter(0xFF3CC8F0, 0), new LightingColorFilter(0xFF58A8FF, 0), new LightingColorFilter(0xFF4A78FF, 0),
+            new LightingColorFilter(0xFFFFD23C, 0), new LightingColorFilter(0xFFFFFFFF, 0)};
     private final long[] keys = new long[640];
     private final float[] decX = new float[80], decY = new float[80];
     private final int[] decM = new int[80];
@@ -158,9 +160,16 @@ final class Render {
             float bob = (float) Math.sin(t * 4 + p.x * 0.05f) * 2;
             switch (p.type) {
                 case Game.PK_XP:
-                    pb.setColorFilter(fXp[p.val >= 20 ? 2 : p.val >= 5 ? 1 : 0]);
-                    pb.setAlpha(255);
                     float s = p.val >= 20 ? 26 : p.val >= 5 ? 22 : 18;
+                    if (p.tier > 0) {
+                        // cristal rare : plus gros, avec un halo qui scintille
+                        s += 8;
+                        tint(pa, p.tier == 2 ? Pal.WHITE : Pal.GOLD, 0.5f + 0.25f * (float) Math.sin(t * 9 + p.x));
+                        spr(c, as.glow, p.x, p.y - 8 + bob, s * 2.8f, s * 2.8f, 0, pa);
+                        spr(c, as.star, p.x, p.y - 8 + bob, s * 1.5f, s * 1.5f, t * 120, pa);
+                    }
+                    pb.setColorFilter(fXp[p.tier > 0 ? 2 + p.tier : p.val >= 20 ? 2 : p.val >= 5 ? 1 : 0]);
+                    pb.setAlpha(255);
                     spr(c, as.xp, p.x, p.y - 8 + bob, s, s, 0, pb);
                     break;
                 case Game.PK_COIN:
@@ -193,16 +202,29 @@ final class Render {
         // rochers gardiens
         int lv = g.sp[Data.S_BOULDER];
         if (lv > 0) {
-            int n = Data.cnt(Data.S_BOULDER, lv) + (g.projBonus > 0 ? 1 : 0);
-            float rad = Data.area(Data.S_BOULDER, lv) * g.areaMul;
+            int n = g.rockN();
+            float rad = g.rockRad(), rs = g.rockSize();
             for (int k = 0; k < n; k++) {
                 double a = g.orbitA + k * Math.PI * 2 / n;
                 float ox = g.px + (float) Math.cos(a) * rad, oy = g.py - 20 + (float) Math.sin(a) * rad * 0.8f;
                 tint(pb, Pal.INK, 1);
-                spr(c, as.part[Assets.CHIP], ox, oy, 38, 38, k * 50 + t * 120, pb);
+                spr(c, as.part[Assets.CHIP], ox, oy, 38 * rs, 38 * rs, k * 50 + t * 120, pb);
                 tint(pb, Pal.ELEM + Data.TERRE, 1);
-                spr(c, as.part[Assets.CHIP], ox, oy, 29, 29, k * 50 + t * 120, pb);
+                spr(c, as.part[Assets.CHIP], ox, oy, 29 * rs, 29 * rs, k * 50 + t * 120, pb);
             }
+        }
+
+        // lasers rouges du rayon arcanique
+        for (int i = 0; i < g.lasers.size(); i++) {
+            float[] l = g.lasers.get(i);
+            float dx = l[2] - l[0], dy = l[3] - l[1], len = (float) Math.sqrt(dx * dx + dy * dy);
+            float ang = (float) Math.toDegrees(Math.atan2(dy, dx)), f = Math.min(1f, l[4] / l[6]);
+            tint(pb, Pal.RED, 0.9f * f);
+            spr(c, as.streak, l[0] + dx / 2, l[1] + dy / 2, len, l[5] * 2.4f, ang, pb);
+            tint(pa, Pal.RED, f);
+            spr(c, as.streak, l[0] + dx / 2, l[1] + dy / 2, len, l[5] * 3.6f, ang, pa);
+            tint(pa, Pal.WHITE, 0.8f * f);
+            spr(c, as.streak, l[0] + dx / 2, l[1] + dy / 2, len, l[5] * 0.5f, ang, pa);
         }
 
         // etoiles gardiennes (et le rayon de l'astre veilleur)

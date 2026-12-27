@@ -75,7 +75,8 @@ final class Data {
     /** Fusions : {resultat, parent A, parent B}. Il faut les deux parents au niveau 3. */
     static final int[][] FUSION = {{F_ERUPTION, S_METEOR, S_QUAKE}, {F_BLIZZARD, S_NOVA, S_WHIRL}, {F_BLACKHOLE, S_MIASMA, S_SINGULARITY},
             {F_JUDGMENT, S_BEAM, S_STORM}, {F_PLASMA, S_FIREBALL, S_CHAIN}, {F_AVALANCHE, S_SHARDS, S_BOULDER}};
-    static final int MAX_LV = 5, MAX_SPELLS = 6, MAX_PASSIVES = 6;
+    /** Niveau maximal : 7 pour les sorts, 5 pour les passifs. Le nombre de sorts et de passifs n'est plus limite. */
+    static final int MAX_LV = 5, SPELL_MAX = 7;
 
     static float dmg(int s, int lv) { return ST[s][0] + ST[s][1] * (lv - 1); }
     static float cd(int s, int lv) { return ST[s][2] - ST[s][3] * (lv - 1); }
@@ -99,6 +100,7 @@ final class Data {
         if (ST[s][7] > 0) b.append(b.length() > 0 ? "  ·  " : "").append("Durée +").append(num(ST[s][7])).append(" s");
         if (cnt(s, lv) > cnt(s, lv - 1)) b.append(b.length() > 0 ? "  ·  " : "").append("+1 ").append(CNT_UNIT[s]);
         if (s == S_FIREBALL && lv == 3) b.append("  ·  laisse un sol en feu");
+        if (s == S_BOULDER && lv == SPELL_MAX) b.append("  ·  éveil : un pouvoir au choix parmi trois");
         return b.toString();
     }
 
@@ -186,21 +188,35 @@ final class Data {
     static int talentCost(int i, int rank) { return TALENT_BASE[i] * (rank + 1); }
 
     // ------------------------------------------------------------ reliques
-    // ---- etoiles gardiennes : sort a part, jusqu'au niveau 7, ou l'on choisit un eveil parmi trois
+    // ---- sorts a eveil : au niveau 7, on choisit un pouvoir parmi trois (0 etoiles, 1 rayon arcanique, 2 rochers gardiens)
     static final int STAR_MAX = 7;
-    static final String STAR = "Étoiles gardiennes";
-    static final String[] EVO = {"Astre veilleur", "Constellation", "Supernova"};
-    static final String[][] EVO_DESC = {
+    static final String STAR = "Étoiles gardiennes", RAY = "Rayon arcanique";
+    static final String[] EVO_TITLE = {"Éveil des étoiles", "Éveil du rayon", "Éveil des rochers"};
+    static final String[][] EVO = {{"Astre veilleur", "Constellation", "Supernova"}, {"Prisme", "Lance écarlate", "Phare"}, {"Ceinture de pierre", "Colosses", "Éboulement"}};
+    /** Pour chaque eveil : deux lignes de description, le bonus (bleu), le defaut (rouge). */
+    static final String[][][] EVO_DESC = {{
             {"Toutes les étoiles fusionnent en un astre au-dessus de ta tête.", "Son rayon brûle sans arrêt l'ennemi le plus proche.", "Dégâts en continu, sans temps mort", "Une seule cible à la fois"},
             {"Les six étoiles restent autour de toi et tirent chacune à leur tour.", "Chaque tir traverse plusieurs ennemis.", "Dégâts des tirs ×2,5", "Un seul tir à la fois"},
-            {"Les étoiles tirent comme avant, puis s'écartent toutes ensemble.", "Elles explosent en cercle autour de toi.", "Grande explosion toutes les 4,5 s", "Pas de tir pendant qu'elles s'écartent"}};
+            {"Les étoiles tirent comme avant, puis s'écartent toutes ensemble.", "Elles explosent en cercle autour de toi.", "Grande explosion toutes les 4,5 s", "Pas de tir pendant qu'elles s'écartent"}}, {
+            {"Le rayon se divise en six lasers.", "Chacun vise un ennemi différent.", "Six cibles à chaque tir", "Chaque laser fait 10 % de dégâts en moins"},
+            {"Tous les lasers se réunissent en un seul, énorme.", "Il transperce tout ce qui se trouve sur sa ligne.", "Dégâts ×3,5 et rayon trois fois plus large", "Recharge 30 % plus longue"},
+            {"Un laser permanent tourne autour de toi comme un phare.", "Il brûle tous les ennemis qu'il balaie.", "Ne s'arrête jamais", "Portée plus courte"}}, {
+            {"Deux fois plus de rochers, sur un cercle plus large.", "Ils tournent une fois et demie plus vite.", "Rochers ×2", "Dégâts de chaque rocher inchangés"},
+            {"Les rochers fusionnent en trois colosses.", "Ils repoussent très fort les ennemis.", "Dégâts ×3", "Trois rochers seulement"},
+            {"Les rochers continuent de tourner.", "Toutes les 2,5 s, chacun lance un éclat perforant.", "Attaque à distance en plus", "Éclats moins puissants que les rochers"}}};
     static final int[] EVO_COL = {0xFFFFE2A6, 0xFF53E6CF, 0xFFFF7FB0};
-    static final String[] EVO_ICO = {"ui_sun", "ui_star", "sp1"};
+    static final String[][] EVO_ICO = {{"ui_sun", "ui_star", "sp1"}, {"sp4", "ray", "ui_clock"}, {"sp9", "sp8", "sp2"}};
 
     static String starText(int lv) {
         if (lv <= 1) return "Une étoile tourne autour de toi et tire sur l'ennemi le plus proche.";
         if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
         return "+1 étoile  ·  Dégâts +2";
+    }
+
+    static String rayText(int lv) {
+        if (lv <= 1) return "Un laser rouge transperce tous les ennemis sur sa ligne.";
+        if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
+        return "Dégâts +3  ·  Recharge −0,1 s" + (lv == 3 || lv == 5 ? "  ·  +1 laser" : "");
     }
 
     // ---- artefacts : bonus choisis dans les coffres, valables jusqu'a la fin de la partie

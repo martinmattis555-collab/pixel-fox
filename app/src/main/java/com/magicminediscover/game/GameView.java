@@ -834,7 +834,7 @@ public class GameView extends View {
         float y = y0 + 18;
         if (wikiTab == 0) {
             String[] t = {"Survivre", "Tu incarnes un mage face à des vagues de monstres sans fin. Glisse le doigt n'importe où pour te déplacer : tes sorts se lancent tout seuls.",
-                    "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux porter 6 sorts et 6 passifs, jusqu'au niveau 5.",
+                    "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux apprendre autant de sorts que tu veux. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
                     "Les huit éléments", "Feu : enflamme. Glace : ralentit et gèle. Foudre : frappe plus fort les ennemis trempés. Eau : trempe et repousse. Terre : étourdit et brise les ennemis gelés (dégâts doublés). Ombre : maudit (+25 % de dégâts subis). Lumière : critiques plus fréquents. Arcane : projectiles à tête chercheuse.",
                     "Sorts légendaires", "Deux sorts précis au niveau 3 débloquent une fusion légendaire, proposée au niveau suivant. Voir l'onglet Fusions.",
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
@@ -866,8 +866,16 @@ public class GameView extends View {
             ui.icon("ui_star", 84, y + 62, 88, Data.ELEM_COL[Data.LUMIERE]);
             ui.text(Data.STAR, 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
             ui.text("Lumière", 676, y + 46, 26, Data.ELEM_COL[Data.LUMIERE], Ui.RIGHT, Ui.TITLE);
-            ui.wrap("Une étoile de plus à chaque niveau, jusqu'à 6. Au niveau 7, choisis un éveil : " + Data.EVO[0] + ", " + Data.EVO[1] + " ou " + Data.EVO[2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+            ui.wrap("Une étoile de plus à chaque niveau, jusqu'à 6. Au niveau 7, choisis un éveil : " + Data.EVO[0][0] + ", " + Data.EVO[0][1] + " ou " + Data.EVO[0][2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
             y += 214;
+            ui.panel(24, y, 672, 190, Ui.GOLD);
+            ui.icon("ray", 84, y + 62, 88, 0xFFFF5A5A);
+            ui.text(Data.RAY, 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.text("Arcane", 676, y + 46, 26, Data.ELEM_COL[Data.ARCANE], Ui.RIGHT, Ui.TITLE);
+            ui.wrap("Des lasers rouges qui transpercent tout sur leur ligne. Au niveau 7, choisis un éveil : " + Data.EVO[1][0] + ", " + Data.EVO[1][1] + " ou " + Data.EVO[1][2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+            y += 214;
+            ui.wrap("Les Rochers gardiens s'éveillent aussi au niveau 7 : " + Data.EVO[2][0] + ", " + Data.EVO[2][1] + " ou " + Data.EVO[2][2] + ".", 40, y + 20, 640, 23, Ui.PALE, Ui.GOLD, Ui.BODY);
+            y += 90;
         } else if (wikiTab == 2) {
             int n = 0;
             for (int[] f : Data.FUSION) {
@@ -1119,7 +1127,17 @@ public class GameView extends View {
                 col = Data.ELEM_COL[el];
                 kind = Data.ELEM[el];
                 maxLv = Data.STAR_MAX;
+            } else if (id == Game.C_RAY) {
+                name = Data.RAY;
+                lv = g.ray;
+                desc = Data.rayText(lv + 1);
+                ico = "ray";
+                el = Data.ARCANE;
+                col = 0xFFFF5A5A;
+                kind = Data.ELEM[el];
+                maxLv = Data.STAR_MAX;
             } else if (id < Data.N_SPELL) {
+                maxLv = Data.SPELL_MAX;
                 name = Data.SPELL[id];
                 lv = g.sp[id];
                 desc = Data.upgradeText(id, lv + 1);
@@ -1202,7 +1220,8 @@ public class GameView extends View {
         Canvas c = ui.c;
         ui.fill(0, 0, VW, VH, Pal.alpha(0xFF000000, 0.93f));
         float top = Math.max(90, VH * 0.11f), cy = top + 250, R = 150;
-        ui.text("Éveil des étoiles", VW / 2, top, ui.fit("Éveil des étoiles", 72, 640, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        int w = g.evoWhich;
+        ui.text(Data.EVO_TITLE[w], VW / 2, top, ui.fit(Data.EVO_TITLE[w], 72, 640, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
         for (int i = 0; i < 3; i++) {
             double a = Math.toRadians(-90 + i * 120);
             float x = VW / 2 + (float) Math.cos(a) * R * 1.15f, y = cy + 30 + (float) Math.sin(a) * R;
@@ -1215,17 +1234,17 @@ public class GameView extends View {
             ui.icon(as.ring[i & 1], x, y, size, col);
             ui.icon(as.ring[(i + 1) & 1], x, y, size * 0.86f, Pal.alpha(col, 0.55f));
             c.restore();
-            ui.icon(Data.EVO_ICO[i], x, y, 62, col);
+            ui.icon(Data.EVO_ICO[w][i], x, y, 62, col);
             ui.leave();
             if (ui.hit(x - 92, y - 92, 184, 184)) evoSel = i;
         }
         float ty = cy + R + 150;
         if (evoSel < 0) {
-            ui.text("Tes étoiles sont au niveau 7.", VW / 2, ty + 30, 30, Ui.WHITE, Ui.CENTER, Ui.BOLD);
+            ui.text("Ce sort a atteint le niveau 7.", VW / 2, ty + 30, 30, Ui.WHITE, Ui.CENTER, Ui.BOLD);
             ui.text("Touche un anneau pour découvrir son pouvoir.", VW / 2, ty + 84, 26, Ui.PALE, Ui.CENTER, Ui.BODY);
         } else {
-            String[] d = Data.EVO_DESC[evoSel];
-            ui.text(Data.EVO[evoSel], VW / 2, ty, 52, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            String[] d = Data.EVO_DESC[w][evoSel];
+            ui.text(Data.EVO[w][evoSel], VW / 2, ty, 52, Ui.WHITE, Ui.CENTER, Ui.TITLE);
             ui.text(d[0], VW / 2, ty + 64, ui.fit(d[0], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
             ui.text(d[1], VW / 2, ty + 104, ui.fit(d[1], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
             ui.text(d[2], VW / 2, ty + 152, 27, Ui.BLUE, Ui.CENTER, Ui.BOLD);
@@ -1319,6 +1338,7 @@ public class GameView extends View {
         int ns = 0, np = 0;
         for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
         if (g.star > 0) ns++;
+        if (g.ray > 0) ns++;
         for (int i = 0; i < Data.N_PASSIVE; i++) if (g.pas[i] > 0) np++;
         float ry = y + 166 * u, next = pauseRow("Sorts", ry, u, ns);
         float step = Math.min(64f, 540f / Math.max(1, ns)), x = VW / 2 - step * ns / 2;
@@ -1331,6 +1351,11 @@ public class GameView extends View {
         if (g.star > 0) {
             ui.icon("ui_star", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.LUMIERE]);
             ui.text(String.valueOf(g.star), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            x += step;
+        }
+        if (g.ray > 0) {
+            ui.icon("ray", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), 0xFFFF5A5A);
+            ui.text(String.valueOf(g.ray), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         }
         ry = next;
         next = pauseRow("Passifs", ry, u, np);

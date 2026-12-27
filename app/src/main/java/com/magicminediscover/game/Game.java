@@ -43,7 +43,8 @@ final class Game {
 
     static final class Pick {
         float x, y, vx, vy, val, t;
-        int type;
+        /** Pour l'experience : 0 cristal bleu ordinaire, 1 jaune (vaut le double), 2 blanc (vaut le triple). */
+        int type, tier;
         boolean pulled;
     }
 
@@ -64,7 +65,7 @@ final class Game {
     }
 
     static final int RUN = 0, LEVELUP = 1, DEAD = 2, CHEST = 3, EVOLVE = 4;
-    static final int C_STAR = 102;
+    static final int C_STAR = 102, C_RAY = 103;
     static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
     static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
     static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7;
@@ -94,6 +95,12 @@ final class Game {
     int star, starEvo;
     float starA, starT, novaT, beamX, beamY, beamLife;
     private int starTurn;
+    /** Sort en cours d'eveil (0 etoiles, 1 rayon, 2 rochers), rayon arcanique (niveau, eveil), eveil des rochers. */
+    int evoWhich, ray, rayEvo, rockEvo;
+    float sweepA;
+    private float rayT, rockT;
+    /** Lasers a dessiner : x1, y1, x2, y2, duree restante, largeur. */
+    final ArrayList<float[]> lasers = new ArrayList<>();
     private final float[] starCd = new float[6];
     final int[] sp = new int[Data.N_SPELL];
     final int[] pas = new int[Data.N_PASSIVE];
@@ -156,7 +163,9 @@ final class Game {
         Arrays.fill(pas, 0);
         Arrays.fill(art, false);
         nArt = artCount = chestQueue = 0;
-        star = starEvo = starTurn = 0;
+        star = starEvo = starTurn = ray = rayEvo = rockEvo = 0;
+        rayT = rockT = sweepA = 0;
+        lasers.clear();
         starA = starT = novaT = beamLife = 0;
         chestTier = 0;
         Arrays.fill(cd, 0.4f);
@@ -1167,10 +1176,14 @@ final class Game {
     private void updateOrbit(float dt) {
         int lv = sp[Data.S_BOULDER];
         if (lv <= 0) return;
-        orbitA += dt * 2.4f;
-        int n = Data.cnt(Data.S_BOULDER, lv) + (projBonus > 0 ? 1 : 0);
-        float rad = Data.area(Data.S_BOULDER, lv) * areaMul;
-        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]);
+        orbitA += dt * 2.4f * (rockEvo == 1 ? 1.5f : 1f);
+        int n = rockN();
+        float rad = rockRad();
+        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]) * (rockEvo == 2 ? 3f : 1f);
+        float reach = 15 * rockSize(), push = rockEvo == 2 ? 320 : 140;
+        rockT -= dt;
+        boolean hurl = rockEvo == 3 && rockT <= 0;
+        if (hurl) rockT = 2.5f * cdMul;
         boolean ava = sp[Data.F_AVALANCHE] > 0;
         avaT -= dt;
         boolean fire = ava && avaT <= 0;
@@ -1180,17 +1193,24 @@ final class Game {
             float ox = px + (float) Math.cos(a) * rad, oy = py - 20 + (float) Math.sin(a) * rad * 0.8f;
             for (int j = 0; j < enemies.size(); j++) {
                 Enemy e = enemies.get(j);
-                float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, rr = e.r + 15;
+                float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, rr = e.r + reach;
                 if (e.hitCd <= 0 && dx * dx + dy * dy < rr * rr) {
                     hurt(e, dmg, Data.TERRE);
                     e.hitCd = 0.5f;
                     if (!e.boss) {
                         float d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
-                        e.kx += dx / d * 140;
-                        e.ky += dy / d * 140;
+                        e.kx += dx / d * push;
+                        e.ky += dy / d * push;
                     }
                     burst(ox, oy, 2, 60, 160, 0.3f, 12, 5, Assets.CHIP, Pal.ELEM + Data.TERRE, false, 300, 1f);
                 }
+            }
+            if (hurl) {
+                // eboulement : chaque rocher lance un eclat perforant vers l'exterieur
+                Shot s = shot(2, Data.S_BOULDER, a, 440, dmg * 0.6f, 8, 0.9f);
+                s.x = ox;
+                s.y = oy;
+                s.pierce = 3;
             }
             if (fire) {
                 for (int q = 0; q < 2; q++) {
@@ -1307,7 +1327,11 @@ final class Game {
         sv.seen[e.type]++;
         float[] d = Data.EN[e.type];
         float xpv = d[4] * (e.elite ? 5 : 1) * (night > 0.5f ? 1.2f : 1f);
-        pick(PK_XP, e.x, e.y, xpv);
+        // cristaux rares : un jaune vaut le double d'un bleu, un blanc le triple
+        int roll = rnd.nextInt(1000), tier = roll < 25 ? 2 : roll < 95 ? 1 : 0;
+        int before = picks.size();
+        pick(PK_XP, e.x, e.y, xpv * (tier + 1));
+        if (picks.size() > before) picks.get(picks.size() - 1).tier = tier;
         burst(e.x, e.y - e.r, e.boss ? 40 : 6, 60, e.boss ? 480 : 220, 0.45f, e.boss ? 34 : 16, 4, Assets.DOT, Pal.INK, false, 380, 1.2f);
         if (rnd.nextInt(3) == 0 || e.boss || e.elite) decal(D_SPLAT, e.x, e.y, e.r * 2.2f, 6, Pal.INK);
         au.play(Audio.DIE, 0.4f);
@@ -1686,7 +1710,7 @@ final class Game {
     private int spellCount() {
         int n = 0;
         for (int s = 0; s < Data.N_BASE; s++) if (sp[s] > 0) n++;
-        return n + (star > 0 ? 1 : 0);
+        return n + (star > 0 ? 1 : 0) + (ray > 0 ? 1 : 0);
     }
 
     private int passiveCount() {
@@ -1703,9 +1727,9 @@ final class Game {
         for (int[] f : Data.FUSION) {
             if (sp[f[0]] == 0 && sp[f[1]] >= 3 && sp[f[2]] >= 3 && nChoice < 1) choice[nChoice++] = f[0];
         }
-        boolean room = spellCount() < Data.MAX_SPELLS, proom = passiveCount() < Data.MAX_PASSIVES;
+        boolean room = true, proom = true;
         for (int s = 0; s < Data.N_BASE; s++) {
-            if (sp[s] > 0 && sp[s] < Data.MAX_LV) {
+            if (sp[s] > 0 && sp[s] < Data.SPELL_MAX) {
                 ids[n] = s;
                 w[n++] = 3;
             } else if (sp[s] == 0 && room) {
@@ -1718,6 +1742,10 @@ final class Game {
         if ((star > 0 && star < Data.STAR_MAX) || (star == 0 && room)) {
             ids[n] = C_STAR;
             w[n++] = star > 0 ? 3 : 2;
+        }
+        if (ray < Data.STAR_MAX) {
+            ids[n] = C_RAY;
+            w[n++] = ray > 0 ? 3 : 2;
         }
         for (int p = 0; p < Data.N_PASSIVE; p++) {
             if ((pas[p] > 0 && pas[p] < Data.MAX_LV) || (pas[p] == 0 && proom)) {
@@ -1751,12 +1779,22 @@ final class Game {
     }
 
     /** Renonce au pouvoir propose et se repose : rend 20 % de la vie. */
-    /** Eveil des etoiles : 0 astre veilleur, 1 constellation, 2 supernova. */
+    /** Niveau 7 d'un sort a eveil : on choisit d'abord son pouvoir, les niveaux en attente viennent apres. */
+    private void awaken(int which) {
+        pendingLv--;
+        evoWhich = which;
+        state = EVOLVE;
+        au.play(Audio.LEGEND, 1f);
+    }
+
+    /** Choix de l'eveil (0 a 2) du sort designe par evoWhich. */
     void chooseEvo(int i) {
         if (state != EVOLVE || i < 0 || i > 2) return;
-        starEvo = i + 1;
-        starT = novaT = 0;
-        say(Data.EVO[i] + " !", Pal.C[Pal.GOLD]);
+        if (evoWhich == 0) starEvo = i + 1;
+        else if (evoWhich == 1) rayEvo = i + 1;
+        else rockEvo = i + 1;
+        starT = novaT = rayT = rockT = 0;
+        say(Data.EVO[evoWhich][i] + " !", Pal.C[Pal.GOLD]);
         flash = 0.4f;
         flashCol = 0xFFFFE9A8;
         if (pendingLv > 0) rollChoices();
@@ -1764,6 +1802,84 @@ final class Game {
             state = RUN;
             inv = Math.max(inv, 0.6f);
         }
+    }
+
+    // ---- rochers gardiens : nombre, rayon du cercle et taille dependent de l'eveil
+    int rockN() {
+        int n = Data.cnt(Data.S_BOULDER, sp[Data.S_BOULDER]) + (projBonus > 0 ? 1 : 0);
+        return rockEvo == 1 ? n * 2 : rockEvo == 2 ? 3 : n;
+    }
+
+    float rockRad() {
+        return Data.area(Data.S_BOULDER, sp[Data.S_BOULDER]) * areaMul * (rockEvo == 1 ? 1.35f : 1f);
+    }
+
+    float rockSize() {
+        return rockEvo == 2 ? 2f : 1f;
+    }
+
+    // ---- rayon arcanique
+    /** Laser instantane : blesse tous les ennemis proches du segment et laisse un trait a dessiner. */
+    private void laser(float x1, float y1, double ang, float len, float width, float dmg, float life) {
+        float ux = (float) Math.cos(ang), uy = (float) Math.sin(ang);
+        if (dmg > 0) {
+            for (int j = 0; j < enemies.size(); j++) {
+                Enemy e = enemies.get(j);
+                float dx = e.x - x1, dy = e.y - e.r * 0.6f - y1, along = dx * ux + dy * uy;
+                if (along < 0 || along > len) continue;
+                float side = Math.abs(dx * uy - dy * ux);
+                if (side < width + e.r) hurt(e, dmg, Data.ARCANE);
+            }
+        }
+        if (lasers.size() < 40) lasers.add(new float[]{x1, y1, x1 + ux * len, y1 + uy * len, life, width, life});
+    }
+
+    private void updateRay(float dt) {
+        for (int i = lasers.size() - 1; i >= 0; i--) if ((lasers.get(i)[4] -= dt) <= 0) lasers.remove(i);
+        if (ray <= 0) return;
+        float base = 10 + 3f * ray, ox = px, oy = py - 30;
+        if (rayEvo == 3) {
+            // phare : un laser permanent qui tourne
+            sweepA += dt * 2.3f;
+            rayT -= dt;
+            boolean tick = rayT <= 0;
+            if (tick) rayT = 0.1f;
+            laser(ox, oy, sweepA, 380 * areaMul, 16, tick ? base * 0.75f : 0, 0.03f);
+            return;
+        }
+        rayT -= dt;
+        if (rayT > 0) return;
+        Enemy first = nearest(px, py, 520, 0);
+        if (first == null) {
+            rayT = 0.15f;
+            return;
+        }
+        float cool = Math.max(0.5f, 1.8f - 0.1f * ray) * cdMul;
+        if (rayEvo == 2) {
+            laser(ox, oy, Math.atan2(first.y - first.r - oy, first.x - ox), 760, 44, base * 3.5f, 0.3f);
+            shake = Math.max(shake, 5);
+            rayT = cool * 1.3f;
+        } else {
+            int n = rayEvo == 1 ? 6 : 1 + (ray >= 3 ? 1 : 0) + (ray >= 5 ? 1 : 0) + projBonus;
+            stamp++;
+            for (int k = 0; k < n; k++) {
+                Enemy best = null;
+                float bd = 520 * 520;
+                for (int j = 0; j < enemies.size(); j++) {
+                    Enemy e = enemies.get(j);
+                    float dx = e.x - px, dy = e.y - py, d2 = dx * dx + dy * dy;
+                    if (e.mark != stamp && e.hp > 0 && d2 < bd) {
+                        bd = d2;
+                        best = e;
+                    }
+                }
+                if (best == null) break;
+                best.mark = stamp;
+                laser(ox, oy, Math.atan2(best.y - best.r - oy, best.x - ox), 620, 13, base * (rayEvo == 1 ? 0.9f : 1f), 0.2f);
+            }
+            rayT = cool;
+        }
+        au.play(Audio.ARCANE, 0.5f);
     }
 
     int starCount() {
@@ -1887,14 +2003,22 @@ final class Game {
             if (star <= 6) starCd[star - 1] = 0.5f;
             if (star >= Data.STAR_MAX) {
                 // niveau 7 : on choisit d'abord l'eveil, la suite des niveaux en attente vient apres
-                pendingLv--;
-                state = EVOLVE;
-                au.play(Audio.LEGEND, 1f);
+                awaken(0);
+                return;
+            }
+        } else if (id == C_RAY) {
+            ray++;
+            if (ray >= Data.STAR_MAX) {
+                awaken(1);
                 return;
             }
         } else if (id < Data.N_SPELL) {
             if (sp[id] == 0) cd[id] = 0.3f;
             sp[id]++;
+            if (id == Data.S_BOULDER && sp[id] >= Data.SPELL_MAX && rockEvo == 0) {
+                awaken(2);
+                return;
+            }
             if (id >= Data.N_BASE) {
                 say(Data.SPELL[id] + " !", Pal.C[Pal.GOLD]);
                 au.play(Audio.LEGEND, 1f);
@@ -2036,6 +2160,7 @@ final class Game {
         updateStrikes(dt);
         updateOrbit(dt);
         updateStars(dt);
+        updateRay(dt);
         updateBlizzard(dt);
         updateEnemies(dt);
         if (state != RUN) return;
