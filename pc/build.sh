@@ -13,6 +13,6 @@ cp -r app/src/main/assets/. pc/build/classes/assets/
 rm -f pc/build/classes/assets/snd/*.ogg
 cp pc/snd/*.wav pc/build/classes/assets/snd/
 echo "$VERSION" > pc/build/classes/pcversion.txt
-jar --create --file pc/build/lib/MagicMineDiscover.jar --main-class com.magicminediscover.game.Pc -C pc/build/classes .
+jar --create --file pc/build/lib/MagicMineDiscover.jar --main-class com.magicminediscover.game.Boot -C pc/build/classes .
 cp pc/build/lib/MagicMineDiscover.jar pc/build/MagicMineDiscover.jar
 ls -la pc/build/MagicMineDiscover.jar

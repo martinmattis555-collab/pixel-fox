@@ -70,7 +70,7 @@ jobs:
           {
             bash pc/build.sh "$GITHUB_RUN_NUMBER"
             jpackage --type app-image --name MagicMineDiscover --input pc/build/lib --main-jar MagicMineDiscover.jar \
-              --main-class com.magicminediscover.game.Pc --dest pc/build/out --add-modules java.desktop,jdk.crypto.ec \
+              --main-class com.magicminediscover.game.Boot --dest pc/build/out --add-modules java.desktop,jdk.crypto.ec \
               --java-options "-Xmx1g" --icon pc/icon.ico --app-version "2.$GITHUB_RUN_NUMBER"
             ls pc/build/out/MagicMineDiscover
           } 2>&1 | tee pc-build.log
@@ -82,6 +82,45 @@ jobs:
           export MMD_SELFTEST="$PWD/pc-selftest.txt"
           timeout 180 pc/build/out/MagicMineDiscover/MagicMineDiscover.exe || echo "RESULTAT=ECHEC code $?" >> pc-selftest.txt
           cat pc-selftest.txt
+      # Installeur Windows (.msi) : installe pour l'utilisateur seul, sans droits d'administrateur,
+      # avec raccourcis dans le menu Demarrer et sur le bureau. Il est ensuite installe et essaye sur le serveur.
+      - name: Installer
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          {
+            if ! command -v candle.exe > /dev/null; then
+              for d in "/c/Program Files (x86)"/WiX\ Toolset*/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
+            fi
+            if ! command -v candle.exe > /dev/null; then
+              choco install wixtoolset -y --no-progress
+              for d in "/c/Program Files (x86)"/WiX\ Toolset*/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
+            fi
+            jpackage --type msi --app-image pc/build/out/MagicMineDiscover --name MagicMineDiscover --dest pc/build/msi \
+              --app-version "2.$GITHUB_RUN_NUMBER" --vendor MineDiscover --description "Magic MineDiscover" \
+              --win-per-user-install --win-menu --win-shortcut --win-upgrade-uuid 6b0a8f0e-3c57-4e0b-9d57-2f1c7a4be9d1
+            cp pc/build/msi/*.msi MagicMineDiscover-Setup.msi
+            ls -la MagicMineDiscover-Setup.msi
+          } 2>&1 | tee -a pc-build.log
+      - name: Installer test
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          if (!(Test-Path MagicMineDiscover-Setup.msi)) { Add-Content pc-selftest.txt "INSTALLEUR=ABSENT"; exit 0 }
+          $p = Start-Process msiexec -ArgumentList '/i','MagicMineDiscover-Setup.msi','/qn','/l*v','msi.log' -Wait -PassThru
+          $exe = Join-Path $env:LOCALAPPDATA 'MagicMineDiscover\MagicMineDiscover.exe'
+          $menu = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'MagicMineDiscover*.lnk' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $desk = Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'MagicMineDiscover.lnk')
+          Add-Content pc-selftest.txt "INSTALLEUR : msiexec code $($p.ExitCode), exe installe=$(Test-Path $exe) ($exe), menu Demarrer=$($menu -ne $null), bureau=$desk"
+          if (Test-Path $exe) {
+            $env:MMD_SELFTEST = "$PWD\pc-selftest-installe.txt"
+            $q = Start-Process $exe -PassThru
+            if (!$q.WaitForExit(180000)) { $q.Kill() }
+            if (Test-Path pc-selftest-installe.txt) { Add-Content pc-selftest.txt "APPLI INSTALLEE :"; Get-Content pc-selftest-installe.txt | Add-Content pc-selftest.txt }
+            else { Add-Content pc-selftest.txt "APPLI INSTALLEE : pas de compte rendu" }
+          } else { Get-Content msi.log -Tail 40 -ErrorAction SilentlyContinue | Add-Content pc-selftest.txt }
+          Get-Content pc-selftest.txt
       - name: Zip
         shell: bash
         run: |
@@ -92,7 +131,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload latest MagicMineDiscover-PC-Windows.zip MagicMineDiscover-PC.jar pc-selftest.txt --clobber
+        run: |
+          gh release upload latest MagicMineDiscover-PC-Windows.zip MagicMineDiscover-PC.jar pc-selftest.txt --clobber
+          if [ -f MagicMineDiscover-Setup.msi ]; then gh release upload latest MagicMineDiscover-Setup.msi --clobber; fi
       - name: Save build log on failure
         if: failure()
         shell: bash

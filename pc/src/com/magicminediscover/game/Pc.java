@@ -57,6 +57,7 @@ public final class Pc {
     private static int version;
     /** Nombre d'images affichees depuis le lancement (sert aux essais). */
     static volatile int frames;
+    private static volatile boolean updateReady;
 
     /** Sert a GameView pour afficher la version et ouvrir le telechargement de la mise a jour. */
     static final class PcActivity extends MainActivity {
@@ -67,8 +68,12 @@ public final class Pc {
 
         @Override
         void openUpdate() {
+            if (updateReady) {
+                relaunch();
+                return;
+            }
             try {
-                java.awt.Desktop.getDesktop().browse(URI.create(LATEST + "MagicMineDiscover-PC-Windows.zip"));
+                java.awt.Desktop.getDesktop().browse(URI.create(LATEST + "MagicMineDiscover-Setup.msi"));
             } catch (Throwable ignored) {
                 // pas de navigateur : rien a faire
             }
@@ -130,7 +135,7 @@ public final class Pc {
                     .append(Math.round(view.g.px - x0)).append(", ennemis ").append(view.g.enemies.size()).append('\n');
             sb.append("son : ").append(android.media.Mixer.status()).append('\n');
             sb.append("sauvegarde : ").append(saveFile()).append('\n');
-            sb.append("RESULTAT=OK version=").append(version).append('\n');
+            sb.append("RESULTAT=OK version=").append(version).append(" charge depuis ").append(Pc.class.getProtectionDomain().getCodeSource().getLocation()).append('\n');
         } catch (Throwable e) {
             code = 1;
             java.io.StringWriter w = new java.io.StringWriter();
@@ -148,9 +153,7 @@ public final class Pc {
 
     /** Sauvegarde dans le dossier de l'utilisateur (AppData sous Windows). */
     static File saveFile() {
-        String base = System.getenv("APPDATA");
-        File dir = base != null && !base.isEmpty() ? new File(base, "MagicMineDiscover") : new File(System.getProperty("user.home"), ".magicminediscover");
-        return new File(dir, "sauvegarde.properties");
+        return new File(Boot.dataDir(), "sauvegarde.properties");
     }
 
     private static int readVersion() {
@@ -162,23 +165,70 @@ public final class Pc {
         }
     }
 
+    /**
+     * Mise a jour automatique : si une version plus recente est publiee, son fichier de jeu est telecharge
+     * dans le dossier de l'utilisateur. Boot le chargera au prochain lancement ; le bouton de l'accueil relance tout de suite.
+     */
     private static void checkUpdate() {
         if (version <= 0) return;
         Thread t = new Thread(() -> {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(LATEST + "version.txt").openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
-                    String line = r.readLine();
-                    if (line != null && Integer.parseInt(line.trim()) > version) view.updateAvailable = true;
+                int latest;
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(get("version.txt")))) {
+                    latest = Integer.parseInt(r.readLine().trim());
                 }
+                if (latest <= version) return;
+                File dir = Boot.updateDir();
+                File jar = new File(dir, "game.jar"), tmp = new File(dir, "game.jar.tmp");
+                if (Boot.versionOf(jar) < latest) {
+                    dir.mkdirs();
+                    try (InputStream in = get("MagicMineDiscover-PC.jar"); java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                        byte[] buf = new byte[65536];
+                        for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                    }
+                    // on ne garde le fichier que s'il est complet et bien plus recent
+                    if (Boot.versionOf(tmp) <= version) {
+                        tmp.delete();
+                        return;
+                    }
+                    jar.delete();
+                    if (!tmp.renameTo(jar)) return;
+                }
+                updateReady = true;
+                view.updateLabel = "Mise à jour prête : relancer";
+                view.updateAvailable = true;
             } catch (Exception ignored) {
                 // pas de reseau : on reessaiera au prochain lancement
             }
         }, "maj");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static InputStream get(String name) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(LATEST + name).openConnection();
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(20000);
+        return c.getInputStream();
+    }
+
+    /** Ferme le jeu et le relance (la nouvelle version est alors chargee). */
+    private static void relaunch() {
+        try {
+            view.onAppDestroy();
+            ProcessHandle.Info info = ProcessHandle.current().info();
+            String cmd = info.command().orElse(null);
+            if (cmd != null) {
+                java.util.List<String> line = new java.util.ArrayList<>();
+                line.add(cmd);
+                String exe = new File(cmd).getName().toLowerCase();
+                if (exe.startsWith("java")) info.arguments().ifPresent(a -> line.addAll(java.util.Arrays.asList(a)));
+                new ProcessBuilder(line).start();
+            }
+        } catch (Throwable ignored) {
+            // relance impossible : la mise a jour sera prise au prochain lancement manuel
+        }
+        System.exit(0);
     }
 
     private static void open() {
@@ -367,6 +417,6 @@ public final class Pc {
         offY = (ph - ah) / 2;
         view.onDraw(canvas);
         panel.paintImmediately(0, 0, panel.getWidth(), panel.getHeight());
-        frames++;
+        if (++frames == 180) Boot.started();
     }
 }

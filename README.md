@@ -22,9 +22,13 @@ Téléchargez `MagicMineDiscover.apk` depuis l'onglet **Releases**, ouvrez-le et
 
 Le même jeu, dans une fenêtre, avec son propre Java (rien d'autre à installer) :
 
-1. Télécharge [MagicMineDiscover-PC-Windows.zip](https://github.com/martinmattis555-collab/pixel-fox/releases/latest/download/MagicMineDiscover-PC-Windows.zip)
-2. Décompresse le dossier, puis lance `MagicMineDiscover.exe`
+1. Télécharge [MagicMineDiscover-Setup.msi](https://github.com/martinmattis555-collab/pixel-fox/releases/latest/download/MagicMineDiscover-Setup.msi)
+2. Ouvre-le : le jeu s'installe (sans droits d'administrateur) avec un raccourci dans le menu Démarrer et sur le bureau
    (si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*)
+
+Les mises à jour sont automatiques : au lancement, le jeu télécharge la nouvelle version en arrière-plan ;
+elle est utilisée au lancement suivant (ou tout de suite avec le bouton « Mise à jour prête : relancer » de l'accueil).
+Sans installer : [MagicMineDiscover-PC-Windows.zip](https://github.com/martinmattis555-collab/pixel-fox/releases/latest/download/MagicMineDiscover-PC-Windows.zip), à décompresser.
 
 Commandes : **ZQSD**, **WASD** ou les **flèches** pour bouger (ou glisser avec la souris), **Échap** pour la pause et le retour,
 **1 à 4** pour choisir une carte, molette pour faire défiler, **F11** pour le plein écran.

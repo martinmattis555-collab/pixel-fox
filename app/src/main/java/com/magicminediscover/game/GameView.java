@@ -35,6 +35,8 @@ public class GameView extends View {
     private boolean down, moved, pendingTap, joyOn;
     private float downX, downY, lastY, curX, curY, tapX, tapY, joyAX, joyAY;
     volatile boolean updateAvailable;
+    /** Texte du bouton de mise a jour (la version PC le change quand la mise a jour est deja telechargee). */
+    volatile String updateLabel = "Mise à jour disponible !";
     /** Direction donnee au clavier (version PC), utilisee quand le joystick tactile est relache. */
     float keyX, keyY;
     private float fpsAcc, fps = 60, slowT;
@@ -426,7 +428,7 @@ public class GameView extends View {
         float playY = VH - 352;
         float top = 344;
         if (updateAvailable) {
-            if (ui.button("Mise à jour disponible !", 130, 356, 460, 60, Ui.GREEN_D, 32)) {
+            if (ui.button(updateLabel, 130, 356, 460, 60, Ui.GREEN_D, ui.fit(updateLabel, 32, 400, Ui.TITLE))) {
                 Context ctx = getContext();
                 if (ctx instanceof MainActivity) ((MainActivity) ctx).openUpdate();
             }
