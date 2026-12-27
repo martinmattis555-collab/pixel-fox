@@ -78,8 +78,8 @@ public class GameView extends View {
     }
 
     private void applySettings() {
-        au.soundOn = sv.sound;
-        au.musicOn = sv.music;
+        au.soundVol = sv.soundVol / 100f;
+        au.musicVol = sv.musicVol / 100f;
         au.refresh();
         boolean low = sv.quality == 2 || (sv.quality == 0 && autoLow);
         rd.quality = low ? 2 : 1;
@@ -616,8 +616,10 @@ public class GameView extends View {
         ui.icon("ui_dna", 72, 182, 70, Ui.GREEN);
         ui.text("Points ADN : " + sv.adn, 118, 196, 38, Ui.GREEN, Ui.LEFT, Ui.TITLE);
         ui.text("+1", 478, 195, 34, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
-        tag(Data.ADN_PRICE, 588, 182, 190);
-        if (ui.hit(420, 140, 276, 84) && pay(Data.ADN_PRICE)) {
+        int price = Data.adnPrice(sv.adnBought);
+        tag(price, 588, 182, 190);
+        if (ui.hit(420, 140, 276, 84) && pay(price)) {
+            sv.adnBought++;
             sv.adn++;
             sv.save();
         }
@@ -925,6 +927,21 @@ public class GameView extends View {
         return ui.hit(24, y, 672, 76);
     }
 
+    /** Ligne de reglage d'un volume : boutons - et + par pas de 10 %. Renvoie la nouvelle valeur. */
+    private int volume(int i, String label, int v, float y) {
+        ui.enter(i);
+        ui.panel(24, y, 672, 76);
+        ui.text(label, 50, y + 51, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+        ui.bar(250, y + 32, 170, 14, v / 100f, v == 0 ? Ui.RED : Ui.TEAL);
+        ui.text("−", 468, y + 56, 54, v > 0 ? Ui.WHITE : Ui.DIM, Ui.CENTER, Ui.TITLE);
+        ui.text(v == 0 ? "Coupé" : v + " %", 564, y + 51, 30, v == 0 ? Ui.RED : Ui.TEAL, Ui.CENTER, Ui.TITLE);
+        ui.text("+", 660, y + 56, 54, v < 100 ? Ui.WHITE : Ui.DIM, Ui.CENTER, Ui.TITLE);
+        ui.leave();
+        if (ui.hit(424, y, 88, 76)) v = Math.max(0, v - 10);
+        if (ui.hit(616, y, 88, 76)) v = Math.min(100, v + 10);
+        return v;
+    }
+
     private static String onOff(boolean b) {
         return b ? "Oui" : "Non";
     }
@@ -932,9 +949,15 @@ public class GameView extends View {
     private void opts() {
         header("Paramètres");
         float y = 150;
-        if (toggle(0, "Musique", onOff(sv.music), y)) sv.music = !sv.music;
+        int was = sv.soundVol;
+        sv.musicVol = volume(0, "Musique", sv.musicVol, y);
         y += 98;
-        if (toggle(1, "Sons", onOff(sv.sound), y)) sv.sound = !sv.sound;
+        sv.soundVol = volume(1, "Sons", sv.soundVol, y);
+        if (sv.soundVol != was) {
+            // on fait entendre le nouveau volume tout de suite
+            au.soundVol = sv.soundVol / 100f;
+            au.play(Audio.XP, 0.9f);
+        }
         y += 98;
         if (toggle(2, "Joystick visible", onOff(sv.stick), y)) sv.stick = !sv.stick;
         y += 98;

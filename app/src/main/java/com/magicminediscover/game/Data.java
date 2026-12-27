@@ -127,7 +127,7 @@ final class Data {
             {30, 46, 14, 15, 3, B_CHASE, 66, 0}, {14, 86, 12, 13, 3, B_GHOST, 64, 1}, {14, 72, 9, 12, 3, B_RANGED, 58, 0},
             {18, 62, 12, 15, 3, B_CHARGER, 64, 0}, {20, 76, 14, 14, 4, B_EXPLODER, 66, 0}, {34, 54, 12, 15, 5, B_CHASE, 68, 0},
             {110, 38, 22, 21, 10, B_CHASE, 84, 0}, {22, 54, 10, 15, 5, B_RANGED, 66, 1}, {18, 56, 9, 14, 3, B_SPORE, 60, 0},
-            {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {22, 58, 10, 13, 5, B_RANGED3, 66, 0},
+            {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {16, 54, 10, 13, 5, B_RANGED3, 66, 0},
             {150, 66, 26, 20, 14, B_BRUTE, 86, 0},
             {1800, 46, 30, 46, 150, B_BOSS, 240, 0}, {1600, 54, 30, 40, 150, B_BOSS, 230, 1}, {2000, 60, 34, 44, 150, B_BOSS, 240, 0},
             {1800, 42, 32, 48, 150, B_BOSS, 250, 0}, {2100, 48, 34, 46, 150, B_BOSS, 240, 0}};
@@ -178,7 +178,10 @@ final class Data {
             "pa6", "ui_coin", "pa5", "pa3", "ui_dice", "ui_book", "sp9", "ui_star", "el0", "el1", "el2", "el3", "el4", "el5", "el6", "el7"};
     static final String[] TAB = {"Destruction", "Survie", "Savoir", "Pouvoirs"};
     static final int[][] TAB_NODES = {{0, 1, 3, 2, 4, 5}, {6, 7, 8, 10, 9}, {12, 13, 14, 15, 16, 17, 19}, {11, 18, 20, 21, 22, 23, 24, 25, 26, 27}};
-    static final int ADN_PRICE = 60;
+    /** Prix du prochain point ADN : 60 pieces au depart, puis 5 de plus a chaque point achete (plafonne a 400). */
+    static int adnPrice(int bought) {
+        return Math.min(400, 60 + 5 * bought);
+    }
 
     static int talentCost(int i, int rank) { return TALENT_BASE[i] * (rank + 1); }
 

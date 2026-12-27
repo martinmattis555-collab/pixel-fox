@@ -13,7 +13,9 @@ final class Save {
     final int[] best = new int[Data.N_REALM];
     final int[] bossKills = new int[Data.N_REALM];
     final int[] seen = new int[Data.N_ENEMY + Data.N_BOSS];
-    boolean music, sound, stick, numbers, shake;
+    boolean stick, numbers, shake;
+    /** Volumes de 0 a 100 (0 = coupe), et nombre de points ADN deja achetes (leur prix monte a chaque achat). */
+    int musicVol, soundVol, adnBought;
 
     Save(SharedPreferences prefs) {
         p = prefs;
@@ -58,8 +60,10 @@ final class Save {
         relics = p.getInt("relics", 0);
         classes = p.getInt("classes", 1) | 1;
         quality = p.getInt("quality", 0);
-        music = p.getInt("music", 1) == 1;
-        sound = p.getInt("sound", 1) == 1;
+        // anciennes sauvegardes : "music"/"sound" valaient 1 (oui) ou 0 (non)
+        musicVol = p.getInt("musicVol", p.getInt("music", 1) == 1 ? 100 : 0);
+        soundVol = p.getInt("soundVol", p.getInt("sound", 1) == 1 ? 100 : 0);
+        adnBought = p.getInt("adnBought", 0);
         stick = p.getInt("stick2", 1) == 1;
         numbers = p.getInt("numbers", 1) == 1;
         shake = p.getInt("shake2", 1) == 1;
@@ -76,7 +80,7 @@ final class Save {
         p.edit().putInt("coins", coins).putInt("gems", gems).putInt("adn", adn).putInt("potions2", potions).putInt("cls", cls)
                 .putInt("realm", realm).putInt("realmsOpen", realmsOpen).putInt("runs", runs).putInt("totalKills", totalKills)
                 .putInt("relics", relics).putInt("classes", classes).putInt("quality", quality)
-                .putInt("music", music ? 1 : 0).putInt("sound", sound ? 1 : 0).putInt("stick2", stick ? 1 : 0)
+                .putInt("musicVol", musicVol).putInt("soundVol", soundVol).putInt("adnBought", adnBought).putInt("stick2", stick ? 1 : 0)
                 .putInt("numbers", numbers ? 1 : 0).putInt("shake2", shake ? 1 : 0)
                 .putString("talent", str(talent)).putString("equip", str(equip)).putString("clsXp", str(clsXp))
                 .putString("bestT", str(best)).putString("bossKills", str(bossKills)).putString("seen", str(seen))

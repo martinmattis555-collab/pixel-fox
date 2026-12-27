@@ -1417,11 +1417,12 @@ final class Game {
                         e.y += ux * v * 0.4f * dt;
                     }
                     e.cd -= dt;
-                    if (e.cd <= 0 && d < 440) {
+                    if (e.cd <= 0 && d < (e.beh == Data.B_RANGED3 ? 360 : 440)) {
                         double a = Math.atan2(py - 26 - (e.y - e.r), dx);
                         if (e.beh == Data.B_RANGED3) {
-                            for (int k = -1; k <= 1; k++) eshot(e.x, e.y - e.r, a + k * 0.24, 170, e.dmg * rm, Data.EN_ELEM[e.type]);
-                            e.cd = 3.4f + rnd.nextFloat();
+                            // mage a trois boules : tirs plus lents, plus espaces et moins douloureux qu'avant
+                            for (int k = -1; k <= 1; k++) eshot(e.x, e.y - e.r, a + k * 0.30, 130, e.dmg * rm * 0.6f, Data.EN_ELEM[e.type]);
+                            e.cd = 5.2f + rnd.nextFloat() * 1.5f;
                         } else {
                             eshot(e.x, e.y - e.r, a, 190, e.dmg * rm, Data.EN_ELEM[e.type]);
                             e.cd = 2.4f + rnd.nextFloat();

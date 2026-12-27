@@ -342,7 +342,7 @@ public class Harness {
             tap(270, VH - 110);
             int coins0 = v.sv.coins;
             for (int k = 0; k < 10; k++) tap(560, 172);
-            System.out.println("achat de points ADN : adn=" + v.sv.adn + " pieces depensees=" + (coins0 - v.sv.coins));
+            System.out.println("achat de points ADN : adn=" + v.sv.adn + " pieces depensees=" + (coins0 - v.sv.coins) + " (attendu 60+65+...+105 = 825), prix suivant=" + Data.adnPrice(v.sv.adnBought));
             v.sv.adn = 5000;
             for (int t = 0; t < 4; t++) {
                 tap(100 + t * 171, 260);
@@ -385,7 +385,11 @@ public class Harness {
             tap(VW() - 56, 56);
             for (int k = 0; k < 6; k++) tap(360, 188 + k * 98);
             shot("ui_opts");
-            System.out.println("reglages : musique=" + v.sv.music + " sons=" + v.sv.sound + " qualite=" + v.sv.quality);
+            for (int k = 0; k < 3; k++) tap(468, 188);
+            for (int k = 0; k < 12; k++) tap(468, 286);
+            tap(660, 286);
+            shot("ui_volume");
+            System.out.println("reglages : musique=" + v.sv.musicVol + " % (3 appuis sur -) sons=" + v.sv.soundVol + " % (12 appuis sur - puis 1 sur +) qualite=" + v.sv.quality);
             tap(360, 786);
             shot("ui_reset");
             tap(360, 786);

@@ -22,7 +22,8 @@ final class Audio {
     private final long[] last = new long[NAMES.length];
     private MediaPlayer mp;
     private int current = -1, wanted = -1;
-    boolean soundOn = true, musicOn = true;
+    /** Volumes de 0 a 1 ; 0 coupe le son ou la musique. */
+    float soundVol = 1f, musicVol = 1f;
     private boolean paused;
 
     Audio(AssetManager am) {
@@ -42,7 +43,8 @@ final class Audio {
     }
 
     void play(int id, float vol) {
-        if (!soundOn || pool == null || paused) return;
+        if (soundVol <= 0 || pool == null || paused) return;
+        vol *= soundVol;
         long now = System.currentTimeMillis();
         long gap = id == HIT || id == DIE || id == XP ? 55 : 90;
         if (now - last[id] < gap) return;
@@ -61,8 +63,16 @@ final class Audio {
     /** 0 = menu, 1 = combat, -1 = silence. */
     void music(int which) {
         wanted = which;
-        if (!musicOn || paused) which = -1;
-        if (which == current) return;
+        if (musicVol <= 0 || paused) which = -1;
+        if (which == current) {
+            // meme morceau : on ajuste seulement le volume
+            try {
+                if (mp != null) mp.setVolume(0.55f * musicVol, 0.55f * musicVol);
+            } catch (Exception ignored) {
+                // lecteur indisponible
+            }
+            return;
+        }
         try {
             if (mp != null) {
                 mp.release();
@@ -75,7 +85,7 @@ final class Audio {
             mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
             fd.close();
             mp.setLooping(true);
-            mp.setVolume(0.55f, 0.55f);
+            mp.setVolume(0.55f * musicVol, 0.55f * musicVol);
             mp.prepare();
             mp.start();
         } catch (Exception e) {
