@@ -1,8 +1,12 @@
-"""Genere les icones (interface, sorts, passifs, elements, reliques) dans assets/ico. Style : aplats cernes d'encre."""
+"""Genere les icones (interface, sorts, passifs, elements, reliques) dans assets/ico.
+
+Style : traces blancs a la craie / au pinceau sec, sans couleur. Le jeu les teinte au besoin.
+Chaque icone est dessinee en formes pleines ; les couleurs sombres servent a "gratter" (effacer) des details.
+"""
 import os, math
 import numpy as np
 from PIL import Image, ImageDraw
-from draw2d import down
+from chalk import chalk, white
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'app', 'src', 'main', 'assets', 'ico')
 EC = [(240, 120, 50), (150, 220, 245), (245, 225, 90), (70, 155, 235), (190, 140, 90), (165, 95, 235), (250, 240, 190), (225, 110, 240)]
@@ -35,48 +39,55 @@ def ell(cx, cy, rx, ry, a0=0, a1=360, rot=0.0, n=48):
     return tr(pts, cx=cx, cy=cy, rot=rot) if rot else pts
 
 
+def lum(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
 class Icon:
+    """Masque en niveaux de gris : clair = trace blanc, sombre = gratte (efface)."""
+
     def __init__(self, size=128):
         self.size = size
-        self.im = Image.new('RGBA', (size * SS, size * SS), (0, 0, 0, 0))
+        self.im = Image.new('L', (size * SS, size * SS), 0)
         self.d = ImageDraw.Draw(self.im)
         self.k = size * SS / 100.0
+        # marge : tout est legerement reduit pour laisser respirer le trait
+        self.z = 0.9
 
     def _q(self, pts):
-        return [(x * self.k, y * self.k) for x, y in pts]
+        z, k = self.z, self.k
+        return [((50 + (x - 50) * z) * k, (50 + (y - 50) * z) * k) for x, y in pts]
+
+    @staticmethod
+    def _v(c):
+        return 255 if lum(c) >= 70 else 0
 
     def line(self, pts, col, w, out=INK, ow=2.6):
         q = self._q(pts)
-        for c, ww in ((out, w + 2 * ow), (col, w)) if out is not None else ((col, w),):
-            self.d.line(q, fill=c + (255,), width=max(1, int(ww * self.k)), joint='curve')
-            r = ww * self.k / 2
+        todo = ((0, w + 2 * ow), (self._v(col), w)) if out is not None else ((self._v(col), w),)
+        for v, ww in todo:
+            self.d.line(q, fill=v, width=max(1, int(ww * self.k * self.z)), joint='curve')
+            r = ww * self.k * self.z / 2
             for (x, y) in (q[0], q[-1]):
-                self.d.ellipse([x - r, y - r, x + r, y + r], fill=c + (255,))
+                self.d.ellipse([x - r, y - r, x + r, y + r], fill=v)
         return self
 
     def poly(self, pts, fill, out=INK, ow=2.6):
         q = self._q(pts)
         if out is not None:
-            self.d.line(q + [q[0], q[1]], fill=out + (255,), width=max(1, int(2 * ow * self.k)), joint='curve')
-        self.d.polygon(q, fill=fill + (255,))
+            self.d.line(q + [q[0], q[1]], fill=self._v(out), width=max(1, int(2 * ow * self.k * self.z)), joint='curve')
+        self.d.polygon(q, fill=self._v(fill))
         return self
 
     def circle(self, cx, cy, r, fill, out=INK, ow=2.6):
         return self.poly(ell(cx, cy, r, r), fill, out, ow)
 
-    def plate(self, kind='sq', rim=(196, 200, 192)):
-        if kind == 'sq':
-            pts = [(18, 8), (82, 8), (92, 18), (92, 82), (82, 92), (18, 92), (8, 82), (8, 18)]
-        elif kind == 'ci':
-            pts = ell(50, 50, 43, 43)
-        else:
-            pts = [(50, 5), (95, 50), (50, 95), (5, 50)]
-        self.poly(pts, rim, INK, 2.0)
-        self.poly(tr(pts, 0.9), DARK, None)
+    def plate(self, kind='sq', rim=None):
         return self
 
     def save(self, name, seed=0):
-        down(self.im, SS, wobble=0.55, seed=seed).save(os.path.join(OUT, name + '.png'))
+        a = np.asarray(self.im).astype(np.float32) / 255.0
+        white(chalk(a, seed=seed, ss=SS), SS).save(os.path.join(OUT, name + '.png'))
 
 
 def snow(I, c, cx=50, cy=50, R=30, w=5):
@@ -94,15 +105,15 @@ def snow(I, c, cx=50, cy=50, R=30, w=5):
 def spells():
     c = EC
     lst = []
-    I = Icon().plate(); I.poly(FLAME, c[0]); I.poly(tr(FLAME, 0.5, cy=70), (255, 222, 120), None); lst.append(I)
+    I = Icon().plate(); I.poly(FLAME, c[0]); I.poly(tr(FLAME, 0.5, cy=70), INK, None); lst.append(I)
     I = Icon().plate()
     for p in ([(52, 50), (80, 22)], [(58, 62), (84, 40)], [(44, 44), (66, 18)]):
         I.line(p, c[0], 5)
-    I.circle(38, 64, 15, c[0]); I.circle(34, 60, 5, (255, 222, 120), None); lst.append(I)
+    I.circle(38, 64, 15, c[0]); I.circle(34, 60, 5, INK, None); lst.append(I)
     I = Icon().plate()
     for r_, dx in ((-28, -15), (28, 15), (0, 0)):
         I.poly(tr([(50, 14), (59, 52), (50, 66), (41, 52)], rot=r_, cy=66, dx=dx, dy=6), c[1])
-        I.line(tr([(50, 22), (50, 58)], rot=r_, cy=66, dx=dx, dy=6), WH, 1.6, None)
+        I.line(tr([(50, 22), (50, 58)], rot=r_, cy=66, dx=dx, dy=6), INK, 1.8, None)
     lst.append(I)
     I = Icon().plate(); snow(I, c[1]); lst.append(I)
     I = Icon().plate(); I.poly(BOLT, c[2]); lst.append(I)
@@ -139,12 +150,12 @@ def spells():
         I.circle(x, y, r, c[5], None)
     I.circle(47, 51, 4.5, INK, None); I.circle(61, 51, 4.5, INK, None); I.line([(46, 64), (62, 64)], INK, 2.4, None); lst.append(I)
     I = Icon().plate(); I.poly(ell(50, 78, 27, 8), c[6]); I.poly([(41, 14), (59, 14), (64, 76), (36, 76)], c[6])
-    I.poly([(47, 14), (53, 14), (56, 76), (44, 76)], WH, None); lst.append(I)
-    I = Icon().plate(); I.poly(SHIELD, c[6]); I.line([(50, 28), (50, 70)], WH, 5, None); I.line([(36, 42), (64, 42)], WH, 5, None); lst.append(I)
+    I.line([(50, 22), (50, 68)], INK, 2.4, None); lst.append(I)
+    I = Icon().plate(); I.poly(SHIELD, c[6]); I.line([(50, 28), (50, 70)], INK, 5, None); I.line([(36, 42), (64, 42)], INK, 5, None); lst.append(I)
     I = Icon().plate()
     for p, w in (([(44, 56), (22, 78)], 6), ([(36, 50), (20, 60)], 4), ([(50, 64), (40, 80)], 4)):
         I.line(p, c[7], w)
-    I.poly(star(58, 42, 23, 7), c[7]); I.circle(58, 42, 4, WH, None); lst.append(I)
+    I.poly(star(58, 42, 23, 7), c[7]); I.circle(58, 42, 4, INK, None); lst.append(I)
     I = Icon().plate(); I.line(ell(50, 50, 33, 10, 180, 360, rot=-20), c[7], 4)
     I.circle(50, 50, 16, (8, 6, 14), c[7], 2.2); I.line(ell(50, 50, 33, 10, 0, 180, rot=-20), c[7], 4)
     for (x, y) in ((24, 26), (78, 70), (74, 24)):
@@ -152,7 +163,7 @@ def spells():
     lst.append(I)
     # fusions (cadre dore)
     I = Icon().plate(rim=GOLD); I.poly(tr(FLAME, 0.5, dy=-22), c[0]); I.poly([(16, 84), (38, 44), (62, 44), (84, 84)], c[4])
-    I.line([(44, 46), (40, 64)], c[0], 4, None); I.line([(56, 46), (62, 70)], c[0], 4, None); lst.append(I)
+    I.line([(44, 46), (40, 64)], INK, 4, None); I.line([(56, 46), (62, 70)], INK, 4, None); lst.append(I)
     I = Icon().plate(rim=GOLD); I.line(ell(50, 50, 33, 33, 200, 430), c[3], 5); snow(I, c[1], R=22, w=4.4); lst.append(I)
     I = Icon().plate(rim=GOLD); I.line(ell(50, 50, 31, 31, 30, 300), (255, 150, 226), 4)
     I.circle(50, 50, 18, (6, 4, 10), c[5], 3.2)
@@ -163,7 +174,7 @@ def spells():
     I.line([(24, 22), (18, 36), (26, 38), (20, 52)], c[2], 3.4); I.line([(76, 22), (82, 36), (74, 38), (80, 52)], c[2], 3.4)
     I.poly([(50, 10), (57, 24), (57, 62), (43, 62), (43, 24)], c[6]); I.line([(30, 64), (70, 64)], GOLD, 6.5); I.line([(50, 68), (50, 86)], BROWN, 5.5)
     lst.append(I)
-    I = Icon().plate(rim=GOLD); I.poly(FLAME, c[0]); I.poly(tr(BOLT, 0.55, dy=8), c[2], INK, 1.8); lst.append(I)
+    I = Icon().plate(rim=GOLD); I.poly(FLAME, c[0]); I.poly(tr(BOLT, 0.55, dy=8), c[2], INK, 3.0); lst.append(I)
     I = Icon().plate(rim=GOLD)
     for r_ in (-34, 0, 34):
         I.poly(tr([(50, 10), (57, 40), (43, 40)], rot=r_, cy=62), c[1])
@@ -187,7 +198,7 @@ def passives_elements():
     I.line([(30, 66), (30, 72)], WH, 11, None); I.line([(70, 66), (70, 72)], WH, 11, None); lst.append(I)
     I = Icon().plate('ci'); I.poly([(50, 32), (24, 26), (24, 68), (50, 74)], PALE); I.poly([(50, 32), (76, 26), (76, 68), (50, 74)], PALE)
     for y in (40, 50, 60):
-        I.line([(31, y - 3), (44, y)], GREY, 2, None); I.line([(56, y), (69, y - 3)], GREY, 2, None)
+        I.line([(31, y - 3), (44, y)], INK, 2.4, None); I.line([(56, y), (69, y - 3)], INK, 2.4, None)
     lst.append(I)
     I = Icon().plate('ci'); I.line(ell(50, 50, 23, 23), WH, 4)
     for a in (0, 90, 180, 270):
@@ -198,14 +209,14 @@ def passives_elements():
         I.save('pa%d' % i, seed=40 + i)
     c = EC
     lst = []
-    I = Icon().plate('di', c[0]); I.poly(tr(FLAME, 0.7), c[0]); lst.append(I)
-    I = Icon().plate('di', c[1]); snow(I, c[1], R=22, w=4.2); lst.append(I)
-    I = Icon().plate('di', c[2]); I.poly(tr(BOLT, 0.72), c[2]); lst.append(I)
-    I = Icon().plate('di', c[3]); I.poly(tr(DROP, 0.7), c[3]); I.line([(43, 52), (45, 60)], WH, 3, None); lst.append(I)
-    I = Icon().plate('di', c[4]); I.poly([(26, 66), (44, 34), (56, 52), (62, 44), (76, 66)], c[4]); I.poly([(38, 44), (44, 34), (49, 42)], PALE, None); lst.append(I)
-    I = Icon().plate('di', c[5]); I.circle(50, 50, 21, c[5]); I.circle(58, 44, 17, DARK, None); lst.append(I)
-    I = Icon().plate('di', c[6]); I.poly(star(50, 50, 27, 16, n=8), c[6]); I.circle(50, 50, 9, WH, None); lst.append(I)
-    I = Icon().plate('di', c[7]); I.poly(star(50, 50, 26, 8), c[7]); I.line(ell(50, 50, 16, 16), WH, 1.8, None); lst.append(I)
+    I = Icon().plate('di', c[0]); I.poly(FLAME, c[0]); I.poly(tr(FLAME, 0.45, cy=72), INK, None); lst.append(I)
+    I = Icon().plate('di', c[1]); snow(I, c[1], R=34, w=5.5); lst.append(I)
+    I = Icon().plate('di', c[2]); I.poly(BOLT, c[2]); lst.append(I)
+    I = Icon().plate('di', c[3]); I.poly(DROP, c[3]); I.line([(40, 50), (42, 66)], INK, 4.5, None); lst.append(I)
+    I = Icon().plate('di', c[4]); I.poly(tr([(26, 66), (44, 34), (56, 52), (62, 44), (76, 66)], 1.45), c[4]); I.line(tr([(37, 47), (44, 40), (48, 47), (52, 42)], 1.45), INK, 3.2, None); lst.append(I)
+    I = Icon().plate('di', c[5]); I.circle(48, 52, 32, c[5]); I.circle(60, 42, 26, DARK, None); lst.append(I)
+    I = Icon().plate('di', c[6]); I.poly(star(50, 50, 40, 23, n=8), c[6]); I.circle(50, 50, 14, INK, None); I.circle(50, 50, 8, WH, None); lst.append(I)
+    I = Icon().plate('di', c[7]); I.line(ell(50, 50, 38, 38), WH, 3, None); I.poly(star(50, 50, 34, 10), c[7]); I.circle(50, 50, 5, INK, None); lst.append(I)
     for i, I in enumerate(lst):
         I.save('el%d' % i, seed=60 + i)
 
@@ -213,8 +224,8 @@ def passives_elements():
 def ui():
     def S(I, name, seed):
         I.save('ui_' + name, seed=seed)
-    I = Icon(); I.circle(50, 50, 36, GOLD); I.circle(50, 50, 27, (250, 214, 110), None); I.line([(50, 36), (50, 64)], (170, 120, 36), 6, None); S(I, 'coin', 1)
-    I = Icon(); I.poly([(50, 10), (84, 38), (50, 90), (16, 38)], TEAL); I.poly([(50, 10), (62, 38), (50, 90), (16, 38)], (124, 232, 212), None)
+    I = Icon(); I.circle(50, 50, 36, GOLD); I.line(ell(50, 50, 27, 27), INK, 2.6, None); I.line([(50, 36), (50, 64)], INK, 6, None); S(I, 'coin', 1)
+    I = Icon(); I.poly([(50, 10), (84, 38), (50, 90), (16, 38)], TEAL); I.line([(50, 10), (38, 38), (50, 90)], INK, 2.2, None); I.line([(50, 10), (62, 38), (50, 90)], INK, 2.2, None)
     I.line([(16, 38), (84, 38)], INK, 2.2, None); S(I, 'gem', 2)
     I = Icon()
     a = [(50 + 20 * math.sin(t * 6.4), 10 + 80 * t) for t in np.linspace(0, 1, 30)]
@@ -237,7 +248,7 @@ def ui():
             pts.append((50 + r * math.cos(math.radians(a0 + da)), 50 + r * math.sin(math.radians(a0 + da))))
     I.poly(pts, GREY); I.circle(50, 50, 13, (40, 44, 48)); S(I, 'gear', 7)
     I = Icon(); I.poly([(42, 14), (58, 14), (58, 36), (76, 66), (68, 88), (32, 88), (24, 66), (42, 36)], PALE)
-    I.poly([(34, 56), (66, 56), (72, 68), (65, 84), (35, 84), (28, 68)], RED, None); I.poly([(40, 8), (60, 8), (60, 16), (40, 16)], BROWN); S(I, 'potion', 8)
+    I.line([(33, 58), (67, 58)], INK, 3, None); I.circle(44, 70, 3.4, INK, None); I.circle(56, 76, 2.6, INK, None); I.poly([(40, 8), (60, 8), (60, 16), (40, 16)], BROWN); S(I, 'potion', 8)
     I = Icon(); I.line(ell(50, 40, 17, 20, 180, 360), GREY, 8); I.poly([(22, 42), (78, 42), (78, 88), (22, 88)], (170, 176, 170)); I.circle(50, 62, 6.5, INK, None)
     I.line([(50, 64), (50, 76)], INK, 4.5, None); S(I, 'lock', 9)
     I = Icon(); I.circle(50, 42, 30, PALE); I.poly([(34, 62), (66, 62), (62, 86), (38, 86)], PALE)
@@ -253,7 +264,7 @@ def ui():
     I = Icon(); I.line([(20, 52), (42, 74), (82, 26)], GRN, 11); S(I, 'check', 15)
     I = Icon(); I.poly([(22, 14), (78, 14), (70, 50), (30, 50)], GOLD); I.line([(50, 50), (50, 76)], GOLD, 8); I.poly([(30, 76), (70, 76), (74, 88), (26, 88)], GOLD)
     I.circle(50, 30, 7, RED, INK, 1.8); S(I, 'relic', 16)
-    I = Icon(); I.poly(star(50, 50, 42, 24, n=8), GOLD); I.circle(50, 50, 17, (255, 232, 150), None); S(I, 'sun', 17)
+    I = Icon(); I.poly(star(50, 50, 42, 24, n=8), GOLD); I.circle(50, 50, 17, INK, None); I.circle(50, 50, 11, WH, None); S(I, 'sun', 17)
     I = Icon(); I.circle(46, 50, 34, PALE); I.circle(62, 40, 30, (0, 0, 0), None); S(I, 'moon0', 18)
     I = Icon(); I.poly([(16, 16), (84, 16), (84, 84), (16, 84)], WH)
     for (x, y) in ((32, 32), (68, 68), (50, 50), (32, 68), (68, 32)):
@@ -275,16 +286,16 @@ def relics():
     I = Icon(); I.poly([(34, 14), (58, 14), (58, 56), (82, 66), (84, 84), (30, 84)], (150, 100, 60)); I.line([(30, 86), (84, 86)], INK, 3, None)
     I.poly([(30, 30), (6, 20), (12, 36), (4, 40), (16, 50), (30, 48)], PALE); lst.append(I)
     I = Icon(); I.poly([(22, 12), (80, 12), (80, 80), (22, 80)], (150, 50, 56)); I.poly([(22, 80), (80, 80), (80, 90), (26, 90)], PALE)
-    I.line([(40, 30), (40, 62)], GOLD, 4, None); I.line([(40, 30), (60, 42), (40, 50)], GOLD, 4, None); I.poly([(66, 12), (80, 12), (80, 26)], GOLD, INK, 1.6); lst.append(I)
+    I.line([(40, 30), (40, 62)], INK, 4, None); I.line([(40, 30), (60, 42), (40, 50)], INK, 4, None); I.poly([(66, 12), (80, 12), (80, 26)], GOLD, INK, 1.6); lst.append(I)
     I = Icon(); I.line(ell(50, 30, 28, 26, 200, 340), GOLD, 4); I.line([(24, 22), (50, 52), (76, 22)], GOLD, 4); I.poly(tr(HEART, 0.55, dy=16), RED); lst.append(I)
     I = Icon(); I.poly([(36, 30), (64, 30), (82, 62), (72, 88), (28, 88), (18, 62)], (170, 116, 66)); I.poly([(34, 20), (66, 20), (62, 32), (38, 32)], (150, 100, 60))
-    I.line([(34, 31), (66, 31)], GOLD, 4, None); I.circle(50, 62, 12, GOLD); lst.append(I)
-    I = Icon(); I.line([(62, 62), (86, 86)], BROWN, 9); I.circle(44, 44, 30, GOLD); I.circle(44, 44, 22, (170, 220, 240), None); I.line([(32, 38), (40, 30)], WH, 3.5, None); lst.append(I)
-    I = Icon(); I.poly([(30, 80), (70, 80), (78, 92), (22, 92)], GOLD); I.circle(50, 46, 33, (60, 36, 100))
-    I.line([(50 + (4 + 20 * t) * math.cos(t * 9), 46 + (4 + 20 * t) * math.sin(t * 9)) for t in np.linspace(0, 1, 40)], (225, 110, 240), 3.4, None); lst.append(I)
+    I.line([(34, 31), (66, 31)], INK, 3, None); I.circle(50, 62, 12, GOLD); lst.append(I)
+    I = Icon(); I.line([(62, 62), (86, 86)], BROWN, 9); I.circle(44, 44, 30, GOLD); I.circle(44, 44, 22, INK, None); I.line([(32, 38), (40, 30)], WH, 3.5, None); lst.append(I)
+    I = Icon(); I.poly([(30, 80), (70, 80), (78, 92), (22, 92)], GOLD); I.circle(50, 46, 33, WH)
+    I.line([(50 + (4 + 20 * t) * math.cos(t * 9), 46 + (4 + 20 * t) * math.sin(t * 9)) for t in np.linspace(0, 1, 40)], INK, 3.6, None); lst.append(I)
     I = Icon(); I.poly([(28, 20), (72, 20), (50, 50)], PALE); I.poly([(50, 50), (72, 80), (28, 80)], GOLD); I.line([(24, 18), (76, 18)], BROWN, 6); I.line([(24, 82), (76, 82)], BROWN, 6)
     I.line([(60, 24), (54, 32), (60, 38), (52, 46)], INK, 2.2, None); lst.append(I)
-    I = Icon(); I.poly(tr(HEART, 0.9), (110, 78, 50)); I.line([(50, 40), (46, 56), (54, 64), (50, 76)], GRN, 4, None)
+    I = Icon(); I.poly(tr(HEART, 0.9), (110, 78, 50)); I.line([(50, 40), (46, 56), (54, 64), (50, 76)], INK, 4, None)
     I.poly([(60, 22), (78, 8), (84, 26), (70, 34)], GRN); lst.append(I)
     I = Icon(); I.poly([(16, 76), (12, 34), (30, 54), (50, 22), (70, 54), (88, 34), (84, 76)], GOLD); I.poly([(16, 76), (84, 76), (84, 88), (16, 88)], GOLD)
     for (x, y) in ((50, 66), (28, 68), (72, 68)):
@@ -292,10 +303,12 @@ def relics():
     lst.append(I)
     I = Icon(); I.poly([(20, 84), (16, 60), (30, 34), (56, 16), (84, 10), (66, 26), (52, 46), (46, 70), (44, 86)], (222, 212, 190))
     I.poly([(18, 86), (46, 86), (48, 74), (18, 72)], (150, 40, 44)); lst.append(I)
-    I = Icon(); I.poly([(50, 8), (86, 29), (86, 71), (50, 92), (14, 71), (14, 29)], (120, 116, 108)); I.circle(50, 50, 20, (90, 235, 255)); I.circle(50, 50, 9, WH, None); lst.append(I)
-    I = Icon(); I.poly(DROP, (150, 220, 245)); I.line([(40, 50), (42, 66)], WH, 4.5, None); lst.append(I)
-    I = Icon(); I.poly([(22, 86), (30, 50), (50, 22), (78, 10), (74, 40), (56, 64), (36, 80)], (240, 120, 50)); I.line([(24, 84), (70, 22)], (255, 222, 120), 3.4, None)
-    I.poly([(64, 14), (78, 10), (76, 24)], (255, 222, 120), None); lst.append(I)
+    I = Icon(); I.poly([(50, 8), (86, 29), (86, 71), (50, 92), (14, 71), (14, 29)], (120, 116, 108)); I.circle(50, 50, 20, (90, 235, 255)); I.circle(50, 50, 9, INK, None); lst.append(I)
+    I = Icon(); I.poly(DROP, (150, 220, 245)); I.line([(40, 50), (42, 66)], INK, 4.5, None); lst.append(I)
+    I = Icon(); I.poly([(22, 86), (30, 50), (50, 22), (78, 10), (74, 40), (56, 64), (36, 80)], (240, 120, 50)); I.line([(24, 84), (70, 22)], INK, 3.4, None)
+    for (x0, y0, x1, y1) in ((40, 62, 30, 56), (48, 52, 38, 44), (56, 40, 48, 30), (46, 60, 58, 62), (54, 48, 66, 48)):
+        I.line([(x0, y0), (x1, y1)], INK, 2, None)
+    lst.append(I)
     for i, I in enumerate(lst):
         I.save('re%d' % i, seed=80 + i)
 

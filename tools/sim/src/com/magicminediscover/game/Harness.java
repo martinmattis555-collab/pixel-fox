@@ -27,15 +27,23 @@ public class Harness {
         gg.setColor(java.awt.Color.BLACK);
         gg.fillRect(0, 0, W, H);
         gg.dispose();
+        int keep = v.g.state;
+        boolean anim = v.screen != GameView.PLAY || keep != Game.RUN || v.paused;
+        for (int i = 0; anim && i < 110; i++) frame(0.016f);
         frame(0.016f);
+        ImageIO.write(screen.im, "png", new File("shots/" + name + ".png"));
+    }
+
+    /** Capture immediate, sans attendre la fin des animations d'apparition. */
+    static void shotNow(String name, int frames) throws Exception {
+        for (int i = 0; i < frames; i++) frame(0.016f);
         ImageIO.write(screen.im, "png", new File("shots/" + name + ".png"));
     }
 
     static void tap(float x, float y) {
         v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, x * v.sc, y * v.sc));
         v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x * v.sc, y * v.sc));
-        frame(0.016f);
-        for (int i = 0; i < 16; i++) frame(0.016f);
+        for (int i = 0; i < 4; i++) frame(0.016f);
     }
 
     static void drag(float x, float y0, float y1) {
@@ -241,9 +249,48 @@ public class Harness {
             shot("revive");
             return;
         }
+        if (mode.equals("flow")) {
+            // enchainement d'une partie avec de vrais appuis : accueil, royaume, joystick, pause, abandon, rejouer
+            frame(0.016f);
+            v.updateAvailable = true;
+            shot("home_update");
+            v.updateAvailable = false;
+            tap(360, VH - 280);
+            tap(360, 146 + 222 + 100);
+            shotNow("toast", 2);
+            System.out.println("royaume verrouille touche : ecran=" + v.screen + " (1 = toujours sur les royaumes)");
+            tap(360, 240);
+            Game g = v.g;
+            System.out.println("partie lancee : ecran=" + v.screen + " etat=" + g.state);
+            float x0 = g.px, y0 = g.py;
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 300 * v.sc, 1200 * v.sc));
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 380 * v.sc, 1200 * v.sc));
+            for (int i = 0; i < 60; i++) frame(0.016f);
+            shotNow("stick", 1);
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 380 * v.sc, 1200 * v.sc));
+            System.out.println("joystick vers la droite pendant 1 s : dx=" + Math.round(g.px - x0) + " dy=" + Math.round(g.py - y0));
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, (VW() - 56) * v.sc, 68 * v.sc));
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, (VW() - 56) * v.sc, 68 * v.sc));
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            System.out.println("bouton pause : pause=" + v.paused);
+            float t0 = g.time;
+            for (int i = 0; i < 30; i++) frame(0.016f);
+            System.out.println("temps fige pendant la pause : " + (g.time == t0));
+            tap(360, VH / 2 + 65);
+            System.out.println("apres Reprendre : pause=" + v.paused);
+            v.onBack();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            tap(360, VH / 2 + 175);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            System.out.println("apres Abandonner : etat=" + g.state + " (2 = fin de partie)");
+            shot("flow_over");
+            tap(215, VH / 2 + 314);
+            System.out.println("apres Rejouer : ecran=" + v.screen + " etat=" + g.state + " temps=" + g.time);
+            return;
+        }
         if (mode.equals("ui")) {
-            v.sv.coins = 9000;
-            v.sv.gems = 400;
+            v.sv.coins = 90000;
+            v.sv.gems = 4000;
             frame(0.016f);
             // boutique : potion, sac, puis toutes les reliques en faisant defiler
             tap(100, VH - 110);
@@ -257,13 +304,15 @@ public class Harness {
             tap(54, 58);
             // recherche ADN : points, puis recherches dans chaque onglet
             tap(270, VH - 110);
-            for (int k = 0; k < 40; k++) tap(560, 172);
+            int coins0 = v.sv.coins;
+            for (int k = 0; k < 10; k++) tap(560, 172);
+            System.out.println("achat de points ADN : adn=" + v.sv.adn + " pieces depensees=" + (coins0 - v.sv.coins));
+            v.sv.adn = 5000;
             for (int t = 0; t < 4; t++) {
                 tap(100 + t * 171, 260);
-                for (int k = 0; k < 6; k++) {
-                    tap(190 + (k % 2) * 340, 384 + (k / 2) * 164 + (k % 2) * 44);
-                    tap(360, VH - 62);
-                    tap(360, VH - 62);
+                for (int k = 0; k < Data.TAB_NODES[t].length; k++) {
+                    tap(190 + (k % 2) * 340, 392 + (k / 2) * 200 + (k % 2) * 56);
+                    for (int q = 0; q < 5; q++) tap(360, VH - 62);
                 }
             }
             shot("ui_lab");
@@ -275,6 +324,10 @@ public class Harness {
                 tap(16 + c * 116 + 50, 180);
                 tap(510, 574);
             }
+            for (int c = 0; c < 6; c++) {
+                tap(16 + c * 116 + 50, 180);
+                shot("ui_cls" + c);
+            }
             tap(16 + 2 * 116 + 50, 180);
             tap(500, 574);
             drag(360, VH - 300, VH - 900);
@@ -284,21 +337,22 @@ public class Harness {
             tap(440, VH - 110);
             tap(130, 900);
             shot("ui_pick");
-            tap(360, 1180);
+            tap(360, 1270);
             System.out.println("apres choix : equip=" + java.util.Arrays.toString(v.sv.equip));
             tap(360, 900);
-            tap(360, 1062);
+            tap(360, 1166);
             System.out.println("apres retrait : equip=" + java.util.Arrays.toString(v.sv.equip));
             shot("ui_pick2");
             System.out.println("equip=" + java.util.Arrays.toString(v.sv.equip));
             tap(54, 58);
             // parametres : bascules puis effacement
             tap(VW() - 56, 56);
-            for (int k = 0; k < 6; k++) tap(360, 170 + k * 86);
+            for (int k = 0; k < 6; k++) tap(360, 188 + k * 98);
             shot("ui_opts");
             System.out.println("reglages : musique=" + v.sv.music + " sons=" + v.sv.sound + " qualite=" + v.sv.quality);
-            tap(360, 136 + 6 * 86 + 14 + 30);
-            tap(360, 136 + 6 * 86 + 14 + 30);
+            tap(360, 786);
+            shot("ui_reset");
+            tap(360, 786);
             System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
             // retour, pause, abandon
             v.onBack();
@@ -312,8 +366,40 @@ public class Harness {
             tap(360, VH / 2 + 150);
             for (int i = 0; i < 40; i++) frame(0.016f);
             System.out.println("apres abandon : etat=" + v.g.state + " ecran=" + v.screen);
-            tap(500, VH / 2 + 275);
+            tap(500, VH / 2 + 310);
             System.out.println("apres Accueil : ecran=" + v.screen);
+            // ecran de niveau : Relancer, Repos, puis choix d'une carte, avec de vrais appuis
+            tap(360, VH - 280);
+            tap(360, 240);
+            Game g = v.g;
+            for (int round = 0; round < 3; round++) {
+                while (g.state != Game.LEVELUP && g.state != Game.DEAD && g.time < 400) bot(g, 0.0166f, true);
+                for (int i = 0; i < 40; i++) frame(0.016f);
+                int n = g.nChoice;
+                float y = Math.max(30, (VH - (210 + n * 222 + 90)) / 2) + 210;
+                float yb = y + n * 222 + 6 + 33;
+                int sum = 0;
+                for (int q : g.sp) sum += q;
+                for (int q : g.pas) sum += q;
+                g.hp = g.maxHp * 0.5f;
+                String before = "niveau=" + g.level + " attente=" + g.pendingLv + " relances=" + g.rerolls + " vie=" + Math.round(g.hp / g.maxHp * 100) + "% total=" + sum + " cartes=" + n;
+                if (round == 0) {
+                    shot("ui_level");
+                    tap(190, yb);
+                } else if (round == 1) {
+                    tap(g.rerolls > 0 ? 530 : 360, yb);
+                } else {
+                    tap(360, y + 222 + 98);
+                }
+                for (int i = 0; i < 40; i++) frame(0.016f);
+                if (round == 0) tap(530 - (g.rerolls > 0 ? 0 : 170), yb);
+                sum = 0;
+                for (int q : g.sp) sum += q;
+                for (int q : g.pas) sum += q;
+                System.out.println((round == 0 ? "Relancer puis Repos" : round == 1 ? "Repos" : "Carte 2") + " : " + before + "  ->  etat=" + g.state + " attente=" + g.pendingLv + " relances=" + g.rerolls
+                        + " vie=" + Math.round(g.hp / g.maxHp * 100) + "% total=" + sum);
+                while (g.state == Game.LEVELUP) g.choose(0);
+            }
             return;
         }
         // ---- captures
@@ -338,6 +424,7 @@ public class Harness {
         shot("realms");
         tap(54, 58);
         tap(100, VH - 110);
+        shotNow("anim_shop", 6);
         shot("shop");
         drag(360, 1200, 500);
         shot("shop2");
@@ -382,7 +469,12 @@ public class Harness {
         Game g = v.g;
         while (g.time < 80) {
             if (g.state == Game.LEVELUP && !lv && g.level > 3) {
+                shotNow("anim_level", 9);
                 shot("levelup");
+                // doigt pose sur la deuxieme carte, sans relacher : elle doit s'eclaircir
+                v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 360 * v.sc, (VH / 2 + 40) * v.sc));
+                shot("press");
+                v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 360 * v.sc, (VH / 2 + 40) * v.sc));
                 lv = true;
             }
             bot(g, 0.0166f, true);
@@ -400,6 +492,7 @@ public class Harness {
         g.sp[Data.S_NOVA] = 3;
         g.sp[Data.S_WHIRL] = 3;
         g.pendingLv++;
+        g.choices = 4;
         g.rollChoices();
         shot("legend");
         g.choose(0);

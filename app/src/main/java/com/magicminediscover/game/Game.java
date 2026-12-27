@@ -1663,6 +1663,19 @@ final class Game {
         rollChoices();
     }
 
+    /** Renonce au pouvoir propose et se repose : rend 20 % de la vie. */
+    void rest() {
+        if (state != LEVELUP) return;
+        hp = Math.min(maxHp, hp + maxHp * 0.2f);
+        au.play(Audio.HEAL, 0.8f);
+        pendingLv--;
+        if (pendingLv > 0) rollChoices();
+        else {
+            state = RUN;
+            inv = Math.max(inv, 0.6f);
+        }
+    }
+
     void choose(int idx) {
         if (state != LEVELUP || idx < 0 || idx >= nChoice) return;
         int id = choice[idx];

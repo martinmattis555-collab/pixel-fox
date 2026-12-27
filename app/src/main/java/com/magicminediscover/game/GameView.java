@@ -28,7 +28,7 @@ public class GameView extends View {
 
     int screen = HOME;
     boolean paused;
-    private float time, fadeT, scroll, maxScroll, toastT;
+    private float time, fadeT, scroll, maxScroll, toastT, screenT;
     private String toast = "";
     private int tab, sel = -1, wikiTab, viewCls, pickSlot = -1;
     private boolean confirmReset;
@@ -39,8 +39,8 @@ public class GameView extends View {
     private int fpsN;
     private boolean autoLow;
     private long last;
-    private int clockS = -1;
-    private String clockTxt = "00:00";
+    private int clockS = -1, levelN = -1;
+    private String clockTxt = "00:00", levelTxt = "1";
     private final Paint pb = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
@@ -49,6 +49,9 @@ public class GameView extends View {
     private String crash;
     private int lastState = -1;
     private float stateT;
+    private float guideH = 1300;
+    private final int[] numV = {-1, -1, -1};
+    private final String[] numS = {"", "", ""};
 
     public GameView(Context c) {
         super(c);
@@ -128,6 +131,8 @@ public class GameView extends View {
         pickSlot = -1;
         confirmReset = false;
         paused = false;
+        screenT = time;
+        toastT = 0;
         au.music(s == PLAY ? 1 : 0);
     }
 
@@ -276,9 +281,13 @@ public class GameView extends View {
         canvas.save();
         canvas.scale(sc, sc);
         ui.begin(canvas, time);
+        ui.t0 = screenT;
         ui.tap = pendingTap;
         ui.tapX = tapX;
         ui.tapY = tapY;
+        ui.down = down && !moved && !joyOn;
+        ui.downX = curX;
+        ui.downY = curY;
         pendingTap = false;
         switch (screen) {
             case HOME: home(); break;
@@ -290,12 +299,13 @@ public class GameView extends View {
             case OPTS: opts(); break;
             default: play(canvas); break;
         }
+        ui.a = 1f;
         if (toastT > 0) {
-            float a = Math.min(1f, toastT * 3);
-            float w = ui.width(toast, 30, Ui.BOLD) + 60;
-            ui.round((VW - w) / 2, VH * 0.5f - 34, w, 68, 12, Pal.alpha(Ui.INK, 0.92f * a));
-            ui.rough((VW - w) / 2, VH * 0.5f - 34, w, 68, Pal.alpha(Ui.GOLD, a), 3);
-            ui.text(toast, VW / 2, VH * 0.5f + 11, 30, Pal.alpha(Ui.WHITE, a), Ui.CENTER, Ui.BOLD);
+            ui.a = Math.min(1f, toastT * 3);
+            float w = ui.width(toast, 34, Ui.TITLE) + 70;
+            ui.panel((VW - w) / 2, VH * 0.5f - 36, w, 72, Ui.GOLD);
+            ui.text(toast, VW / 2, VH * 0.5f + 12, 34, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.a = 1f;
         }
         if (fadeT > 0) {
             fadeT -= dt;
@@ -307,33 +317,37 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ outils d'ecran
 
-    private void backdrop(float dark) {
+    private void backdrop(float dark, int vignette) {
         rd.floor(ui.c, sv.realm, time * 14, time * 9, VW, VH);
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, dark));
         dst.set(0, 0, VW, VH);
-        pb.setAlpha(255);
+        pb.setAlpha(vignette);
+        pb.setColorFilter(null);
         ui.c.drawBitmap(as.vignette, null, dst, pb);
     }
 
     private void header(String title) {
-        backdrop(0.62f);
-        ui.fill(0, 0, VW, 112, Pal.alpha(Ui.INK, 0.7f));
-        ui.line(0, 112, VW, 112, Ui.PALE, 2.5f);
-        ui.icon("ui_back", 54, 58, 56);
-        if (ui.hit(0, 0, 120, 112)) go(HOME);
-        ui.textO(title, 124, 78, 58, Ui.WHITE, Ui.LEFT, Ui.TITLE);
-        ui.icon("ui_coin", VW - 40, 34, 36);
-        ui.text(String.valueOf(sv.coins), VW - 66, 46, 30, Ui.GOLD, Ui.RIGHT, Ui.BOLD);
-        ui.icon("ui_gem", VW - 40, 80, 36);
-        ui.text(String.valueOf(sv.gems), VW - 66, 92, 30, 0xFF7CE8D4, Ui.RIGHT, Ui.BOLD);
+        backdrop(0.44f, 190);
+        ui.banner(VW, 122);
+        ui.icon("ui_back", 54, 56, 62);
+        if (ui.hit(0, 0, 124, 112)) go(HOME);
+        String coins = String.valueOf(sv.coins), gems = String.valueOf(sv.gems);
+        float money = Math.max(ui.width(coins, 34, Ui.TITLE), ui.width(gems, 34, Ui.TITLE));
+        ui.text(title, 118, 78, ui.fit(title, 58, VW - 66 - money - 118 - 24, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
+        ui.icon("ui_coin", VW - 38, 34, 40, Ui.GOLD);
+        ui.text(coins, VW - 66, 47, 34, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+        ui.icon("ui_gem", VW - 38, 80, 40, Ui.TEAL);
+        ui.text(gems, VW - 66, 93, 34, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
     }
 
-    /** Prix centre : pieces si positif, gemmes si negatif. */
-    private void price(int p, float cx, float cy, float size, boolean ok) {
+    /** Etiquette de prix (pieces si positif, gemmes si negatif) : coup de pinceau si on peut payer. */
+    private void tag(int p, float cx, float cy, float w) {
+        boolean ok = canPay(p);
+        if (ok) ui.stroke(cx - w / 2, cy - 26, w, 52, Ui.BTN);
         String s = String.valueOf(Math.abs(p));
-        float w = ui.width(s, size, Ui.BOLD) + size * 1.2f;
-        ui.icon(p < 0 ? "ui_gem" : "ui_coin", cx - w / 2 + size * 0.5f, cy, size);
-        ui.text(s, cx - w / 2 + size * 1.2f, cy + size * 0.34f, size, ok ? Ui.WHITE : Ui.RED, Ui.LEFT, Ui.BOLD);
+        float tw = ui.width(s, 32, Ui.TITLE) + 44;
+        ui.icon(p < 0 ? "ui_gem" : "ui_coin", cx - tw / 2 + 18, cy, 36, ok ? Ui.WHITE : Ui.DIM);
+        ui.text(s, cx - tw / 2 + 44, cy + 11, 32, ok ? Ui.WHITE : Ui.RED, Ui.LEFT, Ui.TITLE);
     }
 
     private boolean canPay(int p) {
@@ -363,61 +377,71 @@ public class GameView extends View {
         int fw = sheet.getWidth() / 4, fh = sheet.getHeight();
         src.set(0, 0, fw, fh);
         dst.set(cx - size / 2, bottom - size * anchor, cx + size / 2, bottom + size * (1 - anchor));
-        pb.setAlpha((int) (255 * alpha));
+        pb.setColorFilter(null);
+        pb.setAlpha((int) (255 * alpha * ui.a));
         ui.c.drawBitmap(sheet, src, dst, pb);
+    }
+
+    /** Onglet : texte seul, sur un coup de pinceau s'il est actif. */
+    private boolean tabBtn(String label, float x, float y, float w, boolean on) {
+        if (on) ui.stroke(x + 4, y + 8, w - 8, 44, Ui.BTN);
+        ui.text(label, x + w / 2, y + 41, 28, on ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
+        return ui.hit(x, y, w, 60);
     }
 
     // ------------------------------------------------------------------ accueil
 
     private void home() {
-        backdrop(0.42f);
+        backdrop(0.34f, 215);
         Canvas c = ui.c;
-        ui.icon("ui_coin", 46, 50, 46);
-        ui.textO(String.valueOf(sv.coins), 80, 63, 36, Ui.GOLD, Ui.LEFT, Ui.BOLD);
-        ui.icon("ui_gem", 46, 104, 46);
-        ui.textO(String.valueOf(sv.gems), 80, 117, 36, 0xFF7CE8D4, Ui.LEFT, Ui.BOLD);
-        ui.icon("ui_gear", VW - 56, 56, 64);
-        if (ui.hit(VW - 112, 0, 112, 112)) go(OPTS);
+        int accent = Data.CLASS_COL[sv.cls];
+        ui.icon("ui_coin", 46, 52, 50, Ui.GOLD);
+        ui.textO(String.valueOf(sv.coins), 82, 67, 42, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        ui.icon("ui_gem", 46, 108, 50, Ui.TEAL);
+        ui.textO(String.valueOf(sv.gems), 82, 123, 42, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.icon("ui_gear", VW - 58, 58, 68);
+        if (ui.hit(VW - 116, 0, 116, 116)) go(OPTS);
 
-        ui.textO("Magic", VW / 2, 196, 96, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.textO("MineDiscover", VW / 2, 278, 96, Data.CLASS_COL[sv.cls], Ui.CENTER, Ui.TITLE);
-        float playY = VH - 340;
-        float top = 300;
+        ui.stroke(150, 128, 420, 92, Pal.alpha(Ui.INK, 0.9f));
+        ui.stroke(70, 234, 580, 84, Pal.alpha(Ui.INK, 0.9f));
+        ui.text("MAGIC", VW / 2, 212, ui.fit("MAGIC", 112, 420, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.text("MineDiscover", VW / 2, 306, ui.fit("MineDiscover", 92, 580, Ui.TITLE), accent, Ui.CENTER, Ui.TITLE);
+        float playY = VH - 352;
+        float top = 344;
         if (updateAvailable) {
-            if (ui.button("Mise à jour disponible !", 150, 300, 420, 58, 0xFF1F6A3A, Ui.WHITE, 28)) {
+            if (ui.button("Mise à jour disponible !", 130, 356, 460, 60, Ui.GREEN_D, 32)) {
                 Context ctx = getContext();
                 if (ctx instanceof MainActivity) ((MainActivity) ctx).openUpdate();
             }
-            top = 366;
+            top = 428;
         }
-        float size = Math.min(560, playY - 50 - top);
-        float cx = VW / 2, cy = top + (playY - 50 - top) / 2 + (float) Math.sin(time * 1.6f) * 6;
+        float size = Math.min(560, (playY - 64 - top) * 0.9f);
+        float cx = VW / 2, cy = top + (playY - 76 - top) / 2 + (float) Math.sin(time * 1.6f) * 6;
         float feet = cy + size * (Data.ANCHOR - 0.5f);
-        pb.setColorFilter(Pal.F[Pal.WHITE]);
-        pb.setAlpha(120);
         c.save();
         c.scale(1f, 0.34f, cx, feet);
         c.rotate(time * 14, cx, feet);
-        dst.set(cx - size * 0.56f, feet - size * 0.56f, cx + size * 0.56f, feet + size * 0.56f);
-        c.drawBitmap(as.circle, null, dst, pb);
+        ui.icon(as.circle, cx, feet, size * 1.12f, Pal.alpha(Ui.WHITE, 0.5f));
         c.restore();
-        pb.setColorFilter(null);
-        ui.icon(as.get("spr/p" + sv.cls), cx, cy, size, 1f);
+        ui.image(as.get("spr/p" + sv.cls), cx, cy, size, 1f);
         for (int i = 0; i < 7; i++) {
             double a = time * 0.7 + i * 0.9;
             float x = cx + (float) Math.cos(a) * size * 0.46f, y = cy + (float) Math.sin(a * 1.4 + i) * size * 0.34f;
             float s = 16 + 10 * (float) Math.sin(time * 3 + i * 2);
-            ui.icon(as.star, x, y, s, 0.9f);
+            ui.icon(as.star, x, y, s, Pal.alpha(i % 2 == 0 ? Ui.WHITE : accent, 0.9f));
         }
-        ui.textO(Data.CLASS[sv.cls] + "  ·  maîtrise " + Data.classLevel(sv.clsXp[sv.cls]), VW / 2, playY - 26, 30, Ui.PALE, Ui.CENTER, Ui.BOLD);
+        ui.textO(Data.CLASS[sv.cls] + "  ·  maîtrise " + Data.classLevel(sv.clsXp[sv.cls]), VW / 2, playY - 30, 30, Ui.PALE, Ui.CENTER, Ui.BOLD);
 
-        float pulse = 0.5f + 0.5f * (float) Math.sin(time * 3);
-        ui.round(40, playY, 640, 124, 14, Pal.mix(Ui.TEAL_D, Ui.TEAL, pulse * 0.6f));
-        ui.rough(40, playY, 640, 124, Ui.WHITE, 4);
-        ui.icon("ui_star", 150, playY + 62, 60);
-        ui.icon("ui_star", VW - 150, playY + 62, 60);
-        ui.textO("JOUER", VW / 2, playY + 90, 86, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        if (ui.hit(40, playY, 640, 124)) {
+        float pulse = 1f + 0.02f * (float) Math.sin(time * 3.2f);
+        c.save();
+        c.scale(pulse, pulse, VW / 2, playY + 66);
+        ui.stroke(34, playY, 652, 132, Ui.INK);
+        ui.stroke(44, playY + 4, 632, 124, Ui.BTN);
+        ui.icon("ui_star", 150, playY + 66, 64);
+        ui.icon("ui_star", VW - 150, playY + 66, 64);
+        ui.textO("JOUER", VW / 2, playY + 98, 96, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        c.restore();
+        if (ui.hit(40, playY, 640, 132)) {
             go(REALMS);
             return;
         }
@@ -426,11 +450,13 @@ public class GameView extends View {
         int[] target = {SHOP, LAB, CHARS, WIKI};
         float rowY = VH - 196;
         for (int i = 0; i < 4; i++) {
-            float x = 18 + i * 172;
-            ui.panel(x, rowY, 164, 172);
-            ui.icon(ic[i], x + 82, rowY + 70, 88);
-            ui.text(lab[i], x + 82, rowY + 152, 28, Ui.WHITE, Ui.CENTER, Ui.BOLD);
-            if (ui.hit(x, rowY, 164, 172)) {
+            float x = 20 + i * 172;
+            ui.enter(i);
+            ui.panel(x, rowY, 160, 172, 0xFF707C78);
+            ui.icon(ic[i], x + 80, rowY + 70, 96);
+            ui.text(lab[i], x + 80, rowY + 152, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            ui.leave();
+            if (ui.hit(x, rowY, 160, 172)) {
                 viewCls = sv.cls;
                 go(target[i]);
             }
@@ -441,42 +467,45 @@ public class GameView extends View {
 
     private void realms() {
         header("Royaumes");
-        float y0 = 124;
+        float y0 = 128;
         ui.scrollBegin(y0, VH - y0, VW, scroll);
-        float y = y0 + 10;
+        float y = y0 + 18;
         for (int i = 0; i < Data.N_REALM; i++) {
             boolean open = i < sv.realmsOpen;
+            ui.enter(i);
+            if (i == sv.realm && open) ui.panel(22, y, 676, 200, Data.REALM_ACCENT[i]);
+            else ui.panel(22, y, 676, 200);
             Bitmap fl = as.small("floor/f" + i, 2);
-            src.set(0, 120, fl.getWidth(), 120 + fl.getWidth() * 196 / 680);
-            dst.set(20, y, 700, y + 196);
-            pb.setAlpha(255);
+            src.set(0, 120, fl.getWidth(), 120 + fl.getWidth() * 172 / 648);
+            dst.set(36, y + 14, 684, y + 186);
             pb.setColorFilter(null);
+            pb.setAlpha((int) (255 * ui.a));
             ui.c.drawBitmap(fl, src, dst, pb);
-            ui.fill(20, y, 680, 196, Pal.alpha(Ui.INK, open ? 0.42f : 0.78f));
-            int bt = Data.REALM_BOSS[i];
-            frame0(as.enemy[bt], 590, y + 180, 200, Data.ANCHOR_BOSS, open ? 1f : 0.35f);
-            ui.rough(20, y, 680, 196, i == sv.realm && open ? Ui.GOLD : Ui.PALE, 3.5f);
-            ui.textO(Data.REALM[i], 42, y + 58, 52, open ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.TITLE);
+            ui.fill(36, y + 14, 648, 172, Pal.alpha(Ui.INK, open ? 0.5f : 0.82f));
+            frame0(as.enemy[Data.REALM_BOSS[i]], 584, y + 176, 196, Data.ANCHOR_BOSS, open ? 1f : 0.3f);
+            ui.textO(Data.REALM[i], 54, y + 66, 54, open ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.TITLE);
             if (open) {
-                ui.text(Data.REALM_DESC[i], 44, y + 92, 23, Ui.PALE, Ui.LEFT, Ui.BODY);
-                for (int k = 0; k < 5; k++) ui.icon(as.get("ico/ui_star"), 58 + k * 34, y + 124, 30, k <= i ? 1f : 0.22f);
+                ui.text(Data.REALM_DESC[i], 56, y + 98, 23, Ui.PALE, Ui.LEFT, Ui.BODY);
+                for (int k = 0; k < 5; k++) ui.icon("ui_star", 70 + k * 36, y + 128, 32, k <= i ? Ui.GOLD : Ui.OFF);
                 String rec = sv.best[i] > 0 ? "Record " + Data.clock(sv.best[i]) : "Jamais exploré";
                 if (sv.bossKills[i] > 0) rec += "  ·  boss vaincu";
-                ui.text(rec, 44, y + 174, 24, Ui.GOLD, Ui.LEFT, Ui.BOLD);
-                if (ui.hit(20, y, 680, 196)) {
+                ui.text(rec, 56, y + 174, 26, Data.REALM_ACCENT[i], Ui.LEFT, Ui.TITLE);
+            } else {
+                ui.icon("ui_lock", 82, y + 132, 60, Ui.GREY);
+                ui.wrap("Vaincs le boss du royaume précédent (il arrive à 3:00).", 124, y + 122, 360, 23, Ui.GREY, Ui.GOLD, Ui.BODY);
+            }
+            ui.leave();
+            if (ui.hit(22, y, 676, 200)) {
+                if (open) {
                     sv.realm = i;
                     g.start(i);
                     go(PLAY);
-                }
-            } else {
-                ui.icon("ui_lock", 70, y + 128, 56);
-                ui.wrap("Vaincs le boss du royaume précédent (il arrive à 3:00).", 110, y + 118, 380, 23, Ui.GREY, Ui.BODY);
-                if (ui.hit(20, y, 680, 196)) {
+                } else {
                     say("Royaume verrouillé");
                     au.play(Audio.ERROR);
                 }
             }
-            y += 210;
+            y += 222;
         }
         endScroll(y + 10, VH);
     }
@@ -485,21 +514,21 @@ public class GameView extends View {
 
     private void shop() {
         header("Boutique");
-        float y0 = 124;
+        float y0 = 128;
         ui.scrollBegin(y0, VH - y0, VW, scroll);
-        float y = y0 + 12;
-        ui.text("Consommables", 28, y + 34, 36, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-        y += 50;
+        float y = y0 + 8;
+        ui.text("Consommables", 30, y + 42, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        y += 64;
         for (int i = 0; i < 2; i++) {
-            ui.panel(20, y, 680, 122);
-            ui.icon(i == 0 ? "ui_potion" : "ui_coin", 84, y + 61, 86);
-            ui.text(i == 0 ? "Potion de résurrection" : "Sac de pièces", 146, y + 44, 30, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-            ui.wrap(i == 0 ? "Te ramène à la vie une fois. En stock : " + sv.potions + "/3" : "Échange 10 gemmes contre 300 pièces.", 146, y + 76, 360, 22, Ui.GREY, Ui.BODY);
+            ui.enter(i);
+            ui.panel(24, y, 672, 124);
+            ui.icon(i == 0 ? "ui_potion" : "ui_coin", 88, y + 62, 92);
+            ui.text(i == 0 ? "Potion de résurrection" : "Sac de pièces", 150, y + 50, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.wrap(i == 0 ? "Te ramène à la vie une fois. En stock : " + sv.potions + "/3" : "Échange 10 gemmes contre 300 pièces.", 150, y + 82, 350, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
             int p = i == 0 ? -15 : -10;
-            ui.round(528, y + 30, 156, 62, 10, canPay(p) ? Ui.TEAL_D : Ui.PANEL2);
-            ui.rough(528, y + 30, 156, 62, Ui.PALE, 2.5f);
-            price(p, 606, y + 61, 30, canPay(p));
-            if (ui.hit(20, y, 680, 122)) {
+            tag(p, 606, y + 62, 150);
+            ui.leave();
+            if (ui.hit(24, y, 672, 124)) {
                 if (i == 0 && sv.potions >= 3) {
                     say("3 potions maximum");
                     au.play(Audio.ERROR);
@@ -510,42 +539,43 @@ public class GameView extends View {
                     say(i == 0 ? "Potion achetée" : "+300 pièces");
                 }
             }
-            y += 134;
+            y += 148;
         }
-        ui.text("Reliques", 28, y + 40, 36, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-        ui.text("À équiper dans l'écran Persos", VW - 28, y + 38, 22, Ui.GREY, Ui.RIGHT, Ui.BODY);
-        y += 56;
+        ui.text("Reliques", 30, y + 42, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.text("À équiper dans l'écran Persos", VW - 30, y + 40, 22, Ui.GREY, Ui.RIGHT, Ui.BODY);
+        y += 64;
         for (int i = 0; i < Data.N_RELIC; i++) {
             boolean own = sv.hasRelic(i);
             int p = Data.RELIC_PRICE[i];
-            ui.panel(20, y, 680, 122, Ui.PANEL, own ? Ui.GOLD : Ui.PALE);
-            ui.icon(as.get("ico/re" + i), 84, y + 61, 88, own || p != 0 ? 1f : 0.35f);
-            ui.text(Data.RELIC[i], 146, y + 44, 30, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-            ui.wrap(Data.RELIC_DESC[i], 146, y + 76, 370, 22, Ui.GREY, Ui.BODY);
+            ui.enter(i + 2);
+            if (own) ui.panel(24, y, 672, 124, Ui.GOLD);
+            else ui.panel(24, y, 672, 124);
+            ui.icon("re" + i, 88, y + 62, 92, own ? Ui.GOLD : p != 0 ? Ui.WHITE : Ui.DIM);
+            ui.text(Data.RELIC[i], 150, y + 50, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.wrap(Data.RELIC_DESC[i], 150, y + 82, 360, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
             if (own) {
-                ui.icon("ui_check", 606, y + 61, 52);
+                ui.icon("ui_check", 606, y + 62, 56, Ui.GREEN);
             } else if (p == 0) {
                 int realm = 0;
                 for (int r = 0; r < Data.N_REALM; r++) if (Data.REALM_RELIC[r] == i) realm = r;
                 ui.text("Butin du boss", 606, y + 52, 21, Ui.GREY, Ui.CENTER, Ui.BODY);
-                ui.wrap(Data.REALM[realm], 530, y + 82, 160, 20, Ui.GREY, Ui.BODY);
+                ui.wrap(Data.REALM[realm], 530, y + 82, 160, 20, Ui.GOLD, Ui.BODY);
             } else {
-                ui.round(528, y + 30, 156, 62, 10, canPay(p) ? Ui.TEAL_D : Ui.PANEL2);
-                ui.rough(528, y + 30, 156, 62, Ui.PALE, 2.5f);
-                price(p, 606, y + 61, 30, canPay(p));
-                if (ui.hit(20, y, 680, 122) && pay(p)) {
-                    sv.relics |= 1 << i;
-                    for (int k = 0; k < Data.RELIC_SLOTS; k++) {
-                        if (sv.equip[k] < 0) {
-                            sv.equip[k] = i;
-                            break;
-                        }
-                    }
-                    sv.save();
-                    say(Data.RELIC[i] + " obtenue !");
-                }
+                tag(p, 606, y + 62, 150);
             }
-            y += 134;
+            ui.leave();
+            if (!own && p != 0 && ui.hit(24, y, 672, 124) && pay(p)) {
+                sv.relics |= 1 << i;
+                for (int k = 0; k < Data.RELIC_SLOTS; k++) {
+                    if (sv.equip[k] < 0) {
+                        sv.equip[k] = i;
+                        break;
+                    }
+                }
+                sv.save();
+                say(Data.RELIC[i] + " obtenue !");
+            }
+            y += 148;
         }
         endScroll(y + 10, VH);
     }
@@ -559,71 +589,66 @@ public class GameView extends View {
 
     private void lab() {
         header("Recherche ADN");
-        ui.panel(20, 126, 680, 94);
-        ui.icon("ui_dna", 68, 173, 64);
-        ui.text("Points ADN : " + sv.adn, 112, 186, 34, Ui.GREEN, Ui.LEFT, Ui.BOLD);
-        ui.round(420, 142, 268, 62, 10, canPay(Data.ADN_PRICE) ? Ui.TEAL_D : Ui.PANEL2);
-        ui.rough(420, 142, 268, 62, Ui.PALE, 2.5f);
-        ui.text("+1 point", 436, 184, 28, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-        price(Data.ADN_PRICE, 626, 173, 28, canPay(Data.ADN_PRICE));
-        if (ui.hit(420, 142, 268, 62) && pay(Data.ADN_PRICE)) {
+        ui.panel(24, 140, 672, 84);
+        ui.icon("ui_dna", 72, 182, 70, Ui.GREEN);
+        ui.text("Points ADN : " + sv.adn, 118, 196, 38, Ui.GREEN, Ui.LEFT, Ui.TITLE);
+        ui.text("+1", 478, 195, 34, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
+        tag(Data.ADN_PRICE, 588, 182, 190);
+        if (ui.hit(420, 140, 276, 84) && pay(Data.ADN_PRICE)) {
             sv.adn++;
             sv.save();
         }
         for (int i = 0; i < 4; i++) {
-            float x = 20 + i * 171;
-            ui.round(x, 232, 166, 58, 10, i == tab ? Ui.TEAL_D : Ui.PANEL);
-            ui.rough(x, 232, 166, 58, i == tab ? Ui.WHITE : Ui.DIM, 2.5f);
-            ui.text(Data.TAB[i], x + 83, 270, 25, i == tab ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.BOLD);
-            if (ui.hit(x, 232, 166, 58)) {
+            if (tabBtn(Data.TAB[i], 16 + i * 172, 244, 172, i == tab)) {
                 tab = i;
                 sel = -1;
                 scroll = 0;
             }
         }
         int[] nodes = Data.TAB_NODES[tab];
-        float y0 = 300, vh = VH - 264 - y0;
+        float y0 = 312, vh = VH - 276 - y0;
         ui.scrollBegin(y0, vh, VW, scroll);
         float[] nx = new float[nodes.length], ny = new float[nodes.length];
         for (int k = 0; k < nodes.length; k++) {
             nx[k] = 190 + (k % 2) * 340;
-            ny[k] = y0 + 84 + (k / 2) * 164 + (k % 2) * 44;
+            ny[k] = y0 + 80 + (k / 2) * 200 + (k % 2) * 56;
         }
         for (int k = 0; k < nodes.length; k++) {
             int req = Data.TALENT_REQ[nodes[k]];
             for (int q = 0; q < nodes.length; q++) {
-                if (nodes[q] == req) ui.line(nx[q], ny[q], nx[k], ny[k], talentOpen(nodes[k]) ? Ui.PALE : Ui.DIM, 4);
+                if (nodes[q] == req) ui.line(nx[q], ny[q], nx[k], ny[k], talentOpen(nodes[k]) ? Ui.PALE : Ui.DIM, 5);
             }
         }
         for (int k = 0; k < nodes.length; k++) {
             int i = nodes[k], rank = sv.talent[i], max = Data.TALENT_MAX[i];
             boolean open = talentOpen(i), full = rank >= max;
-            ui.circle(nx[k], ny[k], 54, i == sel ? Ui.TEAL_D : Ui.PANEL2);
-            ui.ring(nx[k], ny[k], 54, full ? Ui.GOLD : open ? Ui.PALE : Ui.DIM, i == sel ? 5 : 3);
-            ui.icon(as.get("ico/" + Data.TALENT_ICO[i]), nx[k], ny[k], 74, open ? 1f : 0.3f);
-            if (!open) ui.icon("ui_lock", nx[k] + 34, ny[k] + 30, 34);
-            float pw = max * 11f - 3;
-            ui.pips(nx[k] - pw / 2, ny[k] + 60, rank, max, full ? Ui.GOLD : Ui.GREEN, 8);
-            ui.text(Data.TALENT[i], nx[k], ny[k] + 96, 22, open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.BOLD);
-            if (ui.hit(nx[k] - 80, ny[k] - 60, 160, 160)) sel = i;
+            if (i == sel) ui.blot(nx[k], ny[k], 136, Ui.TEAL);
+            else if (full) ui.blot(nx[k], ny[k], 132, Ui.GOLD);
+            ui.blot(nx[k], ny[k], 120, Ui.INK);
+            ui.icon(Data.TALENT_ICO[i], nx[k], ny[k], 74, !open ? Ui.DIM : full ? Ui.GOLD : Ui.WHITE);
+            if (!open) ui.icon("ui_lock", nx[k] + 40, ny[k] + 34, 40, Ui.GREY);
+            float pw = max * 13f - 4;
+            ui.pips(nx[k] - pw / 2, ny[k] + 70, rank, max, full ? Ui.GOLD : Ui.GREEN, 9);
+            ui.textO(Data.TALENT[i], nx[k], ny[k] + 110, 26, open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(nx[k] - 100, ny[k] - 66, 200, 190)) sel = i;
         }
-        endScroll(ny[nodes.length - 1] + 120, y0 + vh);
-        float py = VH - 256;
-        ui.panel(20, py, 680, 240);
+        endScroll(ny[nodes.length - 1] + 140, y0 + vh);
+        float py = VH - 258;
+        ui.panel(24, py, 672, 236);
         if (sel < 0) {
-            ui.wrap("Touche un talent pour le voir. Les points ADN s'achètent avec tes pièces et les bonus sont permanents.", 44, py + 62, 630, 26, Ui.GREY, Ui.BODY);
+            ui.wrap("Touche un talent pour le voir. Les points ADN s'achètent avec tes pièces et les bonus sont permanents.", 50, py + 66, 620, 26, Ui.GREY, Ui.BODY);
         } else {
             int rank = sv.talent[sel], max = Data.TALENT_MAX[sel], cost = Data.talentCost(sel, rank);
             boolean open = talentOpen(sel), full = rank >= max;
-            ui.icon(as.get("ico/" + Data.TALENT_ICO[sel]), 76, py + 64, 88, 1f);
-            ui.text(Data.TALENT[sel], 134, py + 50, 34, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-            ui.text("Rang " + rank + "/" + max, 676, py + 50, 26, full ? Ui.GOLD : Ui.GREEN, Ui.RIGHT, Ui.BOLD);
-            ui.wrap(Data.TALENT_DESC[sel], 134, py + 84, 540, 23, Ui.PALE, Ui.BODY);
+            ui.icon(Data.TALENT_ICO[sel], 82, py + 66, 96);
+            ui.text(Data.TALENT[sel], 142, py + 56, 38, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.text("Rang " + rank + "/" + max, 672, py + 56, 30, full ? Ui.GOLD : Ui.GREEN, Ui.RIGHT, Ui.TITLE);
+            ui.wrap(Data.TALENT_DESC[sel], 142, py + 90, 530, 23, Ui.PALE, Ui.BLUE, Ui.BODY);
             if (full) {
-                ui.text("Rang maximum atteint", VW / 2, py + 204, 28, Ui.GOLD, Ui.CENTER, Ui.BOLD);
+                ui.text("Rang maximum atteint", VW / 2, py + 204, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             } else if (!open) {
-                ui.text("Nécessite : " + Data.TALENT[Data.TALENT_REQ[sel]], VW / 2, py + 204, 26, Ui.RED, Ui.CENTER, Ui.BOLD);
-            } else if (ui.button("Rechercher  (" + cost + " ADN)", 150, py + 162, 420, 62, sv.adn >= cost ? Ui.TEAL_D : Ui.PANEL2, sv.adn >= cost ? Ui.WHITE : Ui.RED, 28)) {
+                ui.text("Nécessite : " + Data.TALENT[Data.TALENT_REQ[sel]], VW / 2, py + 204, 30, Ui.RED, Ui.CENTER, Ui.TITLE);
+            } else if (ui.button("Rechercher  (" + cost + " ADN)", 140, py + 160, 440, 62, sv.adn >= cost ? Ui.BTN : Ui.OFF, 32)) {
                 if (sv.adn >= cost) {
                     sv.adn -= cost;
                     sv.talent[sel]++;
@@ -642,137 +667,136 @@ public class GameView extends View {
     private void chars() {
         header("Personnages");
         for (int i = 0; i < Data.N_CLASS; i++) {
-            float x = 16 + i * 116;
+            float x = 18 + i * 116;
             boolean own = sv.hasClass(i);
-            ui.round(x, 124, 108, 118, 10, i == viewCls ? Ui.TEAL_D : Ui.PANEL);
-            ui.rough(x, 124, 108, 118, i == sv.cls ? Ui.GOLD : i == viewCls ? Ui.WHITE : Ui.DIM, 3);
-            frame0(as.mage[i], x + 54, 228, 110, Data.ANCHOR, own ? 1f : 0.4f);
-            if (!own) ui.icon("ui_lock", x + 84, 218, 34);
-            if (ui.hit(x, 124, 108, 118)) viewCls = i;
+            if (i == viewCls) ui.panel(x, 140, 104, 108, Ui.TEAL);
+            else if (i == sv.cls) ui.panel(x, 140, 104, 108, Ui.GOLD);
+            else ui.panel(x, 140, 104, 108);
+            ui.blot(x + 52, 194, 92, 0xFF7C827A);
+            frame0(as.mage[i], x + 52, 238, 104, Data.ANCHOR, own ? 1f : 0.45f);
+            if (!own) ui.icon("ui_lock", x + 80, 224, 38);
+            if (ui.hit(x, 136, 108, 116)) viewCls = i;
         }
         int cl = viewCls;
         boolean own = sv.hasClass(cl);
-        float y0 = 252, vh = VH - y0;
+        float y0 = 268, vh = VH - y0;
         ui.scrollBegin(y0, vh, VW, scroll);
-        float y = y0 + 8;
-        ui.panel(20, y, 680, 356);
-        ui.icon(as.get("spr/p" + cl), 170, y + 180, 320, own ? 1f : 0.55f);
-        ui.text(Data.CLASS[cl], 330, y + 60, 50, Data.CLASS_COL[cl], Ui.LEFT, Ui.TITLE);
+        float y = y0 + 16;
+        ui.panel(24, y, 672, 356);
+        ui.blot(172, y + 186, 290, 0xFF59625E);
+        ui.image(as.get("spr/p" + cl), 172, y + 180, 320, own ? 1f : 0.55f);
+        ui.text(Data.CLASS[cl], 330, y + 64, 50, Data.CLASS_COL[cl], Ui.LEFT, Ui.TITLE);
         int lv = Data.classLevel(sv.clsXp[cl]);
-        ui.text("Maîtrise " + lv + "/20", 330, y + 96, 24, Ui.GOLD, Ui.LEFT, Ui.BOLD);
+        ui.text("Maîtrise " + lv + "/20", 330, y + 100, 26, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         float need0 = lv * lv * 60f, need1 = (lv + 1) * (lv + 1) * 60f;
-        ui.bar(330, y + 108, 340, 10, lv >= 20 ? 1f : (sv.clsXp[cl] - need0) / (need1 - need0), Ui.GOLD);
-        float ty = ui.wrap(Data.CLASS_DESC[cl], 330, y + 152, 350, 23, Ui.PALE, Ui.BODY);
+        ui.bar(332, y + 110, 336, 12, lv >= 20 ? 1f : (sv.clsXp[cl] - need0) / (need1 - need0), Ui.GOLD);
+        float ty = ui.wrap(Data.CLASS_DESC[cl], 330, y + 158, 350, 23, Ui.PALE, Ui.BLUE, Ui.BODY);
         int st = Data.CLASS_START[cl];
-        ui.icon("sp" + st, 362, ty + 34, 60);
-        ui.text("Sort de départ", 402, ty + 22, 20, Ui.GREY, Ui.LEFT, Ui.BODY);
-        ui.text(Data.SPELL[st], 402, ty + 50, 25, Ui.WHITE, Ui.LEFT, Ui.BOLD);
+        ui.icon("sp" + st, 362, ty + 30, 64);
+        ui.text("Sort de départ", 402, ty + 20, 20, Ui.GREY, Ui.LEFT, Ui.BODY);
+        ui.text(Data.SPELL[st], 402, ty + 50, 28, Ui.WHITE, Ui.LEFT, Ui.TITLE);
         if (cl == sv.cls) {
-            ui.text("Mage actuel", 505, y + 334, 28, Ui.GOLD, Ui.CENTER, Ui.BOLD);
+            ui.text("Mage actuel", 505, y + 334, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         } else if (own) {
-            if (ui.button("Choisir", 400, y + 284, 210, 60, Ui.TEAL_D, Ui.WHITE, 28)) {
+            if (ui.button("Choisir", 400, y + 286, 210, 56, Ui.BTN, 32)) {
                 sv.cls = cl;
                 sv.save();
             }
         } else {
             int p = Data.CLASS_PRICE[cl];
-            ui.round(370, y + 284, 290, 60, 10, canPay(p) ? Ui.TEAL_D : Ui.PANEL2);
-            ui.rough(370, y + 284, 290, 60, Ui.PALE, 2.5f);
-            ui.text("Débloquer", 386, y + 324, 26, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-            price(p, 596, y + 314, 26, canPay(p));
-            if (ui.hit(370, y + 284, 290, 60) && pay(p)) {
+            ui.text("Débloquer", 470, y + 325, 28, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
+            tag(p, 580, y + 314, 180);
+            if (ui.hit(340, y + 280, 340, 70) && pay(p)) {
                 sv.classes |= 1 << cl;
                 sv.cls = cl;
                 sv.save();
                 say(Data.CLASS[cl] + " débloqué !");
             }
         }
-        y += 370;
+        y += 386;
         // statistiques du mage affiche
         int keep = g.cls;
         g.cls = cl;
         Arrays.fill(g.pas, 0);
         g.maxHp = 0;
         g.recalc();
-        ui.panel(20, y, 680, 124);
+        ui.panel(24, y, 672, 124);
         String[] sn = {"Vie", "Dégâts", "Vitesse", "Critique", "Zone", "Recharge"};
         String[] sv2 = {String.valueOf((int) g.maxHp), "+" + Math.round((g.dmgMul - 1) * 100) + " %", String.valueOf((int) g.speed),
                 Math.round(g.crit * 100) + " %", "+" + Math.round((g.areaMul - 1) * 100) + " %", "-" + Math.round((1 - g.cdMul) * 100) + " %"};
         for (int i = 0; i < 6; i++) {
-            float x = 44 + (i % 3) * 222, yy = y + 46 + (i / 3) * 50;
+            float x = 48 + (i % 3) * 220, yy = y + 50 + (i / 3) * 50;
             ui.text(sn[i], x, yy, 23, Ui.GREY, Ui.LEFT, Ui.BODY);
-            ui.text(sv2[i], x + 196, yy, 25, Ui.WHITE, Ui.RIGHT, Ui.BOLD);
+            ui.text(sv2[i], x + 190, yy, 28, Ui.BLUE, Ui.RIGHT, Ui.TITLE);
         }
         g.cls = keep;
-        y += 138;
-        ui.text("Reliques équipées", 28, y + 34, 36, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-        y += 48;
+        y += 150;
+        ui.text("Reliques équipées", 30, y + 38, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        y += 62;
         for (int k = 0; k < Data.RELIC_SLOTS; k++) {
-            float x = 20 + k * 230;
+            float x = 24 + k * 230;
             int r = sv.equip[k];
-            ui.panel(x, y, 220, 176, Ui.PANEL, k == pickSlot ? Ui.GOLD : Ui.PALE);
+            if (k == pickSlot) ui.panel(x, y, 212, 176, Ui.TEAL);
+            else ui.panel(x, y, 212, 176);
             if (r >= 0) {
-                ui.icon("re" + r, x + 110, y + 68, 96);
-                ui.wrap(Data.RELIC[r], x + 14, y + 138, 196, 21, Ui.WHITE, Ui.BOLD);
+                ui.icon("re" + r, x + 106, y + 68, 100, Ui.GOLD);
+                ui.wrap(Data.RELIC[r], x + 14, y + 140, 190, 21, Ui.WHITE, Ui.BOLD);
             } else {
-                ui.text("+", x + 110, y + 100, 80, Ui.DIM, Ui.CENTER, Ui.BOLD);
-                ui.text("Emplacement vide", x + 110, y + 150, 21, Ui.GREY, Ui.CENTER, Ui.BODY);
+                ui.text("+", x + 106, y + 104, 90, Ui.DIM, Ui.CENTER, Ui.TITLE);
+                ui.text("Emplacement vide", x + 106, y + 152, 21, Ui.GREY, Ui.CENTER, Ui.BODY);
             }
-            if (ui.hit(x, y, 220, 176)) pickSlot = pickSlot == k ? -1 : k;
+            if (ui.hit(x, y, 212, 176)) pickSlot = pickSlot == k ? -1 : k;
         }
-        y += 190;
+        y += 204;
         if (pickSlot >= 0) {
-            ui.text("Choisis une relique pour cet emplacement", 28, y + 28, 24, Ui.PALE, Ui.LEFT, Ui.BODY);
-            y += 42;
+            ui.text("Choisis une relique pour cet emplacement", 30, y + 28, 24, Ui.PALE, Ui.LEFT, Ui.BODY);
+            y += 52;
             if (sv.equip[pickSlot] >= 0) {
-                if (ui.button("Retirer la relique", 20, y, 680, 58, Ui.RED_D, Ui.WHITE, 26)) {
+                if (ui.button("Retirer la relique", 40, y, 640, 56, Ui.RED_D, 30)) {
                     sv.equip[pickSlot] = -1;
                     sv.save();
                     pickSlot = -1;
                 }
-                y += 70;
+                y += 84;
             }
             int shown = 0;
             for (int i = 0; i < Data.N_RELIC && pickSlot >= 0; i++) {
                 if (!sv.hasRelic(i) || sv.equipped(i)) continue;
                 shown++;
-                ui.panel(20, y, 680, 100);
-                ui.icon("re" + i, 74, y + 50, 76);
-                ui.text(Data.RELIC[i], 126, y + 40, 27, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-                ui.wrap(Data.RELIC_DESC[i], 126, y + 70, 540, 21, Ui.GREY, Ui.BODY);
-                if (ui.hit(20, y, 680, 100)) {
+                ui.panel(24, y, 672, 104);
+                ui.icon("re" + i, 80, y + 52, 80);
+                ui.text(Data.RELIC[i], 132, y + 44, 30, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                ui.wrap(Data.RELIC_DESC[i], 132, y + 74, 540, 21, Ui.GREY, Ui.BLUE, Ui.BODY);
+                if (ui.hit(24, y, 672, 104)) {
                     sv.equip[pickSlot] = i;
                     sv.save();
                     pickSlot = -1;
                     au.play(Audio.BUY);
                 }
-                y += 110;
+                y += 126;
             }
             if (shown == 0 && pickSlot >= 0) {
-                ui.wrap("Aucune autre relique disponible. Achètes-en à la Boutique ou bats les boss.", 28, y + 28, 660, 23, Ui.GREY, Ui.BODY);
+                ui.wrap("Aucune autre relique disponible. Achètes-en à la Boutique ou bats les boss.", 30, y + 28, 660, 23, Ui.GREY, Ui.BODY);
                 y += 80;
             }
         }
         endScroll(y + 16, y0 + vh);
     }
 
-    // ------------------------------------------------------------------ grimoire
+    // ------------------------------------------------------------------ wiki
 
     private void wiki() {
         header("Wiki");
         for (int i = 0; i < 5; i++) {
-            float x = 14 + i * 139;
-            ui.round(x, 124, 134, 56, 10, i == wikiTab ? Ui.TEAL_D : Ui.PANEL);
-            ui.rough(x, 124, 134, 56, i == wikiTab ? Ui.WHITE : Ui.DIM, 2.5f);
-            ui.text(WIKI_TAB[i], x + 67, 161, 24, i == wikiTab ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.BOLD);
-            if (ui.hit(x, 124, 134, 56)) {
+            if (tabBtn(WIKI_TAB[i], 10 + i * 140, 130, 140, i == wikiTab)) {
                 wikiTab = i;
                 scroll = 0;
+                screenT = time;
             }
         }
-        float y0 = 190, vh = VH - y0;
+        float y0 = 200, vh = VH - y0;
         ui.scrollBegin(y0, vh, VW, scroll);
-        float y = y0 + 10;
+        float y = y0 + 18;
         if (wikiTab == 0) {
             String[] t = {"Survivre", "Tu incarnes un mage face à des vagues de monstres sans fin. Glisse le doigt n'importe où pour te déplacer : tes sorts se lancent tout seuls.",
                     "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux porter 6 sorts et 6 passifs, jusqu'au niveau 5.",
@@ -781,52 +805,68 @@ public class GameView extends View {
                     "Boss et royaumes", "Un boss arrive toutes les 3 minutes. Le vaincre ouvre le royaume suivant et donne une relique unique.",
                     "Événements", "Hordes, élites, coffres, sanctuaires (reste dans le cercle pour une bénédiction) et pluies de météores. La nuit, les monstres sont plus rapides mais donnent plus d'expérience. Sous la pluie, ils sont trempés.",
                     "Progression", "Les pièces servent à la Boutique, aux mages et aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux."};
+            float top = y;
+            ui.panel(24, top, 672, guideH);
+            y += 16;
             for (int i = 0; i < t.length; i += 2) {
-                ui.text(t[i], 28, y + 36, 38, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-                y = ui.wrap(t[i + 1], 28, y + 72, 664, 25, Ui.PALE, Ui.BODY) + 4;
+                ui.text(t[i], 48, y + 40, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+                y = ui.wrap(t[i + 1], 48, y + 76, 624, 25, Ui.PALE, Ui.GOLD, Ui.BODY) + 6;
             }
+            guideH = y - top;
+            y += 30;
         } else if (wikiTab == 1) {
             for (int i = 0; i < Data.N_BASE; i++) {
                 int el = Data.SPELL_ELEM[i];
-                ui.panel(20, y, 680, 116);
-                ui.icon("sp" + i, 80, y + 58, 84);
-                ui.text(Data.SPELL[i], 138, y + 42, 29, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-                ui.text(Data.ELEM[el], 680, y + 42, 24, Data.ELEM_COL[el], Ui.RIGHT, Ui.BOLD);
-                ui.wrap(Data.SPELL_DESC[i], 138, y + 72, 540, 22, Ui.GREY, Ui.BODY);
-                y += 126;
+                ui.enter(i);
+                ui.panel(24, y, 672, 118);
+                ui.icon("sp" + i, 84, y + 59, 88);
+                ui.text(Data.SPELL[i], 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                ui.text(Data.ELEM[el], 676, y + 46, 26, Data.ELEM_COL[el], Ui.RIGHT, Ui.TITLE);
+                ui.wrap(Data.SPELL_DESC[i], 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+                ui.leave();
+                y += 142;
             }
         } else if (wikiTab == 2) {
+            int n = 0;
             for (int[] f : Data.FUSION) {
-                ui.panel(20, y, 680, 168, Ui.PANEL, Ui.GOLD);
-                ui.icon("sp" + f[0], 84, y + 62, 96);
-                ui.text(Data.SPELL[f[0]], 146, y + 44, 30, Ui.GOLD, Ui.LEFT, Ui.BOLD);
-                ui.icon("sp" + f[1], 166, y + 84, 44);
-                ui.text("+", 200, y + 96, 30, Ui.WHITE, Ui.CENTER, Ui.BOLD);
-                ui.icon("sp" + f[2], 234, y + 84, 44);
-                ui.text(Data.SPELL[f[1]] + " + " + Data.SPELL[f[2]], 268, y + 94, 21, Ui.PALE, Ui.LEFT, Ui.BODY);
-                ui.wrap(Data.SPELL_DESC[f[0]].substring(12), 146, y + 132, 540, 21, Ui.GREY, Ui.BODY);
-                y += 178;
+                ui.enter(n++);
+                ui.panel(24, y, 672, 170, Ui.GOLD);
+                ui.icon("sp" + f[0], 88, y + 64, 100, Ui.GOLD);
+                ui.text(Data.SPELL[f[0]], 150, y + 50, 34, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+                ui.icon("sp" + f[1], 170, y + 88, 48);
+                ui.text("+", 204, y + 100, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+                ui.icon("sp" + f[2], 238, y + 88, 48);
+                ui.text(Data.SPELL[f[1]] + " + " + Data.SPELL[f[2]], 272, y + 97, 21, Ui.PALE, Ui.LEFT, Ui.BODY);
+                ui.wrap(Data.SPELL_DESC[f[0]].substring(12), 150, y + 136, 530, 21, Ui.GREY, Ui.BLUE, Ui.BODY);
+                ui.leave();
+                y += 194;
             }
         } else if (wikiTab == 3) {
             for (int i = 0; i < Data.N_ENEMY + Data.N_BOSS; i++) {
                 boolean seen = sv.seen[i] > 0, bs = i >= Data.N_ENEMY;
-                ui.panel(20, y, 680, 116, Ui.PANEL, bs ? Ui.RED : Ui.PALE);
-                ui.round(30, y + 10, 96, 96, 8, 0xFF858B82);
-                frame0(as.enemy[i], 78, y + 98, bs ? 104 : 92, bs ? Data.ANCHOR_BOSS : Data.ANCHOR, seen ? 1f : 0.35f);
-                ui.text(seen ? Data.ENEMY[i] : "???", 142, y + 42, 29, seen ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.BOLD);
-                ui.text(seen ? Data.ENEMY_DESC[i] : "Pas encore rencontré.", 142, y + 72, 22, Ui.GREY, Ui.LEFT, Ui.BODY);
-                if (seen) ui.text("Vaincus : " + sv.seen[i], 142, y + 100, 21, Ui.GOLD, Ui.LEFT, Ui.BODY);
-                y += 126;
+                ui.enter(i);
+                if (bs) ui.panel(24, y, 672, 118, Ui.RED);
+                else ui.panel(24, y, 672, 118);
+                ui.blot(83, y + 59, 100, seen ? 0xFF7C827A : 0xFF4A514E);
+                frame0(as.enemy[i], 83, y + 98, bs ? 100 : 90, bs ? Data.ANCHOR_BOSS : Data.ANCHOR, seen ? 1f : 0.3f);
+                ui.text(seen ? Data.ENEMY[i] : "???", 148, y + 48, 32, seen ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.TITLE);
+                ui.text(seen ? Data.ENEMY_DESC[i] : "Pas encore rencontré.", 148, y + 78, 22, Ui.GREY, Ui.LEFT, Ui.BODY);
+                if (seen) ui.text("Vaincus : " + sv.seen[i], 148, y + 106, 22, Ui.GOLD, Ui.LEFT, Ui.BOLD);
+                ui.leave();
+                y += 142;
             }
         } else {
             for (int i = 0; i < Data.N_RELIC; i++) {
                 boolean own = sv.hasRelic(i);
-                ui.panel(20, y, 680, 116, Ui.PANEL, own ? Ui.GOLD : Ui.PALE);
-                ui.icon(as.get("ico/re" + i), 80, y + 58, 84, own ? 1f : 0.45f);
-                ui.text(Data.RELIC[i], 138, y + 42, 29, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-                ui.text(own ? "Possédée" : Data.RELIC_PRICE[i] == 0 ? "Butin de boss" : "Boutique", 680, y + 42, 22, own ? Ui.GOLD : Ui.GREY, Ui.RIGHT, Ui.BODY);
-                ui.wrap(Data.RELIC_DESC[i], 138, y + 72, 540, 22, Ui.GREY, Ui.BODY);
-                y += 126;
+                ui.enter(i);
+                if (own) ui.panel(24, y, 672, 118, Ui.GOLD);
+                else ui.panel(24, y, 672, 118);
+                ui.icon("re" + i, 84, y + 59, 88, own ? Ui.GOLD : Ui.DIM);
+                ui.text(Data.RELIC[i], 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                ui.text(own ? "Possédée" : Data.RELIC_PRICE[i] == 0 ? "Butin de boss" : "Boutique", 676, y + 46, 22, own ? Ui.GOLD : Ui.GREY, Ui.RIGHT, Ui.BODY);
+                ui.wrap(Data.RELIC_DESC[i], 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+                ui.leave();
+                y += 142;
             }
         }
         endScroll(y + 20, y0 + vh);
@@ -834,11 +874,13 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ parametres
 
-    private boolean toggle(String label, String value, float y) {
-        ui.panel(20, y, 680, 76);
-        ui.text(label, 44, y + 49, 29, Ui.WHITE, Ui.LEFT, Ui.BOLD);
-        ui.text(value, 676, y + 49, 29, Ui.TEAL, Ui.RIGHT, Ui.BOLD);
-        return ui.hit(20, y, 680, 76);
+    private boolean toggle(int i, String label, String value, float y) {
+        ui.enter(i);
+        ui.panel(24, y, 672, 76);
+        ui.text(label, 50, y + 51, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+        ui.text(value, 672, y + 51, 32, value.equals("Non") ? Ui.RED : Ui.TEAL, Ui.RIGHT, Ui.TITLE);
+        ui.leave();
+        return ui.hit(24, y, 672, 76);
     }
 
     private static String onOff(boolean b) {
@@ -847,25 +889,25 @@ public class GameView extends View {
 
     private void opts() {
         header("Paramètres");
-        float y = 136;
-        if (toggle("Musique", onOff(sv.music), y)) sv.music = !sv.music;
-        y += 86;
-        if (toggle("Sons", onOff(sv.sound), y)) sv.sound = !sv.sound;
-        y += 86;
-        if (toggle("Joystick visible", onOff(sv.stick), y)) sv.stick = !sv.stick;
-        y += 86;
-        if (toggle("Chiffres de dégâts", onOff(sv.numbers), y)) sv.numbers = !sv.numbers;
-        y += 86;
-        if (toggle("Secousses de l'écran", onOff(sv.shake), y)) sv.shake = !sv.shake;
-        y += 86;
-        if (toggle("Qualité graphique", QUALITY[sv.quality], y)) sv.quality = (sv.quality + 1) % 3;
-        y += 86;
+        float y = 150;
+        if (toggle(0, "Musique", onOff(sv.music), y)) sv.music = !sv.music;
+        y += 98;
+        if (toggle(1, "Sons", onOff(sv.sound), y)) sv.sound = !sv.sound;
+        y += 98;
+        if (toggle(2, "Joystick visible", onOff(sv.stick), y)) sv.stick = !sv.stick;
+        y += 98;
+        if (toggle(3, "Chiffres de dégâts", onOff(sv.numbers), y)) sv.numbers = !sv.numbers;
+        y += 98;
+        if (toggle(4, "Secousses de l'écran", onOff(sv.shake), y)) sv.shake = !sv.shake;
+        y += 98;
+        if (toggle(5, "Qualité graphique", QUALITY[sv.quality], y)) sv.quality = (sv.quality + 1) % 3;
+        y += 98;
         if (ui.clicked) {
             sv.save();
             applySettings();
         }
         y += 14;
-        if (ui.button(confirmReset ? "Touche encore pour tout effacer" : "Effacer la sauvegarde", 20, y, 680, 72, Ui.RED_D, Ui.WHITE, 28)) {
+        if (ui.button(confirmReset ? "Touche encore pour tout effacer" : "Effacer la sauvegarde", 40, y, 640, 68, Ui.RED_D, 32)) {
             if (confirmReset) {
                 sv.reset();
                 viewCls = sv.cls;
@@ -876,12 +918,12 @@ public class GameView extends View {
                 confirmReset = true;
             }
         }
-        y += 140;
-        ui.text("Magic MineDiscover", VW / 2, y, 44, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        y += 150;
+        ui.text("Magic MineDiscover", VW / 2, y, 50, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         Context ctx = getContext();
         String ver = ctx instanceof MainActivity ? ((MainActivity) ctx).versionLabel() : "test";
-        ui.text("Version " + ver + "  ·  " + Math.round(fps) + " images/s", VW / 2, y + 38, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
-        ui.text("Polices Kalam et Caveat Brush (licence OFL)", VW / 2, y + 70, 20, Ui.DIM, Ui.CENTER, Ui.BODY);
+        ui.text("Version " + ver + "  ·  " + Math.round(fps) + " images/s", VW / 2, y + 40, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
+        ui.text("Polices Protest Revolution et Kalam (licence OFL)", VW / 2, y + 72, 20, Ui.DIM, Ui.CENTER, Ui.BODY);
     }
 
     // ------------------------------------------------------------------ partie
@@ -895,169 +937,248 @@ public class GameView extends View {
             lastState = st;
             stateT = time;
         }
+        ui.t0 = stateT;
         if (st != Game.RUN && time - stateT < 0.45f) ui.tap = false;
         if (g.state == Game.LEVELUP) levelUp();
         else if (g.state == Game.DEAD) over();
         else if (paused) pause();
     }
 
+    /** Nombre du HUD converti en texte une seule fois tant qu'il ne change pas. */
+    private String num(int slot, int v) {
+        if (numV[slot] != v) {
+            numV[slot] = v;
+            numS[slot] = String.valueOf(v);
+        }
+        return numS[slot];
+    }
+
     private void hud() {
-        ui.fill(0, 0, VW, 16, Pal.alpha(Ui.INK, 0.8f));
-        ui.fill(0, 2, VW * Math.min(1f, g.xp / g.need()), 12, Ui.TEAL);
-        ui.circle(44, 66, 21, Ui.INK);
-        ui.circle(44, 66, 16, 0xFF3CC8F0);
-        ui.textO(String.valueOf(g.level), 76, 80, 40, 0xFF7CE0FF, Ui.LEFT, Ui.TITLE);
+        Canvas c = ui.c;
+        ui.bar(-10, 6, VW + 20, 18, g.xp / g.need(), Ui.TEAL);
+        ui.blot(46, 72, 54, Ui.INK);
+        ui.blot(46, 72, 44, Ui.TEAL);
+        if (g.level != levelN) {
+            levelN = g.level;
+            levelTxt = String.valueOf(levelN);
+        }
+        ui.text(levelTxt, 46, 84, levelN > 99 ? 26 : 34, Ui.INK, Ui.CENTER, Ui.TITLE);
         int s = (int) g.time;
         if (s != clockS) {
             clockS = s;
             clockTxt = Data.clock(s);
         }
-        ui.textO(clockTxt, VW / 2, 84, 52, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.fill(VW - 76, 42, 15, 48, Ui.INK);
-        ui.fill(VW - 48, 42, 15, 48, Ui.INK);
-        ui.fill(VW - 73, 45, 9, 42, Ui.WHITE);
-        ui.fill(VW - 45, 45, 9, 42, Ui.WHITE);
-        ui.icon(icCoin, 38, 122, 30, 1f);
-        ui.textO(String.valueOf(g.runCoins), 60, 133, 28, Ui.GOLD, Ui.LEFT, Ui.BOLD);
-        ui.icon(icSkull, 38, 162, 30, 1f);
-        ui.textO(String.valueOf(g.kills), 60, 173, 28, Ui.PALE, Ui.LEFT, Ui.BOLD);
-        ui.icon(g.night > 0.5f ? icMoon : icSun, VW - 52, 128, 38, 1f);
+        ui.textO(clockTxt, VW / 2, 92, 58, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        for (int k = 0; k < 2; k++) {
+            float bx = VW - 70 + k * 28;
+            c.save();
+            c.rotate(90, bx, 68);
+            ui.rule(bx - 30, 68, 60, 9, Ui.INK);
+            ui.rule(bx - 26, 68, 52, 6, Ui.WHITE);
+            c.restore();
+        }
+        ui.icon(icCoin, 38, 132, 34, Ui.GOLD);
+        ui.textO(num(0, g.runCoins), 62, 144, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        ui.icon(icSkull, 38, 174, 34, Ui.PALE);
+        ui.textO(num(1, g.kills), 62, 186, 32, Ui.PALE, Ui.LEFT, Ui.TITLE);
+        ui.icon(g.night > 0.5f ? icMoon : icSun, VW - 54, 136, 44, g.night > 0.5f ? Ui.BLUE : Ui.GOLD);
         if (sv.potions + g.revives > 0) {
-            ui.icon(icPotion, VW - 52, 176, 36, 1f);
-            ui.textO(String.valueOf(sv.potions + g.revives), VW - 78, 187, 26, Ui.WHITE, Ui.RIGHT, Ui.BOLD);
+            ui.icon(icPotion, VW - 54, 188, 42, Ui.RED);
+            ui.textO(num(2, sv.potions + g.revives), VW - 82, 200, 30, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
         }
         if (g.boss != null) {
-            ui.textO(Data.ENEMY[g.boss.type], VW / 2, 128, 28, Ui.WHITE, Ui.CENTER, Ui.BOLD);
-            ui.bar(130, 138, 460, 14, g.boss.hp / g.boss.maxHp, Ui.RED);
+            ui.textO(Data.ENEMY[g.boss.type], VW / 2, 138, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            ui.bar(130, 146, 460, 18, g.boss.hp / g.boss.maxHp, Ui.RED);
         }
         int ns = 0;
         for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
-        float step = Math.min(58f, (VW - 16) / Math.max(1, ns));
-        float x = 10, y = VH - 66;
+        float step = Math.min(60f, (VW - 16) / Math.max(1, ns));
+        float x = 8, y = VH - 70;
         for (int i = 0; i < Data.N_SPELL; i++) {
             if (g.sp[i] <= 0) continue;
-            ui.icon(icSp[i], x + step / 2, y + 27, step - 4, 1f);
-            if (i < Data.N_BASE && step >= 50) ui.pips(x + 6, y + 54, g.sp[i], Data.MAX_LV, Ui.TEAL, 6);
+            ui.blot(x + step / 2, y + 28, step * 0.98f, Ui.INK);
+            ui.icon(icSp[i], x + step / 2, y + 28, step * 0.7f, i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
+            if (i < Data.N_BASE && step >= 50) ui.pips(x + step / 2 - 23, y + 57, g.sp[i], Data.MAX_LV, Ui.TEAL, 6);
             x += step;
         }
-        x = 10;
+        x = 8;
         for (int i = 0; i < Data.N_PASSIVE; i++) {
             if (g.pas[i] <= 0) continue;
-            ui.icon(icPa[i], x + 21, y - 26, 40, 1f);
-            x += 46;
+            ui.blot(x + 24, y - 26, 46, Ui.INK);
+            ui.icon(icPa[i], x + 24, y - 26, 32, Ui.PALE);
+            x += 50;
         }
         if (g.bannerT > 0) {
             float a = Math.min(1f, g.bannerT * 2.5f);
-            ui.textO(g.banner, VW / 2, VH * 0.27f, 46, Pal.alpha(g.bannerCol, a), Ui.CENTER, Ui.TITLE);
+            ui.textO(g.banner, VW / 2, VH * 0.27f, 50, Pal.alpha(g.bannerCol, a), Ui.CENTER, Ui.TITLE);
         }
         if (joyOn && sv.stick && g.state == Game.RUN && !paused) {
-            ui.ring(joyAX, joyAY, 62, Pal.alpha(Ui.WHITE, 0.45f), 4);
-            ui.circle(curX, curY, 24, Pal.alpha(Ui.WHITE, 0.6f));
+            ui.icon(as.ring[0], joyAX, joyAY, 140, Pal.alpha(Ui.WHITE, 0.5f));
+            ui.blot(curX, curY, 46, Pal.alpha(Ui.WHITE, 0.75f));
         }
     }
 
     private void levelUp() {
-        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
+        Canvas c = ui.c;
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.68f));
         int n = g.nChoice;
-        float ch = 176, total = n * (ch + 14) + 190;
-        float y = Math.max(40, (VH - total) / 2);
-        ui.textO("Niveau " + (g.level - g.pendingLv + 1) + " !", VW / 2, y + 70, 84, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-        ui.text("Choisis un pouvoir", VW / 2, y + 116, 30, Ui.PALE, Ui.CENTER, Ui.BOLD);
-        y += 140;
+        // sur un ecran court (tablette) ou avec quatre cartes, l'en-tete et les cartes se resserrent
+        float head = 210, gap = 26, foot = 90, ch = 196;
+        if (head + n * (ch + gap) + foot > VH - 24) {
+            head = 168;
+            gap = 14;
+            ch = Math.max(128f, Math.min(196f, (VH - 24 - head - foot - n * gap) / n));
+        }
+        float u = ch / 196f, ts = Math.max(0.82f, u), hs = head / 210f;
+        float y = Math.max(8, (VH - (head + n * (ch + gap) + foot)) / 2);
+        c.save();
+        c.rotate(time * 8, VW / 2, VH / 2);
+        ui.icon(as.circle, VW / 2, VH / 2, 900, Pal.alpha(Ui.TEAL, 0.12f));
+        c.restore();
+        ui.textO("Niveau actuel : " + (g.level - g.pendingLv + 1), VW / 2, y + 56 * hs, 40 * hs, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.textO("Choisis ta magie", VW / 2, y + 150 * hs, ui.fit("Choisis ta magie", 90 * hs, 660, Ui.TITLE), Ui.TEAL, Ui.CENTER, Ui.TITLE);
+        ui.rule(190, y + 172 * hs, 340, 6, Ui.TEAL);
+        y += head;
         for (int i = 0; i < n; i++) {
             int id = g.choice[i];
-            String name, desc, ico;
-            int col = Ui.PALE, lv = 0, max = Data.MAX_LV;
-            boolean legend = false;
+            String name, desc, ico, kind;
+            int col = Ui.GREY, lv = 0, el = -1;
+            boolean legend = false, leveled = true;
             if (id < Data.N_SPELL) {
                 name = Data.SPELL[id];
                 lv = g.sp[id];
                 desc = Data.upgradeText(id, lv + 1);
                 ico = "sp" + id;
-                col = Data.ELEM_COL[Data.SPELL_ELEM[id]];
+                el = Data.SPELL_ELEM[id];
+                col = Data.ELEM_COL[el];
+                kind = Data.ELEM[el];
                 legend = id >= Data.N_BASE;
-                if (legend) desc = desc.substring(12);
+                if (legend) {
+                    desc = desc.substring(12);
+                    kind = "Fusion légendaire";
+                    col = Ui.GOLD;
+                }
             } else if (id < Game.C_HEAL) {
                 name = Data.PASSIVE[id - Game.C_PASSIVE];
                 lv = g.pas[id - Game.C_PASSIVE];
                 desc = Data.PASSIVE_DESC[id - Game.C_PASSIVE];
                 ico = "pa" + (id - Game.C_PASSIVE);
+                kind = "Passif";
             } else if (id == Game.C_HEAL) {
-                name = "Repos";
+                name = "Méditation";
                 desc = "Rend 30 % de ta vie.";
                 ico = "pa0";
-                max = 0;
+                kind = "Soin";
+                leveled = false;
             } else {
                 name = "Butin";
                 desc = "+25 pièces.";
                 ico = "ui_coin";
-                max = 0;
+                kind = "Trésor";
+                leveled = false;
             }
-            ui.panel(40, y, 640, ch, Ui.PANEL, legend ? Ui.GOLD : col);
-            ui.icon(ico, 116, y + ch / 2, 112);
-            ui.text(name, 186, y + 50, 34, legend ? Ui.GOLD : Ui.WHITE, Ui.LEFT, Ui.BOLD);
-            if (legend) ui.text("LÉGENDAIRE", 664, y + 46, 22, Ui.GOLD, Ui.RIGHT, Ui.BOLD);
-            else if (max > 0 && lv == 0) ui.text("NOUVEAU", 664, y + 46, 22, Ui.GREEN, Ui.RIGHT, Ui.BOLD);
-            else if (max > 0) ui.pips(664 - max * 15, y + 30, lv + 1, max, Ui.TEAL, 12);
-            ui.wrap(desc, 186, y + 86, 478, 24, Ui.PALE, Ui.BODY);
+            ui.enter(i);
+            if (legend) ui.panel(40, y, 640, ch, Ui.GOLD);
+            else ui.panel(40, y, 640, ch);
+            ui.blot(128, y + ch / 2, 150 * u, Pal.alpha(col, 0.3f));
+            ui.icon(ico, 128, y + ch / 2, 124 * u, legend ? Ui.GOLD : Ui.WHITE);
+            String tagTxt = legend || !leveled ? "" : lv == 0 ? "NOUVEAU" : "Niv " + (lv + 1);
+            float tw = legend ? 50 : leveled ? Math.max(70, ui.width(tagTxt, 30 * ts, Ui.TITLE)) : 0;
+            ui.text(name, 214, y + 62 * u, ui.fit(name, 44 * ts, 430 - tw, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            if (legend) {
+                ui.icon("ui_star", 636, y + 48 * u, 48 * ts, Ui.GOLD);
+            } else if (leveled) {
+                int tc = lv > 0 ? Ui.GOLD : Ui.GREEN;
+                ui.text(tagTxt, 662, y + 52 * u, 30 * ts, tc, Ui.RIGHT, Ui.TITLE);
+                ui.pips(596, y + 66 * u, lv + 1, Data.MAX_LV, tc, 10);
+            }
+            float kx = 216;
+            if (el >= 0 && !legend) {
+                ui.icon("el" + el, 230, y + 85 * u, 30 * ts, col);
+                kx = 252;
+            }
+            ui.text(kind, kx, y + 94 * u, 24 * ts, col, Ui.LEFT, Ui.BOLD);
+            ui.wrap(desc, 216, y + 132 * u, 446, 25 * ts, Ui.PALE, Ui.BLUE, Ui.BODY);
+            ui.leave();
             if (ui.hit(40, y, 640, ch)) {
                 g.choose(i);
+                // un autre niveau attend peut-etre : nouvelle apparition et court delai anti double appui
+                stateT = time;
                 return;
             }
-            y += ch + 14;
+            y += ch + gap;
         }
-        if (g.rerolls > 0 && ui.button("Relancer  (" + g.rerolls + ")", 220, y + 4, 280, 60, Ui.PANEL2, Ui.WHITE, 27)) g.reroll();
+        ui.enter(n);
+        boolean re = g.rerolls > 0;
+        boolean reroll = re && ui.dark("Relancer (" + g.rerolls + ")", 40, y + 6, 300, 66, Ui.TEAL, 32);
+        boolean rest = ui.dark("Repos : +20 % de vie", re ? 380 : 170, y + 6, re ? 300 : 380, 66, Ui.GREEN, re ? 28 : 32);
+        ui.leave();
+        if (reroll) {
+            g.reroll();
+            stateT = time;
+        } else if (rest) {
+            g.rest();
+            stateT = time;
+        }
     }
 
     private void pause() {
-        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.7f));
-        float y = VH / 2 - 250;
-        ui.panel(60, y, 600, 500);
-        ui.textO("Pause", VW / 2, y + 86, 84, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.text(Data.REALM[g.realm] + "  ·  niveau " + g.level + "  ·  " + g.kills + " vaincus", VW / 2, y + 136, 25, Ui.PALE, Ui.CENTER, Ui.BODY);
-        float x = 96;
-        for (int i = 0; i < Data.N_SPELL && x < 600; i++) {
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
+        float y = VH / 2 - 260;
+        ui.panel(60, y, 600, 520);
+        ui.text("Pause", VW / 2, y + 96, 96, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.rule(240, y + 116, 240, 6, Ui.TEAL);
+        ui.text(Data.REALM[g.realm] + "  ·  niveau " + g.level + "  ·  " + g.kills + " vaincus", VW / 2, y + 162, 25, Ui.PALE, Ui.CENTER, Ui.BODY);
+        int ns = 0;
+        for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
+        float step = Math.min(60f, 520f / Math.max(1, ns)), x = VW / 2 - step * ns / 2;
+        for (int i = 0; i < Data.N_SPELL; i++) {
             if (g.sp[i] <= 0) continue;
-            ui.icon("sp" + i, x + 26, y + 196, 52);
-            x += 58;
+            ui.icon(icSp[i], x + step / 2, y + 216, step * 0.86f, i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
+            x += step;
         }
-        if (ui.button("Reprendre", 110, y + 256, 500, 84, Ui.TEAL_D, Ui.WHITE, 36)) paused = false;
-        if (ui.button("Abandonner la partie", 110, y + 362, 500, 84, Ui.RED_D, Ui.WHITE, 32)) {
+        if (ui.button("Reprendre", 120, y + 286, 480, 78, Ui.BTN, 44)) paused = false;
+        if (ui.button("Abandonner la partie", 120, y + 400, 480, 70, Ui.RED_D, 36)) {
             paused = false;
             g.finish();
         }
     }
 
     private void over() {
-        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.76f));
-        float y = VH / 2 - 400;
-        ui.panel(50, y, 620, 800, Ui.PANEL, g.bossKilled ? Ui.GOLD : Ui.RED);
-        ui.textO(g.bossKilled ? "Royaume purifié" : "Fin de partie", VW / 2, y + 96, 78, g.bossKilled ? Ui.GOLD : Ui.RED, Ui.CENTER, Ui.TITLE);
-        ui.text(Data.REALM[g.realm], VW / 2, y + 144, 28, Ui.PALE, Ui.CENTER, Ui.BOLD);
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.78f));
+        float y = VH / 2 - 410;
+        int col = g.bossKilled ? Ui.GOLD : Ui.RED;
+        ui.panel(50, y, 620, 820, col);
+        String title = g.bossKilled ? "Royaume purifié" : "Fin de partie";
+        ui.text(title, VW / 2, y + 104, ui.fit(title, 84, 540, Ui.TITLE), col, Ui.CENTER, Ui.TITLE);
+        ui.rule(200, y + 126, 320, 6, col);
+        ui.text(Data.REALM[g.realm], VW / 2, y + 172, 32, Ui.PALE, Ui.CENTER, Ui.TITLE);
         String[] k = {"Temps survécu", "Niveau atteint", "Ennemis vaincus", "Pièces gagnées", "Gemmes gagnées"};
         String[] v = {Data.clock((int) g.time), String.valueOf(g.level), String.valueOf(g.kills), "+" + g.earned, "+" + g.runGems};
-        int[] col = {Ui.WHITE, Ui.WHITE, Ui.WHITE, Ui.GOLD, 0xFF7CE8D4};
+        int[] cv = {Ui.WHITE, Ui.WHITE, Ui.WHITE, Ui.GOLD, Ui.TEAL};
         for (int i = 0; i < 5; i++) {
-            float yy = y + 220 + i * 58;
-            ui.text(k[i], 96, yy, 30, Ui.GREY, Ui.LEFT, Ui.BODY);
-            ui.text(v[i], 624, yy, 34, col[i], Ui.RIGHT, Ui.BOLD);
-            ui.line(96, yy + 16, 624, yy + 16, Ui.DIM, 2);
+            float yy = y + 250 + i * 60;
+            ui.enter(i);
+            ui.text(k[i], 100, yy, 30, Ui.GREY, Ui.LEFT, Ui.BODY);
+            ui.text(v[i], 620, yy, 40, cv[i], Ui.RIGHT, Ui.TITLE);
+            ui.rule(96, yy + 18, 528, 2.5f, Ui.DIM);
+            ui.leave();
         }
-        float yy = y + 524;
+        float yy = y + 566;
         if (g.newRecord) {
-            ui.text("Nouveau record !", VW / 2, yy, 34, Ui.GOLD, Ui.CENTER, Ui.BOLD);
-            yy += 44;
+            ui.text("Nouveau record !", VW / 2, yy, 40, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            yy += 52;
         }
         if (g.relicFound) {
             int r = Data.REALM_RELIC[g.realm];
-            ui.icon("re" + r, 170, yy + 14, 64);
-            ui.text("Relique : " + Data.RELIC[r], 214, yy + 24, 28, Ui.GOLD, Ui.LEFT, Ui.BOLD);
+            ui.icon("re" + r, 160, yy + 10, 70, Ui.GOLD);
+            ui.text("Relique : " + Data.RELIC[r], 208, yy + 22, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         }
-        if (ui.button("Rejouer", 90, y + 630, 260, 90, Ui.TEAL_D, Ui.WHITE, 36)) {
+        if (ui.button("Rejouer", 90, y + 682, 250, 84, Ui.BTN, 44)) {
             g.start(g.realm);
             go(PLAY);
             return;
         }
-        if (ui.button("Accueil", 370, y + 630, 260, 90, Ui.PANEL2, Ui.WHITE, 36)) go(HOME);
+        if (ui.dark("Accueil", 384, y + 682, 240, 84, Ui.WHITE, 42)) go(HOME);
     }
 }

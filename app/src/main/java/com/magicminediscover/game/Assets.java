@@ -75,7 +75,7 @@ final class Assets {
         part[LEAF] = get("fx/leaf");
         part[RING] = ring[0];
         part[RING + 1] = ring[1];
-        title = font("fonts/CaveatBrush-Regular.ttf");
+        title = font("fonts/ProtestRevolution-Regular.ttf");
         body = font("fonts/Kalam-Regular.ttf");
         bold = font("fonts/Kalam-Bold.ttf");
     }
