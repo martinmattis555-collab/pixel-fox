@@ -59,6 +59,10 @@ public class Harness {
             g.choose(r.nextInt(g.nChoice));
             return;
         }
+        if (g.state == Game.CHEST) {
+            g.chooseArtifact(r.nextInt(g.nArt));
+            return;
+        }
         float ax = 0, ay = 0;
         for (int i = 0; i < g.enemies.size(); i++) {
             Game.Enemy e = g.enemies.get(i);
@@ -307,6 +311,17 @@ public class Harness {
             shot("flow_over");
             tap(215, VH / 2 + 314);
             System.out.println("apres Rejouer : ecran=" + v.screen + " etat=" + g.state + " temps=" + g.time);
+            // coffre : trois artefacts proposes, appui sur la deuxieme carte
+            int coins = g.runCoins;
+            float hp0 = g.maxHp;
+            g.chestQueue = 1;
+            for (int i = 0; i < 50; i++) frame(0.016f);
+            String offered = g.nArt + " cartes : " + Data.ART[g.artChoice[0]] + " / " + Data.ART[g.artChoice[1]] + " / " + Data.ART[g.artChoice[2]];
+            int want = g.artChoice[1];
+            float y = Math.max(8, (VH - (210 + 3 * 222)) / 2) + 210;
+            System.out.println("coffre : etat=" + g.state + " (3 = choix d'artefact), " + offered);
+            tap(360, y + 222 + 98);
+            System.out.println("appui carte 2 -> etat=" + g.state + ", artefact obtenu=" + (g.art[want] ? Data.ART[want] : "AUCUN") + ", total=" + g.artCount + ", pieces gagnees=" + (g.runCoins - coins));
             return;
         }
         if (mode.equals("ui")) {
@@ -463,12 +478,15 @@ public class Harness {
         tap(54, 58);
         tap(620, VH - 110);
         shot("wiki");
-        tap(220, 150);
+        tap(186, 150);
         shot("wiki1");
-        tap(360, 150);
+        tap(302, 150);
         shot("wiki2");
-        tap(500, 150);
+        tap(418, 150);
         shot("wiki3");
+        tap(650, 150);
+        tap(92 + 2 * 134, 218 + 182 + 62 + 4 * 134);
+        shot("wiki5");
         tap(54, 58);
         tap(VW() - 56, 56);
         shot("opts");
@@ -516,6 +534,16 @@ public class Harness {
         g.choices = 4;
         g.rollChoices();
         shot("legend");
+        while (g.state == Game.LEVELUP) g.choose(0);
+        g.chestQueue = 1;
+        g.rollArtifacts();
+        shot("chest");
+        g.chooseArtifact(0);
+        for (int q = 20; q < 28; q++) g.art[q] = true;
+        g.artCount += 8;
+        v.onBack();
+        shot("pause_art");
+        v.onBack();
         g.choose(0);
         g.sp[Data.F_BLIZZARD] = 1;
         g.sp[Data.F_BLACKHOLE] = 1;

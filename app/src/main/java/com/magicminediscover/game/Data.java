@@ -183,6 +183,22 @@ final class Data {
     static int talentCost(int i, int rank) { return TALENT_BASE[i] * (rank + 1); }
 
     // ------------------------------------------------------------ reliques
+    // ---- artefacts : bonus choisis dans les coffres, valables jusqu'a la fin de la partie
+    static final int N_ART = 28;
+    static final String[] ART = {"Pierre à aiguiser", "Plume légère", "Fer à cheval", "Métronome", "Écaille de tortue", "Champignon rouge", "Boussole", "Longue-vue",
+            "Bâton d'encens", "Marque-page", "Braise vive", "Stalactite", "Bobine", "Coquillage", "Géode", "Œil d'obsidienne", "Médaillon solaire", "Astrolabe",
+            "Dé pipé", "Pomme d'or", "Lames jumelles", "Hache du bourreau", "Cœur de troll", "Pendule", "Croc de vampire", "Couronne du néant", "Plume de phénix", "Comète"};
+    static final String[] ART_DESC = {"+12 % de dégâts.", "+10 % de vitesse.", "+8 % de chance de critique.", "−8 % de temps de recharge.", "+2 d'armure.",
+            "+25 vie max et +0,5 vie/s.", "+40 % de portée de ramassage.", "+12 % de zone d'effet.", "+20 % de durée des sorts.", "+12 % d'expérience.",
+            "Feu : +35 % de dégâts.", "Glace : +35 % de dégâts.", "Foudre : +35 % de dégâts.", "Eau : +35 % de dégâts.", "Terre : +35 % de dégâts.",
+            "Ombre : +35 % de dégâts.", "Lumière : +35 % de dégâts.", "Arcane : +35 % de dégâts.", "+2 relances aux montées de niveau.", "+40 vie max et soigne toute ta vie.",
+            "+1 projectile.", "Les critiques frappent 50 % plus fort.", "+60 vie max et +3 vie/s.", "−18 % de temps de recharge.", "Vol de vie et +10 % de dégâts.",
+            "+35 % de dégâts et +20 % de zone.", "+1 résurrection.", "+2 projectiles et −10 % de recharge."};
+    /** Rarete : 0 commun, 1 rare, 2 epique, 3 legendaire. */
+    static final int[] ART_RARITY = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3};
+    static final String[] RARITY = {"Commun", "Rare", "Épique", "Légendaire"};
+    static final int[] RARITY_COL = {0xFF9AA5A0, 0xFF4FA8FF, 0xFFB06CFF, 0xFFF5C445};
+
     static final int N_RELIC = 14;
     static final String[] RELIC = {"Anneau du sage", "Bottes du vent", "Grimoire ancien", "Amulette de vie", "Bourse du marchand", "Loupe arcanique",
             "Orbe du néant", "Sablier fêlé", "Cœur du tréant", "Couronne de la liche", "Corne du démon", "Noyau du gardien", "Larme du titan", "Plume de phénix"};

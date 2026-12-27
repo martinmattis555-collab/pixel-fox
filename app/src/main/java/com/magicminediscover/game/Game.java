@@ -63,7 +63,7 @@ final class Game {
         boolean big;
     }
 
-    static final int RUN = 0, LEVELUP = 1, DEAD = 2;
+    static final int RUN = 0, LEVELUP = 1, DEAD = 2, CHEST = 3;
     static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
     static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
     static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7;
@@ -84,6 +84,11 @@ final class Game {
     float px, py, hp, maxHp, inv, faceX = 1, faceY, anim, hurtFlash, chill, joyX, joyY, xp, time, buffT, orbitA, shieldCd;
     boolean flip, moving, shieldUp;
     int level, kills, runCoins, runGems, earned, pendingLv, revives, rerolls;
+    /** Artefacts possedes pendant la partie, et les trois proposes par le coffre en cours d'ouverture. */
+    final boolean[] art = new boolean[Data.N_ART];
+    final int[] artChoice = new int[3];
+    int nArt, artCount, chestQueue;
+    private float chestTier;
     final int[] sp = new int[Data.N_SPELL];
     final int[] pas = new int[Data.N_PASSIVE];
     final float[] cd = new float[Data.N_SPELL];
@@ -143,6 +148,9 @@ final class Game {
         ps.clear();
         Arrays.fill(sp, 0);
         Arrays.fill(pas, 0);
+        Arrays.fill(art, false);
+        nArt = artCount = chestQueue = 0;
+        chestTier = 0;
         Arrays.fill(cd, 0.4f);
         px = py = 0;
         level = 1;
@@ -224,6 +232,34 @@ final class Game {
                 case 10: dmgMul += 0.25f; hpMul *= 0.85f; break;
                 case 11: armor += 3; break;
                 case 12: relicTear = true; elemMul[Data.GLACE] += 0.20f; elemMul[Data.EAU] += 0.20f; break;
+                default: break;
+            }
+        }
+        for (int a = 0; a < Data.N_ART; a++) {
+            if (!art[a]) continue;
+            if (a >= 10 && a <= 17) {
+                elemMul[a - 10] += 0.35f;
+                continue;
+            }
+            switch (a) {
+                case 0: dmgMul += 0.12f; break;
+                case 1: speed *= 1.10f; break;
+                case 2: crit += 0.08f; break;
+                case 3: cdMul *= 0.92f; break;
+                case 4: armor += 2; break;
+                case 5: hpBase += 25; regen += 0.5f; break;
+                case 6: magnet *= 1.40f; break;
+                case 7: areaMul += 0.12f; break;
+                case 8: durMul += 0.20f; break;
+                case 9: xpMul += 0.12f; break;
+                case 19: hpBase += 40; break;
+                case 20: projBonus += 1; break;
+                case 21: critMul += 0.5f; break;
+                case 22: hpBase += 60; regen += 3f; break;
+                case 23: cdMul *= 0.82f; break;
+                case 24: lifeSteal = true; dmgMul += 0.10f; break;
+                case 25: dmgMul += 0.35f; areaMul += 0.20f; break;
+                case 27: projBonus += 2; cdMul *= 0.90f; break;
                 default: break;
             }
         }
@@ -1527,25 +1563,63 @@ final class Game {
         }
     }
 
+    /** Coffre ramasse : il s'ouvrira des que possible sur un choix entre trois artefacts. */
     private void openChest(float tier) {
-        int gold = (int) ((30 + rnd.nextInt(40)) * Data.REALM_GOLD[realm] * tier);
-        runCoins += gold;
         au.play(Audio.CHEST, 1f);
-        int best = -1;
-        for (int k = 0; k < 12; k++) {
-            int s = rnd.nextInt(Data.N_BASE);
-            if (sp[s] > 0 && sp[s] < Data.MAX_LV) {
-                best = s;
-                break;
+        chestQueue++;
+        chestTier = Math.max(chestTier, tier);
+        burst(px, py - 30, 18, 80, 320, 0.6f, 26, 4, Assets.STAR, Pal.GOLD, true, 0, 2f);
+    }
+
+    /** Tire trois artefacts differents que le joueur n'a pas encore ; les coffres de boss sont plus genereux. */
+    void rollArtifacts() {
+        chestQueue--;
+        float[] w = chestTier >= 2 ? new float[]{15, 40, 32, 13} : new float[]{60, 28, 10, 2};
+        if (chestQueue <= 0) chestTier = 0;
+        nArt = 0;
+        for (int n = 0; n < 3; n++) {
+            float total = 0;
+            for (int a = 0; a < Data.N_ART; a++) if (free(a)) total += w[Data.ART_RARITY[a]];
+            if (total <= 0) break;
+            float roll = rnd.nextFloat() * total;
+            for (int a = 0; a < Data.N_ART; a++) {
+                if (!free(a)) continue;
+                roll -= w[Data.ART_RARITY[a]];
+                if (roll <= 0) {
+                    artChoice[nArt++] = a;
+                    break;
+                }
             }
         }
-        if (best >= 0) {
-            sp[best]++;
-            say("Coffre : " + Data.SPELL[best] + " +1, +" + gold + " pièces", Pal.C[Pal.GOLD]);
-        } else {
+        if (nArt == 0) {
+            // tous les artefacts sont deja possedes : le coffre donne quelques pieces
+            int gold = (int) ((30 + rnd.nextInt(40)) * Data.REALM_GOLD[realm]);
+            runCoins += gold;
             say("Coffre : +" + gold + " pièces", Pal.C[Pal.GOLD]);
+            return;
         }
-        burst(px, py - 30, 18, 80, 320, 0.6f, 26, 4, Assets.STAR, Pal.GOLD, true, 0, 2f);
+        state = CHEST;
+    }
+
+    private boolean free(int a) {
+        if (art[a]) return false;
+        for (int k = 0; k < nArt; k++) if (artChoice[k] == a) return false;
+        return true;
+    }
+
+    void chooseArtifact(int idx) {
+        if (state != CHEST || idx < 0 || idx >= nArt) return;
+        int a = artChoice[idx];
+        art[a] = true;
+        artCount++;
+        recalc();
+        if (a == 18) rerolls += 2;
+        else if (a == 19) hp = maxHp;
+        else if (a == 26) revives++;
+        say(Data.ART[a] + " !", Data.RARITY_COL[Data.ART_RARITY[a]]);
+        au.play(Data.ART_RARITY[a] >= 2 ? Audio.LEGEND : Audio.BUY, 1f);
+        state = RUN;
+        inv = Math.max(inv, 0.6f);
     }
 
     private void updatePicks(float dt) {
@@ -1837,6 +1911,7 @@ final class Game {
         }
         ps.update(dt);
         if (pendingLv > 0) rollChoices();
+        else if (chestQueue > 0 && state == RUN) rollArtifacts();
     }
 
     /** Fin de partie : calcule et enregistre les gains. */

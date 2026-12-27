@@ -10,6 +10,7 @@ Tu incarnes un mage face à des vagues de monstres sans fin : glisse le doigt po
 - **Cycle jour/nuit et météo** (pluie, orage, cendres, sable, neige)
 - **Recherche ADN** : un arbre de 28 talents permanents, payés en points ADN
 - **6 mages**, **14 reliques** à équiper, une boutique, un wiki intégré
+- **28 artefacts** de quatre raretés : chaque coffre en propose trois, à garder jusqu'à la fin de la partie
 - **Interface peinte à la main** : panneaux noirs aux bords déchirés, boutons en coups de pinceau, icônes à la craie
 - Sons et musique synthétisés
 
@@ -56,6 +57,7 @@ La clé de signature (`keystore.jks`) est volontairement dans le dépôt : elle 
 - `tools/` : la fabrique des graphismes et des sons (Python : numpy, scipy, Pillow, ffmpeg)
   - `sdf.py` + `models.py` + `gen_sprites.py` : personnages modélisés en 3D puis rendus en silhouettes à l'encre
   - `gen_floors.py`, `gen_fx.py`, `gen_icons.py`, `gen_sfx.py` : sols, effets, icônes, sons et musique
+  - `gen_artifacts.py` : icônes en couleur des artefacts
   - `gen_ui.py` + `chalk.py` : panneaux déchirés, coups de pinceau et trait de craie de l'interface
 - `tools/sim/` : un banc d'essai qui fait tourner le jeu sur ordinateur (faux Android dessiné en Java2D),
   avec un robot qui joue, appuie sur les boutons et prend des captures d'écran :

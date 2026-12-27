@@ -15,7 +15,7 @@ import java.util.Arrays;
 public class GameView extends View {
     static final int HOME = 0, REALMS = 1, SHOP = 2, LAB = 3, CHARS = 4, WIKI = 5, OPTS = 6, PLAY = 7;
     static final float VW = 720f;
-    private static final String[] WIKI_TAB = {"Guide", "Sorts", "Fusions", "Bestiaire", "Reliques"};
+    private static final String[] WIKI_TAB = {"Guide", "Sorts", "Fusions", "Bestiaire", "Reliques", "Artefacts"};
     private static final String[] QUALITY = {"Auto", "Haute", "Basse"};
 
     float VH = 1400f, sc = 1f;
@@ -134,10 +134,14 @@ public class GameView extends View {
 
     /** Touches 1 a 4 (version PC) : choisit une carte de l'ecran de niveau, avec le meme delai de securite qu'au toucher. */
     void pickCard(int i) {
-        if (screen == PLAY && !paused && g.state == Game.LEVELUP && time - stateT >= 0.45f && i < g.nChoice) {
+        if (screen != PLAY || paused || time - stateT < 0.45f) return;
+        if (g.state == Game.LEVELUP && i < g.nChoice) {
             g.choose(i);
             stateT = time;
             au.play(Audio.CLICK, 0.6f);
+        } else if (g.state == Game.CHEST && i < g.nArt) {
+            g.chooseArtifact(i);
+            stateT = time;
         }
     }
 
@@ -404,7 +408,7 @@ public class GameView extends View {
     /** Onglet : texte seul, sur un coup de pinceau s'il est actif. */
     private boolean tabBtn(String label, float x, float y, float w, boolean on) {
         if (on) ui.stroke(x + 4, y + 8, w - 8, 44, Ui.BTN);
-        ui.text(label, x + w / 2, y + 41, 28, on ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
+        ui.text(label, x + w / 2, y + 41, ui.fit(label, 28, w - 24, Ui.TITLE), on ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
         return ui.hit(x, y, w, 60);
     }
 
@@ -806,8 +810,8 @@ public class GameView extends View {
 
     private void wiki() {
         header("Wiki");
-        for (int i = 0; i < 5; i++) {
-            if (tabBtn(WIKI_TAB[i], 10 + i * 140, 130, 140, i == wikiTab)) {
+        for (int i = 0; i < 6; i++) {
+            if (tabBtn(WIKI_TAB[i], 12 + i * 116, 130, 116, i == wikiTab)) {
                 wikiTab = i;
                 scroll = 0;
                 screenT = time;
@@ -821,6 +825,7 @@ public class GameView extends View {
                     "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux porter 6 sorts et 6 passifs, jusqu'au niveau 5.",
                     "Les huit éléments", "Feu : enflamme. Glace : ralentit et gèle. Foudre : frappe plus fort les ennemis trempés. Eau : trempe et repousse. Terre : étourdit et brise les ennemis gelés (dégâts doublés). Ombre : maudit (+25 % de dégâts subis). Lumière : critiques plus fréquents. Arcane : projectiles à tête chercheuse.",
                     "Sorts légendaires", "Deux sorts précis au niveau 3 débloquent une fusion légendaire, proposée au niveau suivant. Voir l'onglet Fusions.",
+                    "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
                     "Boss et royaumes", "Un boss arrive toutes les 3 minutes. Le vaincre ouvre le royaume suivant et donne une relique unique.",
                     "Événements", "Hordes, élites, coffres, sanctuaires (reste dans le cercle pour une bénédiction) et pluies de météores. La nuit, les monstres sont plus rapides mais donnent plus d'expérience. Sous la pluie, ils sont trempés.",
                     "Progression", "Les pièces servent à la Boutique, aux mages et aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux."};
@@ -874,6 +879,24 @@ public class GameView extends View {
                 ui.leave();
                 y += 142;
             }
+        } else if (wikiTab == 5) {
+            // grille des artefacts, rangee par rarete ; un appui affiche le detail en haut
+            int a0 = sel >= 0 && sel < Data.N_ART ? sel : 0;
+            ui.panel(24, y, 672, 150, Data.RARITY_COL[Data.ART_RARITY[a0]]);
+            artTile(a0, 96, y + 75, 108, true);
+            ui.text(Data.ART[a0], 172, y + 56, 36, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.text(Data.RARITY[Data.ART_RARITY[a0]], 676, y + 54, 24, Data.RARITY_COL[Data.ART_RARITY[a0]], Ui.RIGHT, Ui.BOLD);
+            ui.wrap(Data.ART_DESC[a0], 172, y + 92, 500, 23, Ui.PALE, Ui.BLUE, Ui.BODY);
+            y += 182;
+            for (int i = 0; i < Data.N_ART; i++) {
+                float tx = 92 + (i % 5) * 134, ty = y + 62 + (i / 5) * 134;
+                ui.enter(i / 5);
+                if (i == a0) ui.blot(tx, ty, 150, Pal.alpha(Data.RARITY_COL[Data.ART_RARITY[i]], 0.45f));
+                artTile(i, tx, ty, 112, true);
+                ui.leave();
+                if (ui.hit(tx - 62, ty - 62, 124, 124)) sel = i;
+            }
+            y += ((Data.N_ART + 4) / 5) * 134 + 10;
         } else {
             for (int i = 0; i < Data.N_RELIC; i++) {
                 boolean own = sv.hasRelic(i);
@@ -959,6 +982,7 @@ public class GameView extends View {
         ui.t0 = stateT;
         if (st != Game.RUN && time - stateT < 0.45f) ui.tap = false;
         if (g.state == Game.LEVELUP) levelUp();
+        else if (g.state == Game.CHEST) chest();
         else if (g.state == Game.DEAD) over();
         else if (paused) pause();
     }
@@ -1027,7 +1051,7 @@ public class GameView extends View {
             ui.icon(icPa[i], x + 24, y - 26, 32, Ui.PALE);
             x += 50;
         }
-        if (g.bannerT > 0) {
+        if (g.bannerT > 0 && g.state == Game.RUN) {
             float a = Math.min(1f, g.bannerT * 2.5f);
             ui.textO(g.banner, VW / 2, VH * 0.27f, 50, Pal.alpha(g.bannerCol, a), Ui.CENTER, Ui.TITLE);
         }
@@ -1141,6 +1165,63 @@ public class GameView extends View {
         }
     }
 
+    /** Case noire au cadre de couleur (rarete) avec l'icone en couleur d'un artefact. */
+    private void artTile(int a, float cx, float cy, float size, boolean owned) {
+        Canvas c = ui.c;
+        int col = Data.RARITY_COL[Data.ART_RARITY[a]];
+        float h = size / 2, t = Math.max(3f, size * 0.045f);
+        ui.fill(cx - h, cy - h, size, size, 0xFF050506);
+        ui.rule(cx - h - 2, cy - h, size + 4, t, col);
+        ui.rule(cx - h - 2, cy + h, size + 4, t, col);
+        for (int k = -1; k <= 1; k += 2) {
+            c.save();
+            c.rotate(90, cx + k * h, cy);
+            ui.rule(cx + k * h - h - 2, cy, size + 4, t, col);
+            c.restore();
+        }
+        ui.image(as.get("art/a" + a), cx, cy, size * 0.84f, owned ? 1f : 0.28f);
+    }
+
+    /** Coffre ouvert : choix d'un artefact parmi trois. */
+    private void chest() {
+        Canvas c = ui.c;
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
+        int n = g.nArt;
+        float head = 210, gap = 26, ch = 196;
+        if (head + n * (ch + gap) + 30 > VH - 24) {
+            head = 168;
+            gap = 14;
+            ch = Math.max(128f, Math.min(196f, (VH - 54 - head - n * gap) / n));
+        }
+        float u = ch / 196f, ts = Math.max(0.82f, u), hs = head / 210f;
+        float y = Math.max(8, (VH - (head + n * (ch + gap))) / 2);
+        c.save();
+        c.rotate(-time * 8, VW / 2, VH / 2);
+        ui.icon(as.circle, VW / 2, VH / 2, 900, Pal.alpha(Ui.GOLD, 0.12f));
+        c.restore();
+        ui.textO("Coffre ouvert !", VW / 2, y + 56 * hs, 40 * hs, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.textO("Choisis un artefact", VW / 2, y + 150 * hs, ui.fit("Choisis un artefact", 84 * hs, 660, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.rule(190, y + 172 * hs, 340, 6, Ui.GOLD);
+        y += head;
+        for (int i = 0; i < n; i++) {
+            int a = g.artChoice[i], rar = Data.ART_RARITY[a], col = Data.RARITY_COL[rar];
+            ui.enter(i);
+            if (rar > 0) ui.panel(40, y, 640, ch, col);
+            else ui.panel(40, y, 640, ch);
+            artTile(a, 132, y + ch / 2, 136 * u, true);
+            ui.text(Data.ART[a], 226, y + 66 * u, ui.fit(Data.ART[a], 44 * ts, 430, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.text(Data.RARITY[rar], 228, y + 98 * u, 24 * ts, col, Ui.LEFT, Ui.BOLD);
+            ui.wrap(Data.ART_DESC[a], 228, y + 136 * u, 430, 25 * ts, Ui.PALE, Ui.BLUE, Ui.BODY);
+            ui.leave();
+            if (ui.hit(40, y, 640, ch)) {
+                g.chooseArtifact(i);
+                stateT = time;
+                return;
+            }
+            y += ch + gap;
+        }
+    }
+
     private void pause() {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
         float y = VH / 2 - 260;
@@ -1155,6 +1236,14 @@ public class GameView extends View {
             if (g.sp[i] <= 0) continue;
             ui.icon(icSp[i], x + step / 2, y + 216, step * 0.86f, i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
             x += step;
+        }
+        if (g.artCount > 0) {
+            float as2 = Math.min(40f, 520f / g.artCount), ax = VW / 2 - as2 * g.artCount / 2;
+            for (int a = 0; a < Data.N_ART; a++) {
+                if (!g.art[a]) continue;
+                ui.image(as.get("art/a" + a), ax + as2 / 2, y + 264, as2 * 0.95f, 1f);
+                ax += as2;
+            }
         }
         if (ui.button("Reprendre", 120, y + 286, 480, 78, Ui.BTN, 44)) paused = false;
         if (ui.button("Abandonner la partie", 120, y + 400, 480, 70, Ui.RED_D, 36)) {
