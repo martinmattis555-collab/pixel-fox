@@ -35,6 +35,8 @@ public class GameView extends View {
     private boolean down, moved, pendingTap, joyOn;
     private float downX, downY, lastY, curX, curY, tapX, tapY, joyAX, joyAY;
     volatile boolean updateAvailable;
+    /** Direction donnee au clavier (version PC), utilisee quand le joystick tactile est relache. */
+    float keyX, keyY;
     private float fpsAcc, fps = 60, slowT;
     private int fpsN;
     private boolean autoLow;
@@ -121,6 +123,20 @@ public class GameView extends View {
             go(HOME);
         }
         return true;
+    }
+
+    /** Molette de la souris (version PC) : fait defiler la liste affichee. */
+    void wheel(float d) {
+        scroll += d;
+    }
+
+    /** Touches 1 a 4 (version PC) : choisit une carte de l'ecran de niveau, avec le meme delai de securite qu'au toucher. */
+    void pickCard(int i) {
+        if (screen == PLAY && !paused && g.state == Game.LEVELUP && time - stateT >= 0.45f && i < g.nChoice) {
+            g.choose(i);
+            stateT = time;
+            au.play(Audio.CLICK, 0.6f);
+        }
     }
 
     private void go(int s) {
@@ -274,7 +290,8 @@ public class GameView extends View {
                     g.joyX = g.joyY = 0;
                 }
             } else {
-                g.joyX = g.joyY = 0;
+                g.joyX = keyX;
+                g.joyY = keyY;
             }
             g.update(dt);
         }

@@ -141,7 +141,28 @@ public class Harness {
         v.onSizeChanged(W, H, 0, 0);
         screen = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         canvas = new Canvas(screen);
+        canvas.setFast(!"slow".equals(System.getProperty("draw")));
         float VH = v.VH;
+        if (mode.equals("bench")) {
+            // vitesse d'affichage : temps moyen par image dans un menu, puis en partie a 1, 3 et 6 minutes
+            v.sv.classes = 63;
+            for (int i = 0; i < 60; i++) frame(0.016f);
+            long t = System.nanoTime();
+            for (int i = 0; i < 100; i++) frame(0.016f);
+            System.out.printf("accueil : %.1f ms/image%n", (System.nanoTime() - t) / 1e8);
+            v.g.start(0);
+            v.screen = GameView.PLAY;
+            Game g = v.g;
+            for (int mark : new int[]{60, 180, 360}) {
+                while (g.time < mark) bot(g, 0.0166f, true);
+                for (int i = 0; i < 40; i++) { bot(g, 0.0166f, true); frame(0f); }
+                t = System.nanoTime();
+                long upd = 0;
+                for (int i = 0; i < 100; i++) { long u = System.nanoTime(); bot(g, 0.0166f, true); upd += System.nanoTime() - u; frame(0f); }
+                System.out.printf("partie %d s : %.1f ms/image (dont logique %.1f) ennemis=%d particules=%d%n", mark, (System.nanoTime() - t) / 1e8, upd / 1e8, g.enemies.size(), g.ps.n);
+            }
+            return;
+        }
         if (mode.equals("sim")) {
             for (int realm = 0; realm < Data.N_REALM; realm++) {
                 for (int cls = 0; cls < Data.N_CLASS; cls++) {

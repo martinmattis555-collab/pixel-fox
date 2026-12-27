@@ -17,6 +17,24 @@ Tu incarnes un mage face à des vagues de monstres sans fin : glisse le doigt po
 
 Téléchargez `MagicMineDiscover.apk` depuis l'onglet **Releases**, ouvrez-le et autorisez l'installation.
 
+
+## Version PC (Windows)
+
+Le même jeu, dans une fenêtre, avec son propre Java (rien d'autre à installer) :
+
+1. Télécharge [MagicMineDiscover-PC-Windows.zip](https://github.com/martinmattis555-collab/pixel-fox/releases/latest/download/MagicMineDiscover-PC-Windows.zip)
+2. Décompresse le dossier, puis lance `MagicMineDiscover.exe`
+   (si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*)
+
+Commandes : **ZQSD**, **WASD** ou les **flèches** pour bouger (ou glisser avec la souris), **Échap** pour la pause et le retour,
+**1 à 4** pour choisir une carte, molette pour faire défiler, **F11** pour le plein écran.
+La sauvegarde est dans `%APPDATA%\MagicMineDiscover` ; elle est séparée de celle du téléphone.
+
+Sur Mac ou Linux avec Java 17 ou plus : `java -jar MagicMineDiscover-PC.jar` (même page de téléchargement).
+
+Construction : `pc/build.sh` (le code du jeu est celui d'Android ; `tools/sim/src/android` fournit un faux Android dessiné
+avec Java2D, `pc/src` la fenêtre, le clavier et la souris, `pc/snd` les sons en .wav). Essais : `pc/test`.
+
 ## Mises à jour
 
 L'APK est reconstruit par GitHub Actions à chaque modification de `main`.
