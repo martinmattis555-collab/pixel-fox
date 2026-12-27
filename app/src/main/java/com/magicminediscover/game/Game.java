@@ -63,7 +63,8 @@ final class Game {
         boolean big;
     }
 
-    static final int RUN = 0, LEVELUP = 1, DEAD = 2, CHEST = 3;
+    static final int RUN = 0, LEVELUP = 1, DEAD = 2, CHEST = 3, EVOLVE = 4;
+    static final int C_STAR = 102;
     static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
     static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
     static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7;
@@ -89,6 +90,11 @@ final class Game {
     final int[] artChoice = new int[3];
     int nArt, artCount, chestQueue;
     private float chestTier;
+    /** Etoiles gardiennes : niveau (0 a 7), eveil choisi (0 = aucun, 1 astre, 2 constellation, 3 supernova) et leur animation. */
+    int star, starEvo;
+    float starA, starT, novaT, beamX, beamY, beamLife;
+    private int starTurn;
+    private final float[] starCd = new float[6];
     final int[] sp = new int[Data.N_SPELL];
     final int[] pas = new int[Data.N_PASSIVE];
     final float[] cd = new float[Data.N_SPELL];
@@ -150,6 +156,8 @@ final class Game {
         Arrays.fill(pas, 0);
         Arrays.fill(art, false);
         nArt = artCount = chestQueue = 0;
+        star = starEvo = starTurn = 0;
+        starA = starT = novaT = beamLife = 0;
         chestTier = 0;
         Arrays.fill(cd, 0.4f);
         px = py = 0;
@@ -1678,7 +1686,7 @@ final class Game {
     private int spellCount() {
         int n = 0;
         for (int s = 0; s < Data.N_BASE; s++) if (sp[s] > 0) n++;
-        return n;
+        return n + (star > 0 ? 1 : 0);
     }
 
     private int passiveCount() {
@@ -1706,6 +1714,10 @@ final class Game {
                 ids[n] = s;
                 w[n++] = aff ? 3 : 1;
             }
+        }
+        if ((star > 0 && star < Data.STAR_MAX) || (star == 0 && room)) {
+            ids[n] = C_STAR;
+            w[n++] = star > 0 ? 3 : 2;
         }
         for (int p = 0; p < Data.N_PASSIVE; p++) {
             if ((pas[p] > 0 && pas[p] < Data.MAX_LV) || (pas[p] == 0 && proom)) {
@@ -1739,6 +1751,122 @@ final class Game {
     }
 
     /** Renonce au pouvoir propose et se repose : rend 20 % de la vie. */
+    /** Eveil des etoiles : 0 astre veilleur, 1 constellation, 2 supernova. */
+    void chooseEvo(int i) {
+        if (state != EVOLVE || i < 0 || i > 2) return;
+        starEvo = i + 1;
+        starT = novaT = 0;
+        say(Data.EVO[i] + " !", Pal.C[Pal.GOLD]);
+        flash = 0.4f;
+        flashCol = 0xFFFFE9A8;
+        if (pendingLv > 0) rollChoices();
+        else {
+            state = RUN;
+            inv = Math.max(inv, 0.6f);
+        }
+    }
+
+    int starCount() {
+        return star <= 0 ? 0 : starEvo == 1 ? 1 : Math.min(6, star);
+    }
+
+    /** Part du cycle de la supernova pendant laquelle les etoiles s'ecartent (0 = au repos, 1 = explosion). */
+    float novaOut() {
+        return starEvo == 3 && novaT > 3.9f ? Math.min(1f, (novaT - 3.9f) / 0.6f) : 0f;
+    }
+
+    float starX(int k) {
+        if (starEvo == 1) return px;
+        double a = starA + k * Math.PI * 2 / starCount();
+        return px + (float) Math.cos(a) * 78 * (1 + novaOut() * 2.4f);
+    }
+
+    float starY(int k) {
+        if (starEvo == 1) return py - 118 + (float) Math.sin(starA * 2) * 5;
+        double a = starA + k * Math.PI * 2 / starCount();
+        return py - 30 + (float) Math.sin(a) * 60 * (1 + novaOut() * 2.4f);
+    }
+
+    private void starShot(int k, Enemy e, float dmg, float spd, int pierce) {
+        float sx = starX(k), sy = starY(k);
+        Shot sh = shot(3, Data.S_BEAM, Math.atan2(e.y - e.r - sy, e.x - sx), spd, dmg, 8, 1.1f);
+        sh.x = sx;
+        sh.y = sy;
+        sh.pierce = pierce;
+        sh.homing = pierce == 0;
+    }
+
+    private void updateStars(float dt) {
+        if (star <= 0) return;
+        starA += dt * 1.5f;
+        int n = starCount();
+        float base = 6 + 2.2f * star;
+        if (starEvo == 1) {
+            // astre veilleur : rayon continu sur l'ennemi le plus proche
+            starT -= dt;
+            beamLife -= dt;
+            Enemy e = nearest(px, py - 60, 430, 0);
+            if (e != null) {
+                beamX = e.x;
+                beamY = e.y - e.r;
+                beamLife = 0.1f;
+                if (starT <= 0) {
+                    starT = 0.12f;
+                    hurt(e, base * 0.8f, Data.LUMIERE);
+                    burst(beamX, beamY, 1, 40, 140, 0.25f, 12, 4, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true, 0, 2f);
+                }
+            }
+            return;
+        }
+        if (starEvo == 2) {
+            // constellation : une etoile apres l'autre, tirs lourds et perforants
+            starT -= dt;
+            if (starT <= 0) {
+                Enemy e = nearest(px, py, 470, 0);
+                if (e != null) {
+                    starTurn = (starTurn + 1) % n;
+                    starShot(starTurn, e, base * 2.5f, 640, 3);
+                    starT = 0.4f * cdMul;
+                    au.play(Audio.LIGHT, 0.3f);
+                } else {
+                    starT = 0.15f;
+                }
+            }
+            return;
+        }
+        if (starEvo == 3) {
+            novaT += dt;
+            if (novaT >= 4.5f) {
+                novaT = 0;
+                float r = 290 * areaMul;
+                for (int j = 0; j < enemies.size(); j++) {
+                    Enemy e = enemies.get(j);
+                    float dx = e.x - px, dy = e.y - py;
+                    if (dx * dx + dy * dy < r * r) hurt(e, base * 8f, Data.LUMIERE);
+                }
+                for (int k = 0; k < n; k++) burst(starX(k), starY(k), 10, 120, 420, 0.5f, 26, 5, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true, 0, 2.5f);
+                shake = Math.max(shake, 8);
+                flash = 0.25f;
+                flashCol = 0xFFFFF3C4;
+                au.play(Audio.BOOM, 0.8f);
+            }
+            if (novaT > 3.9f) return;
+        }
+        for (int k = 0; k < n; k++) {
+            starCd[k] -= dt;
+            if (starCd[k] > 0) continue;
+            float sx = starX(k), sy = starY(k);
+            Enemy e = nearest(sx, sy, 400, 0);
+            if (e == null) {
+                starCd[k] = 0.2f;
+                continue;
+            }
+            starShot(k, e, base, 480, 0);
+            starCd[k] = (2.2f + k * 0.13f) * cdMul;
+            au.play(Audio.LIGHT, 0.22f);
+        }
+    }
+
     void rest() {
         if (state != LEVELUP) return;
         hp = Math.min(maxHp, hp + maxHp * 0.2f);
@@ -1754,7 +1882,17 @@ final class Game {
     void choose(int idx) {
         if (state != LEVELUP || idx < 0 || idx >= nChoice) return;
         int id = choice[idx];
-        if (id < Data.N_SPELL) {
+        if (id == C_STAR) {
+            star++;
+            if (star <= 6) starCd[star - 1] = 0.5f;
+            if (star >= Data.STAR_MAX) {
+                // niveau 7 : on choisit d'abord l'eveil, la suite des niveaux en attente vient apres
+                pendingLv--;
+                state = EVOLVE;
+                au.play(Audio.LEGEND, 1f);
+                return;
+            }
+        } else if (id < Data.N_SPELL) {
             if (sp[id] == 0) cd[id] = 0.3f;
             sp[id]++;
             if (id >= Data.N_BASE) {
@@ -1897,6 +2035,7 @@ final class Game {
         updateZones(dt);
         updateStrikes(dt);
         updateOrbit(dt);
+        updateStars(dt);
         updateBlizzard(dt);
         updateEnemies(dt);
         if (state != RUN) return;

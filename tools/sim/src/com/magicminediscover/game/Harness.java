@@ -59,6 +59,10 @@ public class Harness {
             g.choose(r.nextInt(g.nChoice));
             return;
         }
+        if (g.state == Game.EVOLVE) {
+            g.chooseEvo(r.nextInt(3));
+            return;
+        }
         if (g.state == Game.CHEST) {
             g.chooseArtifact(r.nextInt(g.nArt));
             return;
@@ -539,6 +543,23 @@ public class Harness {
         g.rollChoices();
         shot("legend");
         while (g.state == Game.LEVELUP) g.choose(0);
+        // etoiles gardiennes : six etoiles, l'ecran d'eveil, puis chacun des trois eveils en jeu
+        g.star = 6;
+        sim(g.time + 3, true);
+        shot("stars6");
+        g.star = 7;
+        g.state = Game.EVOLVE;
+        shot("evo0");
+        tap(360 + (float) Math.cos(Math.toRadians(30)) * 172, Math.max(90, VH * 0.11f) + 280 + 75);
+        shot("evo1");
+        tap(360, Math.min(VH - 130, Math.max(90, VH * 0.11f) + 250 + 300 + 280) + 40);
+        System.out.println("eveil choisi par appuis : " + g.starEvo + " (2 = constellation) etat=" + g.state);
+        for (int evo = 1; evo <= 3; evo++) {
+            g.starEvo = evo;
+            g.novaT = evo == 3 ? 4.2f : 0;
+            sim(g.time + (evo == 3 ? 0.15f : 2f), true);
+            shot("star_evo" + evo);
+        }
         g.chestQueue = 1;
         g.rollArtifacts();
         shot("chest");

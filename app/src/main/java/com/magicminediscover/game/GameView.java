@@ -54,6 +54,7 @@ public class GameView extends View {
     private int lastState = -1;
     private float stateT;
     private float guideH = 1300;
+    private int evoSel = -1;
     private final int[] numV = {-1, -1, -1};
     private final String[] numS = {"", "", ""};
 
@@ -142,6 +143,15 @@ public class GameView extends View {
         } else if (g.state == Game.CHEST && i < g.nArt) {
             g.chooseArtifact(i);
             stateT = time;
+        } else if (g.state == Game.EVOLVE && i < 3) {
+            // premier appui : on regarde l'eveil ; deuxieme appui sur le meme : on l'apprend
+            if (evoSel == i) {
+                g.chooseEvo(i);
+                evoSel = -1;
+                stateT = time;
+            } else {
+                evoSel = i;
+            }
         }
     }
 
@@ -852,6 +862,12 @@ public class GameView extends View {
                 ui.leave();
                 y += 142;
             }
+            ui.panel(24, y, 672, 190, Ui.GOLD);
+            ui.icon("ui_star", 84, y + 62, 88, Data.ELEM_COL[Data.LUMIERE]);
+            ui.text(Data.STAR, 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.text("Lumière", 676, y + 46, 26, Data.ELEM_COL[Data.LUMIERE], Ui.RIGHT, Ui.TITLE);
+            ui.wrap("Une étoile de plus à chaque niveau, jusqu'à 6. Au niveau 7, choisis un éveil : " + Data.EVO[0] + ", " + Data.EVO[1] + " ou " + Data.EVO[2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+            y += 214;
         } else if (wikiTab == 2) {
             int n = 0;
             for (int[] f : Data.FUSION) {
@@ -1006,6 +1022,7 @@ public class GameView extends View {
         if (st != Game.RUN && time - stateT < 0.45f) ui.tap = false;
         if (g.state == Game.LEVELUP) levelUp();
         else if (g.state == Game.CHEST) chest();
+        else if (g.state == Game.EVOLVE) evolve();
         else if (g.state == Game.DEAD) over();
         else if (paused) pause();
     }
@@ -1092,7 +1109,17 @@ public class GameView extends View {
             String name, desc, ico, kind;
             int col = Ui.GREY, lv = 0, el = -1;
             boolean legend = false, leveled = true;
-            if (id < Data.N_SPELL) {
+            int maxLv = Data.MAX_LV;
+            if (id == Game.C_STAR) {
+                name = Data.STAR;
+                lv = g.star;
+                desc = Data.starText(lv + 1);
+                ico = "ui_star";
+                el = Data.LUMIERE;
+                col = Data.ELEM_COL[el];
+                kind = Data.ELEM[el];
+                maxLv = Data.STAR_MAX;
+            } else if (id < Data.N_SPELL) {
                 name = Data.SPELL[id];
                 lv = g.sp[id];
                 desc = Data.upgradeText(id, lv + 1);
@@ -1138,7 +1165,7 @@ public class GameView extends View {
             } else if (leveled) {
                 int tc = lv > 0 ? Ui.GOLD : Ui.GREEN;
                 ui.text(tagTxt, 662, y + 52 * u, 30 * ts, tc, Ui.RIGHT, Ui.TITLE);
-                ui.pips(596, y + 66 * u, lv + 1, Data.MAX_LV, tc, 10);
+                ui.pips(662 - maxLv * 14 + 4, y + 66 * u, lv + 1, maxLv, tc, 10);
             }
             float kx = 216;
             if (el >= 0 && !legend) {
@@ -1166,6 +1193,50 @@ public class GameView extends View {
             stateT = time;
         } else if (rest) {
             g.rest();
+            stateT = time;
+        }
+    }
+
+    /** Eveil des etoiles (niveau 7) : trois anneaux a la craie ; on en touche un pour le lire, puis on l'apprend. */
+    private void evolve() {
+        Canvas c = ui.c;
+        ui.fill(0, 0, VW, VH, Pal.alpha(0xFF000000, 0.93f));
+        float top = Math.max(90, VH * 0.11f), cy = top + 250, R = 150;
+        ui.text("Éveil des étoiles", VW / 2, top, ui.fit("Éveil des étoiles", 72, 640, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        for (int i = 0; i < 3; i++) {
+            double a = Math.toRadians(-90 + i * 120);
+            float x = VW / 2 + (float) Math.cos(a) * R * 1.15f, y = cy + 30 + (float) Math.sin(a) * R;
+            boolean on = i == evoSel;
+            int col = on ? Ui.WHITE : Data.EVO_COL[i];
+            float size = 150 + (on ? 14 + 6 * (float) Math.sin(time * 6) : 0);
+            ui.enter(i);
+            c.save();
+            c.rotate((on ? time * 40 : 0) + i * 70, x, y);
+            ui.icon(as.ring[i & 1], x, y, size, col);
+            ui.icon(as.ring[(i + 1) & 1], x, y, size * 0.86f, Pal.alpha(col, 0.55f));
+            c.restore();
+            ui.icon(Data.EVO_ICO[i], x, y, 62, col);
+            ui.leave();
+            if (ui.hit(x - 92, y - 92, 184, 184)) evoSel = i;
+        }
+        float ty = cy + R + 150;
+        if (evoSel < 0) {
+            ui.text("Tes étoiles sont au niveau 7.", VW / 2, ty + 30, 30, Ui.WHITE, Ui.CENTER, Ui.BOLD);
+            ui.text("Touche un anneau pour découvrir son pouvoir.", VW / 2, ty + 84, 26, Ui.PALE, Ui.CENTER, Ui.BODY);
+        } else {
+            String[] d = Data.EVO_DESC[evoSel];
+            ui.text(Data.EVO[evoSel], VW / 2, ty, 52, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            ui.text(d[0], VW / 2, ty + 64, ui.fit(d[0], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
+            ui.text(d[1], VW / 2, ty + 104, ui.fit(d[1], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
+            ui.text(d[2], VW / 2, ty + 152, 27, Ui.BLUE, Ui.CENTER, Ui.BOLD);
+            ui.text(d[3], VW / 2, ty + 192, 27, Ui.RED, Ui.CENTER, Ui.BOLD);
+        }
+        float by = Math.min(VH - 130, ty + 280);
+        ui.text("Apprendre", VW / 2, by + 52, 60, evoSel < 0 ? Ui.DIM : Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        if (evoSel >= 0) ui.rule(260, by + 70, 200, 5, Data.EVO_COL[evoSel]);
+        if (ui.hit(180, by - 10, 360, 100) && evoSel >= 0) {
+            g.chooseEvo(evoSel);
+            evoSel = -1;
             stateT = time;
         }
     }
@@ -1247,6 +1318,7 @@ public class GameView extends View {
         // sorts, avec leur niveau
         int ns = 0, np = 0;
         for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
+        if (g.star > 0) ns++;
         for (int i = 0; i < Data.N_PASSIVE; i++) if (g.pas[i] > 0) np++;
         float ry = y + 166 * u, next = pauseRow("Sorts", ry, u, ns);
         float step = Math.min(64f, 540f / Math.max(1, ns)), x = VW / 2 - step * ns / 2;
@@ -1255,6 +1327,10 @@ public class GameView extends View {
             ui.icon(icSp[i], x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
             if (i < Data.N_BASE) ui.text(String.valueOf(g.sp[i]), x + step / 2 + 20, ry + 92 * u, 20, Ui.TEAL, Ui.CENTER, Ui.TITLE);
             x += step;
+        }
+        if (g.star > 0) {
+            ui.icon("ui_star", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.LUMIERE]);
+            ui.text(String.valueOf(g.star), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         }
         ry = next;
         next = pauseRow("Passifs", ry, u, np);

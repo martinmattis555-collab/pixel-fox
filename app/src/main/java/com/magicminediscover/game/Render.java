@@ -205,6 +205,32 @@ final class Render {
             }
         }
 
+        // etoiles gardiennes (et le rayon de l'astre veilleur)
+        int ns = g.starCount();
+        if (ns > 0) {
+            float big = g.starEvo == 1 ? 2f : 1f;
+            if (g.starEvo == 1 && g.beamLife > 0) {
+                float sx = g.starX(0), sy = g.starY(0), dx = g.beamX - sx, dy = g.beamY - sy;
+                float len = (float) Math.sqrt(dx * dx + dy * dy), ang = (float) Math.toDegrees(Math.atan2(dy, dx));
+                tint(pa, Pal.ELEM + Data.LUMIERE, 0.8f);
+                spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 26 + 6 * (float) Math.sin(t * 40), ang, pa);
+                tint(pa, Pal.WHITE, 0.9f);
+                spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 9, ang, pa);
+                spr(c, as.glow, g.beamX, g.beamY, 70, 70, 0, pa);
+            }
+            for (int k = 0; k < ns; k++) {
+                float sx = g.starX(k), sy = g.starY(k), s = (40 + 5 * (float) Math.sin(t * 5 + k)) * big;
+                tint(pa, Pal.GOLD, 0.6f);
+                spr(c, as.glow, sx, sy, s * 2.4f, s * 2.4f, 0, pa);
+                tint(pb, Pal.INK, 1);
+                spr(c, as.star, sx, sy, s + 12, s + 12, t * 90 + k * 40, pb);
+                tint(pb, Pal.GOLD, 1);
+                spr(c, as.star, sx, sy, s, s, t * 90 + k * 40, pb);
+                tint(pb, Pal.WHITE, 1);
+                spr(c, as.star, sx, sy, s * 0.45f, s * 0.45f, t * 90 + k * 40, pb);
+            }
+        }
+
         // projectiles du joueur
         for (int i = 0; i < g.shots.size(); i++) {
             Game.Shot s = g.shots.get(i);
@@ -229,6 +255,12 @@ final class Render {
                     spr(c, as.shard, s.x, s.y, 44, 16, ang, pb);
                     tint(pb, Pal.LIGHT + Data.GLACE, 1);
                     spr(c, as.shard, s.x, s.y, 36, 11, ang, pb);
+                    break;
+                case 3:
+                    tint(pa, Pal.ELEM + Data.LUMIERE, 0.9f);
+                    spr(c, as.streak, s.x, s.y, s.pierce > 0 ? 70 : 44, s.pierce > 0 ? 16 : 11, ang, pa);
+                    tint(pb, Pal.LIGHT + Data.LUMIERE, 1);
+                    spr(c, as.star, s.x, s.y, s.pierce > 0 ? 28 : 20, s.pierce > 0 ? 28 : 20, t * 500, pb);
                     break;
                 default:
                     tint(pb, Pal.INK, 1);

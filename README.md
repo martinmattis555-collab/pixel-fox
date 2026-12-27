@@ -10,6 +10,7 @@ Tu incarnes un mage face à des vagues de monstres sans fin : glisse le doigt po
 - **Cycle jour/nuit et météo** (pluie, orage, cendres, sable, neige)
 - **Recherche ADN** : un arbre de 28 talents permanents, payés en points ADN
 - **6 mages**, **14 reliques** à équiper, une boutique, un wiki intégré
+- **Étoiles gardiennes** : un sort à 7 niveaux qui s'éveille en trois pouvoirs au choix
 - **28 artefacts** de quatre raretés : chaque coffre en propose trois, à garder jusqu'à la fin de la partie
 - **Interface peinte à la main** : panneaux noirs aux bords déchirés, boutons en coups de pinceau, icônes à la craie
 - Sons et musique synthétisés

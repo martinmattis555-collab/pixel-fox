@@ -186,6 +186,23 @@ final class Data {
     static int talentCost(int i, int rank) { return TALENT_BASE[i] * (rank + 1); }
 
     // ------------------------------------------------------------ reliques
+    // ---- etoiles gardiennes : sort a part, jusqu'au niveau 7, ou l'on choisit un eveil parmi trois
+    static final int STAR_MAX = 7;
+    static final String STAR = "Étoiles gardiennes";
+    static final String[] EVO = {"Astre veilleur", "Constellation", "Supernova"};
+    static final String[][] EVO_DESC = {
+            {"Toutes les étoiles fusionnent en un astre au-dessus de ta tête.", "Son rayon brûle sans arrêt l'ennemi le plus proche.", "Dégâts en continu, sans temps mort", "Une seule cible à la fois"},
+            {"Les six étoiles restent autour de toi et tirent chacune à leur tour.", "Chaque tir traverse plusieurs ennemis.", "Dégâts des tirs ×2,5", "Un seul tir à la fois"},
+            {"Les étoiles tirent comme avant, puis s'écartent toutes ensemble.", "Elles explosent en cercle autour de toi.", "Grande explosion toutes les 4,5 s", "Pas de tir pendant qu'elles s'écartent"}};
+    static final int[] EVO_COL = {0xFFFFE2A6, 0xFF53E6CF, 0xFFFF7FB0};
+    static final String[] EVO_ICO = {"ui_sun", "ui_star", "sp1"};
+
+    static String starText(int lv) {
+        if (lv <= 1) return "Une étoile tourne autour de toi et tire sur l'ennemi le plus proche.";
+        if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
+        return "+1 étoile  ·  Dégâts +2";
+    }
+
     // ---- artefacts : bonus choisis dans les coffres, valables jusqu'a la fin de la partie
     static final int N_ART = 28;
     static final String[] ART = {"Pierre à aiguiser", "Plume légère", "Fer à cheval", "Métronome", "Écaille de tortue", "Champignon rouge", "Boussole", "Longue-vue",
