@@ -288,7 +288,11 @@ public final class Pc {
         panel.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
-                key(e.getKeyCode(), true);
+                // saisie du pseudo : les touches ecrivent au lieu de deplacer le mage
+                int code = e.getKeyCode();
+                char ch = code == KeyEvent.VK_BACK_SPACE ? '\b' : code == KeyEvent.VK_ENTER ? '\n' : e.getKeyChar();
+                if (code != KeyEvent.VK_ESCAPE && code != KeyEvent.VK_F11 && ch != KeyEvent.CHAR_UNDEFINED && view.typeKey(ch)) return;
+                key(code, true);
             }
 
             @Override

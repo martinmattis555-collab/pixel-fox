@@ -16,6 +16,9 @@ final class Save {
     boolean stick, numbers, shake;
     /** Volumes de 0 a 100 (0 = coupe), et nombre de points ADN deja achetes (leur prix monte a chaque achat). */
     int musicVol, soundVol, adnBought;
+    /** Pseudo du multijoueur (vide tant qu'il n'a pas ete choisi) et derniere difficulte choisie. */
+    String pseudo = "";
+    int mpDiff = 1;
 
     Save(SharedPreferences prefs) {
         p = prefs;
@@ -64,6 +67,8 @@ final class Save {
         musicVol = p.getInt("musicVol", p.getInt("music", 1) == 1 ? 100 : 0);
         soundVol = p.getInt("soundVol", p.getInt("sound", 1) == 1 ? 100 : 0);
         adnBought = p.getInt("adnBought", 0);
+        pseudo = p.getString("pseudo", "");
+        mpDiff = Math.max(0, Math.min(2, p.getInt("mpDiff", 1)));
         stick = p.getInt("stick2", 1) == 1;
         numbers = p.getInt("numbers", 1) == 1;
         shake = p.getInt("shake2", 1) == 1;
@@ -83,6 +88,7 @@ final class Save {
                 .putInt("musicVol", musicVol).putInt("soundVol", soundVol).putInt("adnBought", adnBought).putInt("stick2", stick ? 1 : 0)
                 .putInt("numbers", numbers ? 1 : 0).putInt("shake2", shake ? 1 : 0)
                 .putString("talent", str(talent)).putString("equip", str(equip)).putString("clsXp", str(clsXp))
+                .putString("pseudo", pseudo).putInt("mpDiff", mpDiff)
                 .putString("bestT", str(best)).putString("bossKills", str(bossKills)).putString("seen", str(seen))
                 .apply();
     }

@@ -40,6 +40,14 @@ public class Harness {
         ImageIO.write(screen.im, "png", new File("shots/" + name + ".png"));
     }
 
+    /** Laisse passer du vrai temps (reseau) en continuant de dessiner. */
+    static void netWait(int n) throws Exception {
+        for (int i = 0; i < n; i++) {
+            frame(0.016f);
+            Thread.sleep(10);
+        }
+    }
+
     static void tap(float x, float y) {
         v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, x * v.sc, y * v.sc));
         v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, x * v.sc, y * v.sc));
@@ -278,13 +286,86 @@ public class Harness {
             shot("revive");
             return;
         }
+        if (mode.equals("multi")) {
+            // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
+            v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
+            v.sv.pseudo = "";
+            frame(0.016f);
+            shot("m0_accueil");
+            tap(360, VH - 254);
+            System.out.println("ecran multijoueur : " + (v.screen == GameView.MULTI));
+            shot("m1_clavier");
+            float ky = Math.max(400, VH - 620);
+            String[] rows = {"1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN-_"};
+            for (char ch : "MARTIN5".toCharArray()) {
+                for (int r = 0; r < 4; r++) {
+                    int i = rows[r].indexOf(ch);
+                    if (i >= 0) tap((720 - rows[r].length() * 66) / 2f + i * 66 + 33, ky + r * 88 + 40);
+                }
+            }
+            tap(190, ky + 4 * 88 + 50);
+            tap(530, ky + 4 * 88 + 50);
+            System.out.println("pseudo saisi (MARTIN5 moins un efface) : " + v.sv.pseudo);
+            netWait(200);
+            System.out.println("connecte : " + (v.lobby != null && v.lobby.online()) + ", pseudo confirme : " + (v.lobby == null ? "" : v.lobby.pseudo));
+            shot("m2_salon");
+            Lobby lea = new Lobby(v.lobbyUrl, "Léa"), tom = new Lobby(v.lobbyUrl, "Tom");
+            for (int i = 0; i < 100; i++) { lea.update(0.016f); tom.update(0.016f); Thread.sleep(10); }
+            lea.create(2, 1);
+            for (int i = 0; i < 60; i++) { lea.update(0.016f); Thread.sleep(10); }
+            v.lobby.refresh();
+            netWait(80);
+            System.out.println("parties vues : " + v.lobby.rooms.size() + (v.lobby.rooms.isEmpty() ? "" : " (" + v.lobby.rooms.get(0).name + ", " + v.lobby.rooms.get(0).players + "/4)"));
+            shot("m3_liste");
+            tap(300, 640);
+            netWait(80);
+            for (int i = 0; i < 30; i++) lea.update(0.016f);
+            System.out.println("entre dans la partie de Léa : " + v.lobby.inRoom() + ", place " + v.lobby.slot + ", hote ? " + v.lobby.isHost() + ", vu par Léa : " + java.util.Arrays.toString(lea.names));
+            shot("m4_salle");
+            tap(586, 770);
+            netWait(60);
+            System.out.println("un invite ne peut pas changer la difficulte : " + (v.lobby.diff == 2));
+            float by = Math.max(688 + 44 + 96 + 70, VH - 200);
+            tap(360, by + 138);
+            netWait(60);
+            System.out.println("quitte : " + !v.lobby.inRoom());
+            lea.leave();
+            for (int i = 0; i < 30; i++) { lea.update(0.016f); Thread.sleep(10); }
+            tap(130, 336);
+            tap(360, 436);
+            netWait(80);
+            System.out.println("cree sa partie : " + v.lobby.inRoom() + ", hote ? " + v.lobby.isHost() + ", code " + v.lobby.code + ", difficulte " + v.lobby.diff);
+            lea.join(v.lobby.code);
+            tom.join(v.lobby.code.toLowerCase());
+            for (int i = 0; i < 60; i++) { lea.update(0.016f); tom.update(0.016f); Thread.sleep(10); }
+            netWait(60);
+            tap(586, 770);
+            netWait(60);
+            for (int i = 0; i < 30; i++) { lea.update(0.016f); tom.update(0.016f); Thread.sleep(5); }
+            System.out.println("joueurs : " + java.util.Arrays.toString(v.lobby.names) + ", difficulte changee par l'hote et vue par Léa : " + v.lobby.diff + " / " + lea.diff);
+            shot("m5_hote");
+            tap(360, by + 40);
+            shotNow("m6_lancer", 6);
+            v.onBack();
+            for (int i = 0; i < 60; i++) { lea.update(0.016f); frame(0.016f); Thread.sleep(10); }
+            System.out.println("l'hote quitte : hote hors partie " + !v.lobby.inRoom() + ", Léa hors partie " + !lea.inRoom() + " (" + lea.error + ")");
+            v.onBack();
+            System.out.println("retour accueil : " + (v.screen == GameView.HOME) + ", connexion fermee : " + (v.lobby == null));
+            // serveur injoignable
+            v.lobbyUrl = "ws://127.0.0.1:1/";
+            tap(360, VH - 254);
+            netWait(60);
+            System.out.println("serveur injoignable : " + v.lobby.error);
+            shot("m7_erreur");
+            System.exit(0);
+        }
         if (mode.equals("flow")) {
             // enchainement d'une partie avec de vrais appuis : accueil, royaume, joystick, pause, abandon, rejouer
             frame(0.016f);
             v.updateAvailable = true;
             shot("home_update");
             v.updateAvailable = false;
-            tap(360, VH - 280);
+            tap(360, VH - 370);
             tap(360, 146 + 222 + 100);
             shotNow("toast", 2);
             System.out.println("royaume verrouille touche : ecran=" + v.screen + " (1 = toujours sur les royaumes)");
@@ -400,7 +481,7 @@ public class Harness {
             System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
             // retour, pause, abandon
             v.onBack();
-            tap(360, VH - 280);
+            tap(360, VH - 370);
             tap(360, 240);
             System.out.println("ecran=" + v.screen + " etat=" + v.g.state);
             for (int i = 0; i < 120; i++) frame(0.016f);
@@ -413,7 +494,7 @@ public class Harness {
             tap(500, VH / 2 + 310);
             System.out.println("apres Accueil : ecran=" + v.screen);
             // ecran de niveau : Relancer, Repos, puis choix d'une carte, avec de vrais appuis
-            tap(360, VH - 280);
+            tap(360, VH - 370);
             tap(360, 240);
             Game g = v.g;
             for (int round = 0; round < 3; round++) {
@@ -464,7 +545,7 @@ public class Harness {
         v.sv.talent[6] = 4;
         v.sv.adn = 7;
         v.sv.clsXp[0] = 800;
-        tap(360, VH - 280);
+        tap(360, VH - 370);
         shot("realms");
         tap(54, 58);
         tap(100, VH - 110);
@@ -504,7 +585,7 @@ public class Harness {
         v.sv.cls = a.length > 4 ? Integer.parseInt(a[4]) : 0;
         v.sv.classes = 63;
         v.sv.realmsOpen = 5;
-        tap(360, VH - 280);
+        tap(360, VH - 370);
         v.g.start(realm);
         v.screen = GameView.PLAY;
         sim(12, true);

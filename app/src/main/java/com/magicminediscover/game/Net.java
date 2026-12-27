@@ -105,17 +105,31 @@ final class Net {
             URI u = URI.create(url);
             boolean tls = "wss".equals(u.getScheme());
             int port = u.getPort() > 0 ? u.getPort() : tls ? 443 : 80;
-            Socket s;
-            if (tls) {
-                s = SSLSocketFactory.getDefault().createSocket();
-            } else {
-                s = new Socket();
-            }
+            Socket s = new Socket();
             sock = s;
             // le serveur gratuit met jusqu'a une minute a se reveiller
             s.connect(new InetSocketAddress(u.getHost(), port), 75000);
             s.setTcpNoDelay(true);
             s.setSoTimeout(75000);
+            if (tls) {
+                javax.net.ssl.SSLSocket ss = (javax.net.ssl.SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(s, u.getHost(), port, true);
+                // le certificat doit etre celui du serveur demande, pas seulement un certificat valable
+                boolean checked = false;
+                try {
+                    javax.net.ssl.SSLParameters sp = ss.getSSLParameters();
+                    sp.setEndpointIdentificationAlgorithm("HTTPS");
+                    ss.setSSLParameters(sp);
+                    checked = true;
+                } catch (Throwable old) {
+                    // anciens Android : verification faite juste apres, a la main
+                }
+                ss.startHandshake();
+                if (!checked && !javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(u.getHost(), ss.getSession())) {
+                    throw new java.io.IOException("certificat");
+                }
+                s = ss;
+                sock = s;
+            }
             final OutputStream os = s.getOutputStream();
             InputStream is = s.getInputStream();
             byte[] kb = new byte[16];

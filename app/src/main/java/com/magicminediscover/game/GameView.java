@@ -13,7 +13,7 @@ import java.util.Arrays;
 
 /** Magic MineDiscover : boucle du jeu, commandes tactiles et tous les ecrans. */
 public class GameView extends View {
-    static final int HOME = 0, REALMS = 1, SHOP = 2, LAB = 3, CHARS = 4, WIKI = 5, OPTS = 6, PLAY = 7;
+    static final int HOME = 0, REALMS = 1, SHOP = 2, LAB = 3, CHARS = 4, WIKI = 5, OPTS = 6, PLAY = 7, MULTI = 8;
     static final float VW = 720f;
     private static final String[] WIKI_TAB = {"Guide", "Sorts", "Fusions", "Bestiaire", "Reliques", "Artefacts"};
     private static final String[] QUALITY = {"Auto", "Haute", "Basse"};
@@ -55,6 +55,12 @@ public class GameView extends View {
     private float stateT;
     private float guideH = 1300;
     private int evoSel = -1;
+    /** Multijoueur : connexion au salon, clavier du pseudo ouvert ou non, texte en cours de saisie. */
+    Lobby lobby;
+    /** Adresse du serveur (remplacee pendant les essais). */
+    String lobbyUrl = Lobby.URL;
+    private boolean typing;
+    private String typed = "";
     private final int[] numV = {-1, -1, -1};
     private final String[] numS = {"", "", ""};
 
@@ -122,6 +128,10 @@ public class GameView extends View {
             else if (g.state == Game.RUN) paused = !paused;
         } else if (pickSlot >= 0) {
             pickSlot = -1;
+        } else if (screen == MULTI && typing && sv.pseudo.length() >= 2) {
+            typing = false;
+        } else if (screen == MULTI && lobby != null && lobby.inRoom()) {
+            lobby.leave();
         } else {
             go(HOME);
         }
@@ -156,6 +166,11 @@ public class GameView extends View {
     }
 
     private void go(int s) {
+        if (s != MULTI && lobby != null) {
+            lobby.close();
+            lobby = null;
+        }
+        typing = false;
         screen = s;
         fadeT = 0.22f;
         scroll = 0;
@@ -330,6 +345,7 @@ public class GameView extends View {
             case CHARS: chars(); break;
             case WIKI: wiki(); break;
             case OPTS: opts(); break;
+            case MULTI: multi(dt); break;
             default: play(canvas); break;
         }
         ui.a = 1f;
@@ -439,7 +455,7 @@ public class GameView extends View {
         ui.stroke(70, 234, 580, 84, Pal.alpha(Ui.INK, 0.9f));
         ui.text("MAGIC", VW / 2, 212, ui.fit("MAGIC", 112, 420, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
         ui.text("MineDiscover", VW / 2, 306, ui.fit("MineDiscover", 92, 580, Ui.TITLE), accent, Ui.CENTER, Ui.TITLE);
-        float playY = VH - 352;
+        float playY = VH - 440;
         float top = 344;
         if (updateAvailable) {
             if (ui.button(updateLabel, 130, 356, 460, 60, Ui.GREEN_D, ui.fit(updateLabel, 32, 400, Ui.TITLE))) {
@@ -476,6 +492,15 @@ public class GameView extends View {
         c.restore();
         if (ui.hit(40, playY, 640, 132)) {
             go(REALMS);
+            return;
+        }
+        ui.stroke(60, VH - 296, 600, 84, Ui.INK);
+        ui.stroke(68, VH - 292, 584, 76, 0xFF3B6FB0);
+        ui.textO("MULTIJOUEUR", VW / 2, VH - 236, 50, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.text("4", 600, VH - 240, 40, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.icon("ui_hat", 120, VH - 254, 56, Ui.WHITE);
+        if (ui.hit(60, VH - 296, 600, 84)) {
+            go(MULTI);
             return;
         }
         String[] lab = {"Boutique", "ADN", "Persos", "Wiki"};
@@ -1013,6 +1038,204 @@ public class GameView extends View {
         String ver = ctx instanceof MainActivity ? ((MainActivity) ctx).versionLabel() : "test";
         ui.text("Version " + ver + "  ·  " + Math.round(fps) + " images/s", VW / 2, y + 40, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
         ui.text("Polices Protest Revolution et Kalam (licence OFL)", VW / 2, y + 72, 20, Ui.DIM, Ui.CENTER, Ui.BODY);
+    }
+
+    // ------------------------------------------------------------------ multijoueur
+
+    private static final String[] KEYS = {"1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN-_"};
+
+    /** Touche du clavier de l'ordinateur pendant la saisie du pseudo (version PC). Renvoie vrai si elle a servi. */
+    boolean typeKey(char ch) {
+        if (!typing) return false;
+        if (ch == '\b') {
+            if (typed.length() > 0) typed = typed.substring(0, typed.length() - 1);
+        } else if (ch == '\n') {
+            endTyping();
+        } else if ((Character.isLetterOrDigit(ch) || ch == '-' || ch == '_' || ch == ' ') && typed.length() < 12) {
+            typed += ch;
+        }
+        return true;
+    }
+
+    private void endTyping() {
+        String t = typed.trim();
+        if (t.length() < 2) {
+            say("2 lettres au minimum");
+            au.play(Audio.ERROR);
+            return;
+        }
+        typing = false;
+        sv.pseudo = t;
+        sv.save();
+        if (lobby == null) lobby = new Lobby(lobbyUrl, t);
+        else lobby.setPseudo(t);
+    }
+
+    /** Clavier a l'ecran pour choisir son pseudo (2 a 12 caracteres). */
+    private void keyboard() {
+        ui.text("Choisis ton pseudo", VW / 2, 200, 44, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.text("Les autres joueurs le verront.", VW / 2, 240, 25, Ui.GREY, Ui.CENTER, Ui.BODY);
+        ui.panel(90, 268, 540, 96, Ui.TEAL);
+        boolean blink = (int) (time * 2) % 2 == 0;
+        ui.text(typed + (blink && typed.length() < 12 ? "_" : ""), VW / 2, 334, 52, Ui.TEAL, Ui.CENTER, Ui.TITLE);
+        float y = Math.max(400, VH - 620);
+        for (int r = 0; r < KEYS.length; r++) {
+            String row = KEYS[r];
+            float kw = 66, x0 = (VW - row.length() * kw) / 2;
+            for (int i = 0; i < row.length(); i++) {
+                float x = x0 + i * kw;
+                ui.panel(x + 2, y + 2, kw - 4, 80);
+                ui.text(row.substring(i, i + 1), x + kw / 2, y + 56, 38, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+                if (ui.hit(x, y, kw, 84)) typeKey(row.charAt(i));
+            }
+            y += 88;
+        }
+        if (ui.dark("Effacer", 40, y + 10, 300, 80, Ui.RED, 34)) typeKey('\b');
+        if (ui.button("Valider", 380, y + 10, 300, 80, Ui.BTN, 38)) endTyping();
+    }
+
+    private void multi(float dt) {
+        header("Multijoueur");
+        if (!typing && sv.pseudo.length() < 2) {
+            typing = true;
+            typed = "";
+        }
+        if (typing) {
+            keyboard();
+            return;
+        }
+        if (lobby == null) lobby = new Lobby(lobbyUrl, sv.pseudo);
+        Lobby lb = lobby;
+        lb.update(dt);
+        if (lb.inRoom()) {
+            room(lb);
+            return;
+        }
+        float y = 144;
+        ui.panel(24, y, 672, 92);
+        ui.text("Pseudo", 50, y + 38, 24, Ui.GREY, Ui.LEFT, Ui.BODY);
+        ui.text(lb.pseudo, 50, y + 76, 38, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.text("Changer", 672, y + 60, 30, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
+        if (ui.hit(24, y, 672, 92)) {
+            typing = true;
+            typed = lb.pseudo;
+            return;
+        }
+        y += 110;
+        if (!lb.online()) {
+            ui.panel(24, y, 672, 300);
+            if (lb.connecting()) {
+                String dots = "...".substring(0, 1 + (int) (time * 2) % 3);
+                ui.text("Connexion au serveur" + dots, VW / 2, y + 100, 40, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+                ui.wrap("Si personne n'a joué depuis un moment, le serveur dort : il lui faut jusqu'à une minute pour se réveiller.", 70, y + 150, 580, 26, Ui.GREY, Ui.BODY);
+            } else {
+                ui.text(lb.error.length() > 0 ? lb.error : "Pas de connexion.", VW / 2, y + 90, ui.fit(lb.error, 36, 620, Ui.TITLE), Ui.RED, Ui.CENTER, Ui.TITLE);
+                ui.text("Vérifie ta connexion Internet.", VW / 2, y + 132, 26, Ui.GREY, Ui.CENTER, Ui.BODY);
+                if (ui.button("Réessayer", 180, y + 180, 360, 80, Ui.BTN, 38)) lb.connect();
+            }
+            return;
+        }
+        // creation : difficulte puis bouton
+        ui.text("Difficulté de ta partie", 40, y + 28, 28, Ui.PALE, Ui.LEFT, Ui.TITLE);
+        y += 44;
+        for (int i = 0; i < 3; i++) {
+            float x = 24 + i * 226;
+            boolean on = sv.mpDiff == i;
+            if (on) ui.panel(x, y, 220, 76, Lobby.DIFF_COL[i]);
+            else ui.panel(x, y, 220, 76);
+            ui.text(Lobby.DIFF[i], x + 110, y + 51, 32, on ? Lobby.DIFF_COL[i] : Ui.GREY, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(x, y, 220, 76)) {
+                sv.mpDiff = i;
+                sv.save();
+            }
+        }
+        y += 92;
+        if (ui.button("Créer une partie", 40, y, 640, 92, Ui.BTN, 46)) {
+            lb.error = "";
+            lb.create(sv.mpDiff, sv.realm);
+        }
+        y += 116;
+        ui.rule(40, y, 640, 4, Ui.DIM);
+        y += 22;
+        ui.text("Parties ouvertes", 40, y + 30, 34, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+        ui.text("Actualiser", 680, y + 28, 28, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
+        if (ui.hit(480, y - 10, 220, 60)) lb.refresh();
+        y += 56;
+        if (lb.error.length() > 0) {
+            ui.text(lb.error, VW / 2, y + 26, ui.fit(lb.error, 28, 660, Ui.TITLE), Ui.RED, Ui.CENTER, Ui.TITLE);
+            y += 48;
+        }
+        float y0 = y;
+        ui.scrollBegin(y0, VH - y0, VW, scroll);
+        if (lb.rooms.isEmpty()) {
+            ui.text(lb.listed ? "Aucune partie pour l'instant." : "Recherche...", VW / 2, y + 70, 32, Ui.GREY, Ui.CENTER, Ui.TITLE);
+            if (lb.listed) ui.text("Crée la tienne : les autres joueurs la verront ici.", VW / 2, y + 108, 25, Ui.DIM, Ui.CENTER, Ui.BODY);
+            y += 140;
+        }
+        for (int i = 0; i < lb.rooms.size(); i++) {
+            Lobby.Room r = lb.rooms.get(i);
+            ui.panel(24, y, 672, 112);
+            ui.text(r.name, 50, y + 50, ui.fit(r.name, 36, 430, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            ui.text(Lobby.DIFF[r.diff] + "  ·  " + Data.REALM[r.realm], 50, y + 88, 25, Lobby.DIFF_COL[r.diff], Ui.LEFT, Ui.BODY);
+            ui.text(r.players + "/" + Lobby.MAX, 560, y + 54, 40, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+            ui.stroke(574, y + 24, 108, 64, Ui.BTN);
+            ui.text("Entrer", 628, y + 67, 30, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(24, y, 672, 112)) {
+                lb.error = "";
+                lb.join(r.code);
+            }
+            y += 124;
+        }
+        endScroll(y + 10, VH);
+    }
+
+    /** Salle d'attente d'une partie : les quatre places, la difficulte, le depart. */
+    private void room(Lobby lb) {
+        float y = 144;
+        ui.text(lb.name, VW / 2, y + 44, ui.fit(lb.name, 50, 660, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.text("Code " + lb.code + "  ·  " + Data.REALM[lb.realm], VW / 2, y + 84, 27, Ui.GREY, Ui.CENTER, Ui.BODY);
+        y += 112;
+        for (int i = 0; i < Lobby.MAX; i++) {
+            String n = lb.names[i];
+            boolean here = n.length() > 0;
+            ui.enter(i);
+            if (i == lb.slot) ui.panel(24, y, 672, 96, Ui.TEAL);
+            else ui.panel(24, y, 672, 96);
+            ui.icon("ui_hat", 78, y + 48, 60, here ? Data.CLASS_COL[i % Data.N_CLASS] : Ui.OFF);
+            ui.text(here ? n : "Place libre", 128, y + 62, 38, here ? Ui.WHITE : Ui.DIM, Ui.LEFT, Ui.TITLE);
+            if (here && i == lb.host) ui.text("Hôte", 672, y + 60, 30, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+            else if (here && i == lb.slot) ui.text("Toi", 672, y + 60, 30, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
+            ui.leave();
+            y += 106;
+        }
+        y += 8;
+        ui.text(lb.isHost() ? "Difficulté (touche pour changer)" : "Difficulté choisie par l'hôte", 40, y + 28, 27, Ui.PALE, Ui.LEFT, Ui.TITLE);
+        y += 44;
+        for (int i = 0; i < 3; i++) {
+            float x = 24 + i * 226;
+            boolean on = lb.diff == i;
+            if (on) ui.panel(x, y, 220, 76, Lobby.DIFF_COL[i]);
+            else ui.panel(x, y, 220, 76);
+            ui.text(Lobby.DIFF[i], x + 110, y + 51, 32, on ? Lobby.DIFF_COL[i] : Ui.DIM, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(x, y, 220, 76) && lb.isHost() && !on) {
+                sv.mpDiff = i;
+                sv.save();
+                lb.set(i, lb.realm);
+            }
+        }
+        y += 96;
+        ui.wrap("Plus il y a de joueurs, plus les monstres sont nombreux et solides.", 40, y + 22, 640, 24, Ui.GREY, Ui.BODY);
+        float by = Math.max(y + 70, VH - 200);
+        if (lb.isHost()) {
+            if (ui.button("Lancer la partie", 40, by, 640, 88, Ui.BTN, 44)) {
+                say("Bientôt : prochaine mise à jour");
+                au.play(Audio.ERROR);
+            }
+        } else {
+            String dots = "...".substring(0, 1 + (int) (time * 2) % 3);
+            ui.text("En attente de l'hôte" + dots, VW / 2, by + 56, 36, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        }
+        if (ui.dark("Quitter la partie", 140, by + 104, 440, 68, Ui.RED, 30)) lb.leave();
     }
 
     // ------------------------------------------------------------------ partie

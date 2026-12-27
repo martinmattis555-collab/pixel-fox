@@ -71,9 +71,10 @@ Polices [Kalam](https://fonts.google.com/specimen/Kalam) et [Protest Revolution]
 sous licence SIL Open Font License (textes dans `app/src/main/assets/licenses`).
 Tous les dessins, sons et musiques sont originaux et générés par les scripts de ce dépôt.
 
-## Multijoueur (en préparation)
+## Multijoueur (salon prêt, jeu à plusieurs en préparation)
 
 `server/` contient le serveur relais (Node.js, sans dépendance) : liste des parties ouvertes, 4 joueurs par partie,
 relais des messages entre l'hôte et les joueurs. `render.yaml` le déploie sur l'offre gratuite de Render.
 Essai local : `PORT=18123 node server/server.js`, puis `tools/net/NetTest.java` (trois clients réels).
-Côté jeu, `Net.java` est le client WebSocket ; le mode multijoueur lui-même n'est pas encore branché.
+Côté jeu : `Net.java` (client WebSocket), `Lobby.java` (salon) et l'écran Multijoueur (pseudo, créer ou rejoindre une partie, difficulté).
+Essai du salon avec de vrais appuis : `tools/sim/run.sh multi 720 1600` (serveur local lancé). Le jeu à plusieurs lui-même reste à faire.
