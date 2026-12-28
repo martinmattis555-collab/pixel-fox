@@ -483,7 +483,16 @@ public class Harness {
             g.rollChoices();
             for (int i = 0; i < 40; i++) frame(0.016f);
             shot("n_fusion_rang");
-            float y0 = (VH - (210 + g.nChoice * 222 + 196)) / 2, rowY = y0 + 210 + g.nChoice * 222;
+            tap(360, VH - 48);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("n_livre");
+            System.out.println("bouton Voir les fusions : etat du jeu " + g.state + " (1 = choix toujours ouvert)");
+            tap(360, 60);
+            int rows = Data.FUSION.length;
+            float rhh = Math.max(112, Math.min(150, (VH - 300) / rows)), yb = Math.max(20, (VH - (150 + rows * (rhh + 10) + 90)) / 2) + 134 + rows * (rhh + 10);
+            tap(360, Math.min(VH - 86, yb + 8) + 35);
+            for (int i = 0; i < 30; i++) frame(0.016f);
+            float y0 = (VH - 80 - (210 + g.nChoice * 222 + 196)) / 2, rowY = y0 + 210 + g.nChoice * 222;
             System.out.println("deux sorts au max : fusions pretes=" + g.nFusion + ", cartes=" + g.nChoice + ", pouvoirs=" + g.powers());
             tap(668 - 92 + 44, rowY + 48);
             for (int i = 0; i < 40; i++) frame(0.016f);
@@ -671,7 +680,9 @@ public class Harness {
             for (int i = 0; i < 20; i++) { g.inv = 1; g.joyX = g.joyY = 0; g.update(0.0166f); }
             frame(0.001f);
             shot("a_entree");
-            for (int i = 0; i < 200; i++) bot(g, 0.0166f, true);
+            int n0 = g.enemies.size(), maxN = n0;
+            for (int i = 0; i < 900; i++) { bot(g, 0.0166f, true); maxN = Math.max(maxN, g.enemies.size()); }
+            System.out.println("15 s de combat : monstres " + n0 + " au debut, " + g.enemies.size() + " a la fin, jamais plus de " + maxN);
             frame(0.001f);
             shot("a_combat");
             // hors du cercle : la vie doit baisser
@@ -712,6 +723,18 @@ public class Harness {
             System.out.println("artefacts : " + before + " -> " + g.artCount);
             for (int i = 0; i < 12000 && g.state != Game.DEAD; i++) bot(g, 0.0166f, true);
             System.out.println("suite de la partie : " + Data.clock((int) g.time) + ", phase " + g.arena + ", boss vaincus " + g.bossCount);
+            System.exit(0);
+        }
+        if (mode.equals("cultist")) {
+            Game g = v.g;
+            g.start(2);
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            g.enemies.clear();
+            Game.Enemy c = g.spawn(14, g.px + 250, g.py, false);
+            c.cd = 0.1f;
+            int most = 0;
+            for (int i = 0; i < 120; i++) { g.inv = 1; g.joyX = g.joyY = 0; g.update(0.0166f); most = Math.max(most, g.eshots.size()); }
+            System.out.println("cultiste : boules tirees d'un coup = " + most);
             System.exit(0);
         }
         if (mode.equals("multi")) {
@@ -826,11 +849,11 @@ public class Harness {
             float t0 = g.time;
             for (int i = 0; i < 30; i++) frame(0.016f);
             System.out.println("temps fige pendant la pause : " + (g.time == t0));
-            tap(360, VH / 2 + 313);
+            tap(360, VH / 2 + 273);
             System.out.println("apres Reprendre : pause=" + v.paused);
             v.onBack();
             for (int i = 0; i < 40; i++) frame(0.016f);
-            tap(360, VH / 2 + 403);
+            tap(360, VH / 2 + 363);
             for (int i = 0; i < 40; i++) frame(0.016f);
             System.out.println("apres Abandonner : etat=" + g.state + " (2 = fin de partie)");
             shot("flow_over");
@@ -935,7 +958,7 @@ public class Harness {
             v.onBack();
             for (int i = 0; i < 40; i++) frame(0.016f);
             shot("ui_pause");
-            tap(360, VH / 2 + 403);
+            tap(360, VH / 2 + 363);
             for (int i = 0; i < 40; i++) frame(0.016f);
             System.out.println("apres abandon : etat=" + v.g.state + " ecran=" + v.screen);
             tap(500, VH / 2 + 310);
@@ -948,7 +971,7 @@ public class Harness {
                 while (g.state != Game.LEVELUP && g.state != Game.DEAD && g.time < 400) bot(g, 0.0166f, true);
                 for (int i = 0; i < 40; i++) frame(0.016f);
                 int n = g.nChoice;
-                float y = Math.max(30, (VH - (210 + n * 222 + 90)) / 2) + 210;
+                float y = Math.max(8, (VH - 80 - (210 + n * 222 + 90)) / 2) + 210;
                 float yb = y + n * 222 + 6 + 33;
                 int sum = 0;
                 for (int q : g.sp) sum += q;

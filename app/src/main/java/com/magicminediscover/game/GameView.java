@@ -60,6 +60,8 @@ public class GameView extends View {
     private int realmView = -1, fuseSel = -1;
     /** Question « reprendre la partie ? » ouverte sur l'accueil ; delai avant la prochaine sauvegarde de la partie. */
     private boolean resumeAsk;
+    /** Livre des fusions ouvert par-dessus la pause ou le choix de niveau. */
+    private boolean fusionBook;
     private float runSaveT;
     /** Multijoueur : connexion au salon, clavier du pseudo ouvert ou non, texte en cours de saisie. */
     Lobby lobby;
@@ -1402,6 +1404,11 @@ public class GameView extends View {
             ui.textO("À terre", VW / 2, VH * 0.4f, 84, Ui.RED, Ui.CENTER, Ui.TITLE);
             ui.textO("Retour près d'un équipier dans " + Math.max(1, (int) Math.ceil(g.downT)) + " s", VW / 2, VH * 0.4f + 52, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         }
+        if (fusionBook && (g.state == Game.LEVELUP || (paused && g.state == Game.RUN))) {
+            fusionBook();
+            return;
+        }
+        fusionBook = false;
         if (g.state == Game.LEVELUP) levelUp();
         else if (g.state == Game.CHEST) chest();
         else if (g.state == Game.EVOLVE) evolve();
@@ -1488,13 +1495,19 @@ public class GameView extends View {
             return;
         }
         float head = 210, gap = 26, foot = g.nFusion > 0 ? 196 : 90, ch = 196;
-        if (head + n * (ch + gap) + foot > VH - 24) {
+        // 80 unites restent libres en bas pour le bouton des fusions
+        if (head + n * (ch + gap) + foot > VH - 104) {
             head = 168;
             gap = 14;
-            ch = Math.max(128f, Math.min(196f, (VH - 24 - head - foot - n * gap) / n));
+            ch = Math.max(128f, Math.min(196f, (VH - 104 - head - foot - n * gap) / n));
         }
         float u = ch / 196f, ts = Math.max(0.82f, u), hs = head / 210f;
-        float y = Math.max(8, (VH - (head + n * (ch + gap) + foot)) / 2);
+        float y = Math.max(8, (VH - 80 - (head + n * (ch + gap) + foot)) / 2);
+        if (ui.dark("Voir les fusions", 200, VH - 78, 320, 60, Ui.GOLD, 30)) {
+            fusionBook = true;
+            stateT = time;
+            return;
+        }
         c.save();
         c.rotate(time * 8, VW / 2, VH / 2);
         ui.icon(as.circle, VW / 2, VH / 2, 900, Pal.alpha(Ui.TEAL, 0.12f));
@@ -1619,6 +1632,44 @@ public class GameView extends View {
             stateT = time;
         } else if (rest) {
             g.rest();
+            stateT = time;
+        }
+    }
+
+    /** Livre des fusions, consultable en pleine partie : chaque fusion, ses deux sorts et ou tu en es. */
+    private void fusionBook() {
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.9f));
+        int n = Data.FUSION.length;
+        float rh = Math.max(112, Math.min(150, (VH - 300) / n)), y = Math.max(20, (VH - (150 + n * (rh + 10) + 90)) / 2);
+        ui.textO("Fusions", VW / 2, y + 66, 68, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text("Monte les deux sorts au niveau 7 : la fusion les remplace.", VW / 2, y + 108, ui.fit("Monte les deux sorts au niveau 7 : la fusion les remplace.", 25, 660, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
+        y += 134;
+        for (int k = 0; k < n; k++) {
+            int[] f = Data.FUSION[k];
+            boolean have = g.sp[f[0]] > 0, ready = !have && g.sp[f[1]] >= Data.SPELL_MAX && g.sp[f[2]] >= Data.SPELL_MAX;
+            ui.enter(k);
+            if (have || ready) ui.panel(24, y, 672, rh, Ui.GOLD);
+            else ui.panel(24, y, 672, rh);
+            ui.icon("sp" + f[0], 84, y + rh / 2, Math.min(86, rh - 30), have || ready ? Ui.GOLD : Ui.GREY);
+            String name = Data.SPELL[f[0]];
+            ui.text(name, 144, y + 44, ui.fit(name, 34, 360, Ui.TITLE), have || ready ? Ui.GOLD : Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            if (have) ui.text("Obtenue", 672, y + 42, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+            else if (ready) ui.text("Prête", 672, y + 42, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+            for (int j = 1; j <= 2; j++) {
+                float x = j == 1 ? 144 : 420;
+                int lv = g.sp[f[j]];
+                int col = lv >= Data.SPELL_MAX ? Ui.GREEN : lv > 0 ? Ui.WHITE : Ui.GREY;
+                ui.icon("sp" + f[j], x + 18, y + rh - 38, 40, lv > 0 ? Data.ELEM_COL[Data.SPELL_ELEM[f[j]]] : Ui.GREY);
+                String sn = Data.SPELL[f[j]];
+                ui.text(sn, x + 44, y + rh - 42, ui.fit(sn, 23, 200, Ui.BODY), col, Ui.LEFT, Ui.BODY);
+                ui.text(lv + "/" + Data.SPELL_MAX, x + 44, y + rh - 16, 22, col, Ui.LEFT, Ui.TITLE);
+            }
+            ui.text("+", 396, y + rh - 28, 30, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.leave();
+            y += rh + 10;
+        }
+        if (ui.button("Retour", 210, Math.min(VH - 86, y + 8), 300, 70, Ui.BTN, 38)) {
+            fusionBook = false;
             stateT = time;
         }
     }
@@ -1766,8 +1817,13 @@ public class GameView extends View {
     /** Pause : tout ce que le mage possede (sorts, passifs, artefacts) et ses statistiques du moment. */
     private void pause() {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
-        float u = Math.min(1f, (VH - 24) / 920f);
-        float y = VH / 2 - 460 * u;
+        float u = Math.min(1f, (VH - 104) / 920f);
+        float y = (VH - 80) / 2 - 460 * u;
+        if (ui.dark("Voir les fusions", 200, VH - 78, 320, 60, Ui.GOLD, 30)) {
+            fusionBook = true;
+            stateT = time;
+            return;
+        }
         ui.panel(40, y, 640, 920 * u);
         ui.text("Pause", VW / 2, y + 86 * u, 80 * Math.max(0.8f, u), Ui.WHITE, Ui.CENTER, Ui.TITLE);
         ui.rule(250, y + 102 * u, 220, 6, Ui.TEAL);

@@ -817,6 +817,9 @@ final class Game {
     }
 
     private void spawning(float dt) {
+        // arene : tant que le boss est la (entree et combat), aucun renfort n'arrive et aucun evenement ne se declenche
+        boolean duel = arena == 1 || arena == 2;
+        if (duel) spawnT = Math.max(spawnT, 0.5f);
         spawnT -= dt;
         int cap = Math.min(320, 50 + (int) (time * 0.9f));
         if (spawnT <= 0) {
@@ -857,7 +860,7 @@ final class Game {
             au.play(Audio.BOSS, 1f);
             shake = 0.5f;
         }
-        eventT -= dt;
+        if (!duel && arena != 3) eventT -= dt;
         if (eventT <= 0) {
             eventT = 42 + rnd.nextFloat() * 10;
             event();
@@ -1668,8 +1671,8 @@ final class Game {
                     if (e.cd <= 0 && d < (e.beh == Data.B_RANGED3 ? 360 : 440)) {
                         double a = Math.atan2(tpy - 26 - (e.y - e.r), dx);
                         if (e.beh == Data.B_RANGED3) {
-                            // mage a trois boules : tirs plus lents, plus espaces et moins douloureux qu'avant
-                            for (int k = -1; k <= 1; k++) eshot(e.x, e.y - e.r, a + k * 0.30, 130, e.dmg * rm * 0.6f, Data.EN_ELEM[e.type]);
+                            // cultiste : une seule boule, lente
+                            eshot(e.x, e.y - e.r, a, 130, e.dmg * rm * 0.6f, Data.EN_ELEM[e.type]);
                             e.cd = 5.2f + rnd.nextFloat() * 1.5f;
                         } else {
                             eshot(e.x, e.y - e.r, a, 190, e.dmg * rm, Data.EN_ELEM[e.type]);

@@ -125,7 +125,7 @@ final class Data {
     static final String[] ENEMY_DESC = {"Lente et fragile.", "Rapide, arrive en nuée.", "Guerrier mort-vivant.", "Lente mais résistante.",
             "Flotte en zigzag.", "Lance des boules de feu.", "Charge par bonds.", "Explose en mourant.", "Ralentit au contact.",
             "Très résistant.", "Tire des orbes d'ombre.", "Laisse un nuage de spores.", "Charge avec son épée.", "Chasse en meute.",
-            "Tire trois traits d'ombre.", "Brute très solide qui fonce au contact.",
+            "Tire un trait d'ombre.", "Brute très solide qui fonce au contact.",
             "Boss de la Forêt d'encre.", "Boss des Sables du temple.", "Boss des Terres corrompues.", "Boss de la Cour des runes.", "Boss des Monts gelés."};
     /** pv, vitesse, degats, rayon, xp, comportement, taille affichee, vole(0/1). */
     static final float[][] EN = {
