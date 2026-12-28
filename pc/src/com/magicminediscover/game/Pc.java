@@ -313,6 +313,7 @@ public final class Pc {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                view.saveRun();
                 view.onAppDestroy();
                 System.exit(0);
             }

@@ -134,6 +134,9 @@ final class Game {
     /** Partie sans limite de temps (vrai) ou classique de 12 minutes (faux) ; victoire en classique. */
     boolean endless = true, won;
     private boolean cleared;
+    /** Cases de la carte deja garnies de cristaux (un cristal pose par defaut dans une partie des cases). */
+    private final java.util.HashSet<Long> seeded = new java.util.HashSet<Long>();
+    private float seedT;
     Mp mp;
     int diff = 1;
     boolean down;
@@ -177,6 +180,8 @@ final class Game {
         down = false;
         won = false;
         cleared = false;
+        seeded.clear();
+        seedT = 0;
         nFusion = 0;
         frozen = false;
         realm = realmIndex;
@@ -1502,9 +1507,12 @@ final class Game {
         float xpv = d[4] * (e.elite ? 5 : 1) * (night > 0.5f ? 1.2f : 1f);
         // cristaux rares : un jaune vaut le double d'un bleu, un blanc le triple
         int roll = rnd.nextInt(1000), tier = roll < 25 ? 2 : roll < 95 ? 1 : 0;
-        int before = picks.size();
-        pick(PK_XP, e.x, e.y, xpv * (tier + 1));
-        if (picks.size() > before) picks.get(picks.size() - 1).tier = tier;
+        // un monstre ordinaire ne laisse un cristal qu'environ une fois sur trois ; elites et boss toujours
+        if (e.boss || e.elite || rnd.nextInt(100) < 35) {
+            int before = picks.size();
+            pick(PK_XP, e.x, e.y, xpv * (tier + 1));
+            if (picks.size() > before) picks.get(picks.size() - 1).tier = tier;
+        }
         burst(e.x, e.y - e.r, e.boss ? 40 : 6, 60, e.boss ? 480 : 220, 0.45f, e.boss ? 34 : 16, 4, Assets.DOT, Pal.INK, false, 380, 1.2f);
         if (rnd.nextInt(3) == 0 || e.boss || e.elite) decal(D_SPLAT, e.x, e.y, e.r * 2.2f, 6, Pal.INK);
         au.play(Audio.DIE, 0.4f);
@@ -1555,8 +1563,8 @@ final class Game {
         }
         int r = rnd.nextInt(1000);
         if (r < 110) pick(PK_COIN, e.x + 10, e.y + 4, d[4] >= 9 ? 4 : 1);
-        else if (r < 122) pick(PK_HEART, e.x + 10, e.y + 4, 20);
-        else if (r < 126) pick(PK_MAGNET, e.x + 10, e.y + 4, 1);
+        else if (r < 116) pick(PK_HEART, e.x + 10, e.y + 4, 20);
+        else if (r < 118) pick(PK_MAGNET, e.x + 10, e.y + 4, 1);
     }
 
     private void updateEnemies(float dt) {
@@ -1953,6 +1961,104 @@ final class Game {
         joyX = joyY = 0;
         state = LEVELUP;
         au.play(Audio.LEVELUP, 0.9f);
+    }
+
+    /** Pose des cristaux d'experience sur les cases de la carte qui approchent du joueur pour la premiere fois. */
+    private void seedGround() {
+        final int cell = 260, reach = 4;
+        int cx = (int) Math.floor(px / cell), cy = (int) Math.floor(py / cell);
+        for (int gy = cy - reach - 1; gy <= cy + reach + 1; gy++) {
+            for (int gx = cx - reach; gx <= cx + reach; gx++) {
+                long key = ((long) gx << 32) ^ (gy & 0xFFFFFFFFL);
+                if (seeded.size() > 30000 || !seeded.add(key)) continue;
+                if (picks.size() > 300 || rnd.nextInt(100) >= 40) continue;
+                int roll = rnd.nextInt(1000), tier = roll < 15 ? 2 : roll < 65 ? 1 : 0;
+                Pick p = new Pick();
+                p.type = PK_XP;
+                p.x = gx * cell + rf(30, cell - 30);
+                p.y = gy * cell + rf(30, cell - 30);
+                p.val = (1 + time / 90f) * (tier + 1);
+                p.tier = tier;
+                picks.add(p);
+            }
+        }
+    }
+
+    /** Partie en cours, a garder pour la reprendre plus tard : le mage et sa progression, pas les monstres. */
+    String snapshot() {
+        StringBuilder b = new StringBuilder("1");
+        float[] f = {realm, endless ? 1 : 0, cls, time, level, xp, hp, kills, runCoins, runGems, earned, revives, rerolls, bossCount,
+                bossKilled ? 1 : 0, cleared ? 1 : 0, star, starEvo, ray, rayEvo, rockEvo, artCount};
+        for (float v : f) b.append(';').append(v);
+        b.append('|');
+        for (int v : sp) b.append(v).append(',');
+        b.append('|');
+        for (int v : pas) b.append(v).append(',');
+        b.append('|');
+        for (boolean v : art) b.append(v ? '1' : '0');
+        return b.toString();
+    }
+
+    /** Resume d'une partie gardee : royaume, temps (s), niveau ; null si elle est illisible. */
+    static int[] peek(String s) {
+        try {
+            String[] f = s.split("\\|")[0].split(";");
+            if (!f[0].equals("1")) return null;
+            int r = (int) Float.parseFloat(f[1]);
+            if (r < 0 || r >= Data.N_REALM) return null;
+            return new int[]{r, (int) Float.parseFloat(f[4]), (int) Float.parseFloat(f[5])};
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Reprend une partie gardee. Les monstres repartent de zero, le mage retrouve tout le reste. */
+    boolean restore(String s) {
+        try {
+            String[] part = s.split("\\|", -1), f = part[0].split(";");
+            if (!f[0].equals("1") || part.length < 4) return false;
+            float[] v = new float[f.length - 1];
+            for (int i = 0; i < v.length; i++) v[i] = Float.parseFloat(f[i + 1]);
+            int r = (int) v[0];
+            if (r < 0 || r >= Data.N_REALM || v.length < 22) return false;
+            endless = v[1] > 0;
+            start(r);
+            cls = Math.max(0, Math.min(Data.N_CLASS - 1, (int) v[2]));
+            time = Math.max(0, v[3]);
+            level = Math.max(1, (int) v[4]);
+            xp = Math.max(0, v[5]);
+            kills = (int) v[7];
+            runCoins = (int) v[8];
+            runGems = (int) v[9];
+            earned = (int) v[10];
+            revives = (int) v[11];
+            rerolls = (int) v[12];
+            bossCount = (int) v[13];
+            bossKilled = v[14] > 0;
+            cleared = v[15] > 0;
+            star = Math.max(0, Math.min(Data.STAR_MAX, (int) v[16]));
+            starEvo = Math.max(0, Math.min(3, (int) v[17]));
+            ray = Math.max(0, Math.min(Data.STAR_MAX, (int) v[18]));
+            rayEvo = Math.max(0, Math.min(3, (int) v[19]));
+            rockEvo = Math.max(0, Math.min(3, (int) v[20]));
+            artCount = (int) v[21];
+            String[] a = part[1].split(","), p = part[2].split(",");
+            for (int i = 0; i < sp.length; i++) sp[i] = i < a.length && a[i].length() > 0 ? Math.max(0, Math.min(Data.SPELL_MAX, Integer.parseInt(a[i]))) : 0;
+            for (int i = 0; i < pas.length; i++) pas[i] = i < p.length && p[i].length() > 0 ? Math.max(0, Math.min(Data.MAX_LV, Integer.parseInt(p[i]))) : 0;
+            for (int i = 0; i < art.length; i++) art[i] = i < part[3].length() && part[3].charAt(i) == '1';
+            pendingLv = 0;
+            chestQueue = 0;
+            nChoice = 0;
+            nFusion = 0;
+            state = RUN;
+            recalc();
+            hp = Math.max(1, Math.min(maxHp, v[6]));
+            inv = 3f;
+            say("Partie reprise", Pal.C[Pal.GOLD]);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** Nombre de pouvoirs differents possedes (sorts, fusions, etoiles, rayon). */
@@ -2358,6 +2464,10 @@ final class Game {
             }
         }
         world(dt);
+        if ((seedT -= dt) <= 0) {
+            seedT = 0.4f;
+            seedGround();
+        }
         if (!hinted && time > 3f) {
             hinted = true;
             say("Glisse ton doigt pour te déplacer", Pal.C[Pal.PALE]);
@@ -2433,7 +2543,10 @@ final class Game {
         newRecord = (int) time > sv.best[realm];
         if (newRecord) sv.best[realm] = (int) time;
         sv.runs++;
-        if (mp == null) sv.realm = realm;
+        if (mp == null) {
+            sv.realm = realm;
+            sv.run = "";
+        }
         sv.save();
         au.play(won ? Audio.LEGEND : Audio.GAMEOVER, 0.9f);
     }

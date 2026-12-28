@@ -58,6 +58,9 @@ public class GameView extends View {
     private int evoSel = -1;
     /** Royaume affiche sur l'ecran des royaumes ; fusion ouverte pendant un choix de niveau (-1 = aucune). */
     private int realmView = -1, fuseSel = -1;
+    /** Question « reprendre la partie ? » ouverte sur l'accueil ; delai avant la prochaine sauvegarde de la partie. */
+    private boolean resumeAsk;
+    private float runSaveT;
     /** Multijoueur : connexion au salon, clavier du pseudo ouvert ou non, texte en cours de saisie. */
     Lobby lobby;
     /** Adresse du serveur (remplacee pendant les essais). */
@@ -110,6 +113,8 @@ public class GameView extends View {
     }
 
     void onAppPause() {
+        runSaveT = 0;
+        saveRun();
         if (screen == PLAY && g.state == Game.RUN) paused = true;
         joyOn = false;
         down = false;
@@ -186,6 +191,14 @@ public class GameView extends View {
         screenT = time;
         toastT = 0;
         au.music(s == PLAY ? 1 : 0);
+    }
+
+    /** Garde la partie solo en cours pour pouvoir la reprendre si le jeu se ferme. */
+    void saveRun() {
+        runSaveT = 5f;
+        if (screen != PLAY || g.mp != null || g.state == Game.DEAD || g.time < 5) return;
+        sv.run = g.snapshot();
+        sv.save();
     }
 
     private void say(String s) {
@@ -331,6 +344,7 @@ public class GameView extends View {
             }
             if (g.mp == null) g.update(dt);
         }
+        if (screen == PLAY && g.mp == null && g.state != Game.DEAD && (runSaveT -= dt) <= 0) saveRun();
         if (screen == PLAY && g.mp != null) {
             // partie a plusieurs : le monde ne s'arrete jamais, meme en pause ou pendant un choix
             if (!playing) g.joyX = g.joyY = 0;
@@ -461,66 +475,78 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ accueil
 
+    /** Accueil : le sol du royaume en clair, une grande masse d'encre en bas et a gauche, le mage debout au bord. */
     private void home() {
-        backdrop(0.34f, 215);
         Canvas c = ui.c;
         int accent = Data.CLASS_COL[sv.cls];
-        ui.icon("ui_coin", 46, 52, 50, Ui.GOLD);
-        ui.textO(String.valueOf(sv.coins), 82, 67, 42, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-        ui.icon("ui_gem", 46, 108, 50, Ui.TEAL);
-        ui.textO(String.valueOf(sv.gems), 82, 123, 42, Ui.TEAL, Ui.LEFT, Ui.TITLE);
-        ui.icon("ui_gear", VW - 58, 58, 68);
-        if (ui.hit(VW - 116, 0, 116, 116)) go(OPTS);
-
-        ui.stroke(150, 128, 420, 92, Pal.alpha(Ui.INK, 0.9f));
-        ui.stroke(70, 234, 580, 84, Pal.alpha(Ui.INK, 0.9f));
-        ui.text("MAGIC", VW / 2, 212, ui.fit("MAGIC", 112, 420, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.text("MineDiscover", VW / 2, 306, ui.fit("MineDiscover", 92, 580, Ui.TITLE), accent, Ui.CENTER, Ui.TITLE);
-        float playY = VH - 440;
-        float top = 344;
-        if (updateAvailable) {
-            if (ui.button(updateLabel, 130, 356, 460, 60, Ui.GREEN_D, ui.fit(updateLabel, 32, 400, Ui.TITLE))) {
-                Context ctx = getContext();
-                if (ctx instanceof MainActivity) ((MainActivity) ctx).openUpdate();
-            }
-            top = 428;
-        }
-        float size = Math.min(560, (playY - 64 - top) * 0.9f);
-        float cx = VW / 2, cy = top + (playY - 76 - top) / 2 + (float) Math.sin(time * 1.6f) * 6;
-        float feet = cy + size * (Data.ANCHOR - 0.5f);
+        rd.floor(c, sv.realm, time * 10, time * 6, VW, VH);
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.08f));
+        float edge = VH - 470;
+        // le mage, sur son cercle de runes, les pieds au bord de l'encre
+        float size = Math.max(300, Math.min(620, (edge - 330) * 1.05f));
+        float cx = 452, feet = edge - 6, cy = feet - size * (Data.ANCHOR - 0.5f) + (float) Math.sin(time * 1.6f) * 5;
         c.save();
         c.scale(1f, 0.34f, cx, feet);
         c.rotate(time * 14, cx, feet);
-        ui.icon(as.circle, cx, feet, size * 1.12f, Pal.alpha(Ui.WHITE, 0.5f));
+        ui.icon(as.circle, cx, feet, size * 1.1f, Pal.alpha(Ui.INK, 0.55f));
         c.restore();
+        // masse d'encre : bord dechire en bas, puis une courbe qui remonte a gauche
+        for (int i = 0; i < 9; i++) ui.blot(i * 96 - 20, edge + 70 + 18 * (float) Math.sin(i * 1.7f), 250, Ui.INK);
+        ui.fill(0, edge + 90, VW, VH - edge - 90, Ui.INK);
+        float[] lobe = {-60, 90, 560, -90, -110, 470, -130, -310, 400, -150, -500, 330, -170, -670, 270, -190, -820, 210};
+        for (int i = 0; i < lobe.length; i += 3) ui.blot(lobe[i] + 40, edge + lobe[i + 1], lobe[i + 2] * 1.25f, Ui.INK);
         ui.image(as.get("spr/p" + sv.cls), cx, cy, size, 1f);
         for (int i = 0; i < 7; i++) {
             double a = time * 0.7 + i * 0.9;
             float x = cx + (float) Math.cos(a) * size * 0.46f, y = cy + (float) Math.sin(a * 1.4 + i) * size * 0.34f;
-            float s = 16 + 10 * (float) Math.sin(time * 3 + i * 2);
-            ui.icon(as.star, x, y, s, Pal.alpha(i % 2 == 0 ? Ui.WHITE : accent, 0.9f));
+            float sz = 16 + 10 * (float) Math.sin(time * 3 + i * 2);
+            ui.icon(as.star, x, y, sz, Pal.alpha(i % 2 == 0 ? Ui.WHITE : accent, 0.9f));
         }
-        ui.textO(Data.CLASS[sv.cls] + "  ·  maîtrise " + Data.classLevel(sv.clsXp[sv.cls]), VW / 2, playY - 30, 30, Ui.PALE, Ui.CENTER, Ui.BOLD);
-
+        // monnaies, reglages, titre
+        ui.stroke(10, 22, 250, 58, Pal.alpha(Ui.INK, 0.9f));
+        ui.stroke(10, 78, 250, 58, Pal.alpha(Ui.INK, 0.9f));
+        ui.icon("ui_coin", 46, 52, 50, Ui.GOLD);
+        ui.text(String.valueOf(sv.coins), 82, 67, 42, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        ui.icon("ui_gem", 46, 108, 50, Ui.TEAL);
+        ui.text(String.valueOf(sv.gems), 82, 123, 42, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.blot(VW - 58, 58, 112, Ui.INK);
+        ui.icon("ui_gear", VW - 58, 58, 64);
+        if (ui.hit(VW - 116, 0, 116, 116)) go(OPTS);
+        ui.stroke(352, 132, 356, 84, Pal.alpha(Ui.INK, 0.92f));
+        ui.stroke(262, 222, 446, 76, Pal.alpha(Ui.INK, 0.92f));
+        ui.text("MAGIC", 690, 206, ui.fit("MAGIC", 96, 320, Ui.TITLE), Ui.WHITE, Ui.RIGHT, Ui.TITLE);
+        ui.text("MineDiscover", 690, 284, ui.fit("MineDiscover", 72, 410, Ui.TITLE), accent, Ui.RIGHT, Ui.TITLE);
+        if (updateAvailable) {
+            if (ui.button(updateLabel, 14, 150, 330, 56, Ui.GREEN_D, ui.fit(updateLabel, 30, 290, Ui.TITLE))) {
+                Context ctx = getContext();
+                if (ctx instanceof MainActivity) ((MainActivity) ctx).openUpdate();
+            }
+        }
+        // sur l'encre : jouer, multijoueur, puis les quatre icones
+        float playY = VH - 430;
+        ui.text(Data.CLASS[sv.cls] + "  ·  maîtrise " + Data.classLevel(sv.clsXp[sv.cls]), 60, playY + 6, 28, Ui.GREY, Ui.LEFT, Ui.BOLD);
         float pulse = 1f + 0.02f * (float) Math.sin(time * 3.2f);
         c.save();
-        c.scale(pulse, pulse, VW / 2, playY + 66);
-        ui.stroke(34, playY, 652, 132, Ui.INK);
-        ui.stroke(44, playY + 4, 632, 124, Ui.BTN);
-        ui.icon("ui_star", 150, playY + 66, 64);
-        ui.icon("ui_star", VW - 150, playY + 66, 64);
-        ui.textO("JOUER", VW / 2, playY + 98, 96, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        c.scale(pulse, pulse, 60, playY + 80);
+        ui.text("JOUER", 56, playY + 108, ui.fit("JOUER", 110, 400, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
         c.restore();
-        if (ui.hit(40, playY, 640, 132)) {
-            go(REALMS);
+        ui.rule(60, playY + 124, 300, 5, accent);
+        ui.text("MULTIJOUEUR", 60, VH - 240, ui.fit("MULTIJOUEUR", 46, 330, Ui.TITLE), 0xFF7FB2F0, Ui.LEFT, Ui.TITLE);
+        ui.icon("ui_hat", 60 + ui.width("MULTIJOUEUR", ui.fit("MULTIJOUEUR", 46, 330, Ui.TITLE), Ui.TITLE) + 44, VH - 256, 44, Ui.GOLD);
+        if (resumeAsk) {
+            resumeCard();
             return;
         }
-        ui.stroke(60, VH - 296, 600, 84, Ui.INK);
-        ui.stroke(68, VH - 292, 584, 76, 0xFF3B6FB0);
-        ui.textO("MULTIJOUEUR", VW / 2, VH - 236, 50, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.text("4", 600, VH - 240, 40, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-        ui.icon("ui_hat", 120, VH - 254, 56, Ui.WHITE);
-        if (ui.hit(60, VH - 296, 600, 84)) {
+        if (ui.hit(30, playY, 460, 132)) {
+            if (Game.peek(sv.run) != null) {
+                resumeAsk = true;
+                stateT = time;
+            } else {
+                go(REALMS);
+            }
+            return;
+        }
+        if (ui.hit(30, VH - 296, 460, 84)) {
             go(MULTI);
             return;
         }
@@ -531,9 +557,8 @@ public class GameView extends View {
         for (int i = 0; i < 4; i++) {
             float x = 20 + i * 172;
             ui.enter(i);
-            ui.panel(x, rowY, 160, 172, 0xFF707C78);
-            ui.icon(ic[i], x + 80, rowY + 70, 96);
-            ui.text(lab[i], x + 80, rowY + 152, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            ui.icon(ic[i], x + 80, rowY + 66, 100);
+            ui.text(lab[i], x + 80, rowY + 150, 28, Ui.GREY, Ui.CENTER, Ui.TITLE);
             ui.leave();
             if (ui.hit(x, rowY, 160, 172)) {
                 viewCls = sv.cls;
@@ -543,6 +568,39 @@ public class GameView extends View {
     }
 
     // ------------------------------------------------------------------ royaumes
+
+    /** Une partie a ete gardee (jeu ferme en pleine partie) : la reprendre ou en commencer une autre. */
+    private void resumeCard() {
+        int[] k = Game.peek(sv.run);
+        if (k == null) {
+            resumeAsk = false;
+            return;
+        }
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
+        float y = VH / 2 - 250;
+        ui.panel(50, y, 620, 500, Ui.GOLD);
+        ui.textO("Partie en cours", VW / 2, y + 96, 60, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text(Data.REALM[k[0]], VW / 2, y + 160, 38, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.text(Data.clock(k[1]) + "  ·  niveau " + k[2], VW / 2, y + 206, 30, Ui.PALE, Ui.CENTER, Ui.TITLE);
+        ui.text("Les monstres repartent, ton mage garde tout.", VW / 2, y + 250, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        if (ui.button("Reprendre", 110, y + 290, 500, 88, Ui.BTN, 46)) {
+            resumeAsk = false;
+            if (g.restore(sv.run)) {
+                go(PLAY);
+            } else {
+                sv.run = "";
+                sv.save();
+                go(REALMS);
+            }
+            return;
+        }
+        if (ui.dark("Nouvelle partie", 160, y + 394, 400, 70, Ui.RED, 32)) {
+            resumeAsk = false;
+            sv.run = "";
+            sv.save();
+            go(REALMS);
+        }
+    }
 
     /** Royaumes : un seul a l'ecran. Nom entre deux fleches, image de la carte, barre des 12:00, description, deux boutons. */
     private void realms() {

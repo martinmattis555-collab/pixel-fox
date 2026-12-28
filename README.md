@@ -99,3 +99,10 @@ Les textes sont écrits en français dans le code. En anglais, tout texte affich
 qui lit `app/src/main/assets/lang/en.txt` (`français => anglais`). Réglage dans Paramètres ; au premier lancement, la langue
 du téléphone est utilisée (français si le téléphone est en français, anglais sinon).
 Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <liste de textes>` ; captures en anglais : `run.sh lang 720 1600`.
+
+## Butin, cristaux et reprise de partie
+
+- Un monstre ordinaire laisse un cristal d'XP 35 % du temps (élites et boss : toujours). Cœur 0,6 %, aimant 0,2 %.
+- Des cristaux sont posés d'avance sur la carte (40 % des cases de 260 unités), à mesure que le joueur avance.
+- La partie solo en cours est gardée toutes les 5 secondes et à la mise en veille (`Game.snapshot` / `restore`) :
+  le bouton JOUER propose de la reprendre. Essai : `tools/sim/run.sh save 720 1600`.

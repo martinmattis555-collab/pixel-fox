@@ -575,6 +575,67 @@ public class Harness {
             shot("en_over");
             System.exit(0);
         }
+        if (mode.equals("save")) {
+            // butin, cristaux poses sur la carte, puis sauvegarde et reprise d'une partie
+            Game g = v.g;
+            g.endless = true;
+            g.start(0);
+            v.screen = GameView.PLAY;
+            g.update(0.016f);
+            int ground = 0;
+            for (int i = 0; i < g.picks.size(); i++) if (g.picks.get(i).type == Game.PK_XP) ground++;
+            frame(0.016f);
+            shot("s_depart");
+            System.out.println("cristaux poses sur la carte au depart : " + ground);
+            int kills0 = 0, orbs = 0, hearts = 0, magnets = 0;
+            for (int n = 0; n < 4000; n++) {
+                g.picks.clear();
+                Game.Enemy e = g.spawn(0, g.px + 3000, g.py, false);
+                g.netKill(e);
+                g.removeEnemy(g.enemies.indexOf(e));
+                kills0++;
+                for (int i = 0; i < g.picks.size(); i++) {
+                    int t = g.picks.get(i).type;
+                    if (t == Game.PK_XP) orbs++;
+                    else if (t == Game.PK_HEART) hearts++;
+                    else if (t == Game.PK_MAGNET) magnets++;
+                }
+            }
+            System.out.printf("sur %d monstres : cristaux %.1f %%, coeurs %.2f %%, aimants %.2f %%%n", kills0, orbs * 100f / kills0, hearts * 100f / kills0, magnets * 100f / kills0);
+            g.start(1);
+            for (int i = 0; i < 9000; i++) bot(g, 0.0166f, true);
+            v.screen = GameView.PLAY;
+            v.saveRun();
+            String before = g.snapshot();
+            System.out.println("avant : " + Data.clock((int) g.time) + " niveau " + g.level + " vie " + (int) g.hp + "/" + (int) g.maxHp + " pouvoirs " + g.powers() + " artefacts " + g.artCount + " sauvegarde ecrite : " + (v.sv.run.length() > 0));
+            // comme si le jeu avait ete ferme : nouvel ecran, sauvegarde relue depuis le fichier
+            v = new GameView(new Context());
+            v.w = W;
+            v.h = H;
+            v.onSizeChanged(W, H, 0, 0);
+            v.sv.lang = Lang.FR;
+            Lang.set(Lang.FR);
+            for (int i = 0; i < 5; i++) frame(0.016f);
+            tap(360, VH - 370);
+            for (int i = 0; i < 30; i++) frame(0.016f);
+            shot("s_reprendre");
+            tap(360, VH / 2 - 250 + 334);
+            g = v.g;
+            String after = g.snapshot();
+            System.out.println("apres : ecran " + v.screen + " (7 = jeu) " + Data.clock((int) g.time) + " niveau " + g.level + " vie " + (int) g.hp + "/" + (int) g.maxHp + " pouvoirs " + g.powers() + " artefacts " + g.artCount + " royaume " + g.realm);
+            System.out.println("progression identique : " + before.equals(after));
+            if (!before.equals(after)) System.out.println(before + "\n" + after);
+            noUpdate = false;
+            for (int i = 0; i < 1800; i++) bot(g, 0.0166f, true);
+            System.out.println("30 s de jeu apres la reprise : sans erreur, monstres " + g.enemies.size() + ", etat " + g.state);
+            g.finish();
+            System.out.println("fin de partie : sauvegarde effacee = " + (v.sv.run.length() == 0));
+            v.screen = GameView.HOME;
+            for (int i = 0; i < 5; i++) frame(0.016f);
+            tap(360, VH - 370);
+            System.out.println("JOUER sans partie gardee : ecran " + v.screen + " (1 = royaumes)");
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
@@ -776,9 +837,13 @@ public class Harness {
             tap(660, 286);
             shot("ui_volume");
             System.out.println("reglages : musique=" + v.sv.musicVol + " % (3 appuis sur -) sons=" + v.sv.soundVol + " % (12 appuis sur - puis 1 sur +) qualite=" + v.sv.quality);
-            tap(360, 786);
+            tap(360, 776);
+            int l1 = v.sv.lang;
+            tap(360, 776);
+            System.out.println("langue : un appui -> " + Lang.NAME[l1] + ", un autre -> " + Lang.NAME[v.sv.lang]);
+            tap(360, 884);
             shot("ui_reset");
-            tap(360, 786);
+            tap(360, 884);
             System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
             // retour, pause, abandon
             v.onBack();

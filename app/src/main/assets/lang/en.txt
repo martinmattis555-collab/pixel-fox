@@ -577,3 +577,7 @@ Le serveur est plein, réessaie plus tard. => The server is full, try again late
 Le serveur ne répond pas. => The server is not responding.
 Mets le jeu à jour pour rejoindre cette partie. => Update the game to join this game.
 potions maximum => potions maximum
+Partie en cours => Game in progress
+Nouvelle partie => New game
+Les monstres repartent, ton mage garde tout. => Monsters start over, your mage keeps everything.
+Partie reprise => Game resumed
