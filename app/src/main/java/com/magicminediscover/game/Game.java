@@ -2151,7 +2151,9 @@ final class Game {
                 if (side < width + e.r) hurt(e, dmg, Data.ARCANE);
             }
         }
-        if (lasers.size() < 40) lasers.add(new float[]{x1, y1, x1 + ux * len, y1 + uy * len, life, width, life});
+        // le trait part du pourtour du mage, pas de son centre, et il est dessine bien plus fin que sa zone de degats
+        float r0 = 46;
+        if (lasers.size() < 40) lasers.add(new float[]{x1 + ux * r0, y1 + uy * r0 * 0.85f, x1 + ux * len, y1 + uy * len, life, width * 0.42f, life});
     }
 
     private void updateRay(float dt) {
