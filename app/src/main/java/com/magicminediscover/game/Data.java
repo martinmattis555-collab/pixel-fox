@@ -191,10 +191,13 @@ final class Data {
             "pa6", "ui_coin", "pa5", "pa3", "ui_dice", "ui_book", "sp9", "ui_star", "el0", "el1", "el2", "el3", "el4", "el5", "el6", "el7"};
     static final String[] TAB = {"Destruction", "Survie", "Savoir", "Pouvoirs"};
     static final int[][] TAB_NODES = {{0, 1, 3, 2, 4, 5}, {6, 7, 8, 10, 9}, {12, 13, 14, 15, 16, 17, 19}, {11, 18, 20, 21, 22, 23, 24, 25, 26, 27}};
-    /** Prix du prochain point ADN : 60 pieces au depart, puis 5 de plus a chaque point achete (plafonne a 400). */
+    /** Prix du prochain point ADN : 60 pieces au depart, 5 de plus a chaque point jusqu'a 400, puis 100 de plus a chaque point, sans plafond. */
     static int adnPrice(int bought) {
-        return Math.min(400, 60 + 5 * bought);
+        return bought <= 68 ? 60 + 5 * bought : 400 + 100 * (bought - 68);
     }
+
+    /** Couleur de chaque branche de talents. */
+    static final int[] TAB_COL = {0xFFEF5A4E, 0xFF5BD38A, 0xFF5AA9F0, 0xFFB57BFF};
 
     static int talentCost(int i, int rank) { return TALENT_BASE[i] * (rank + 1); }
 

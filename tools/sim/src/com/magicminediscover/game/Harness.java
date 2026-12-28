@@ -432,7 +432,7 @@ public class Harness {
             // ADN
             v.sv.adn = 10;
             tap(270, VH - 110);
-            tap(190, 392);
+            tap(360, 414);
             tap(360, VH - 68);
             tap(200, VH - 68);
             int t0 = v.sv.talent[Data.TAB_NODES[0][0]];
@@ -572,7 +572,7 @@ public class Harness {
             for (int k = 0; k < scr.length; k++) {
                 v.screen = scr[k];
                 for (int i = 0; i < 40; i++) frame(0.016f);
-                if (scr[k] == GameView.LAB) tap(190, 392);
+                if (scr[k] == GameView.LAB) tap(360, 414);
                 shot("en" + k);
             }
             for (int t = 1; t < 6; t++) {
@@ -895,7 +895,8 @@ public class Harness {
             for (int t = 0; t < 4; t++) {
                 tap(100 + t * 171, 260);
                 for (int k = 0; k < Data.TAB_NODES[t].length; k++) {
-                    tap(190 + (k % 2) * 340, 392 + (k / 2) * 200 + (k % 2) * 56);
+                    v.labLayout(t, 322);
+                    tap(v.labX(k), v.labY(k));
                     for (int q = 0; q < 5; q++) tap(200, VH - 62);
                 }
             }

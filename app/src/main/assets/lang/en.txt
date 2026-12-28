@@ -590,3 +590,4 @@ Voir les fusions => View fusions
 Monte les deux sorts au niveau 7 : la fusion les remplace. => Raise both spells to level 7: the fusion replaces them.
 Obtenue => Owned
 Prête => Ready
+Points ADN => DNA points
