@@ -360,6 +360,10 @@ public class Harness {
             run.accept(60);
             System.out.println("depart : ecrans " + vs[0].screen + "/" + vs[1].screen + " (7 = jeu), a plusieurs " + (vs[0].g.mp != null) + "/" + (vs[1].g.mp != null) + ", hote ? " + (vs[0].g.mp != null && vs[0].g.mp.host) + "/" + (vs[1].g.mp != null && vs[1].g.mp.host) + ", difficulte en jeu " + vs[0].g.diff + "/" + vs[1].g.diff);
             Game gh = vs[0].g, gg = vs[1].g;
+            // l'invite porte des rochers et des etoiles, l'hote des etoiles : chacun doit voir ceux de l'autre
+            gg.sp[Data.S_BOULDER] = 3;
+            gg.star = 4;
+            gh.star = 2;
             noUpdate = true;
             int next = 15, lvStops = 0;
             long t0 = System.currentTimeMillis();
@@ -403,6 +407,7 @@ public class Harness {
                             gg.mp.snaps, gh.mp.hitsIn, gh.mp.dmgIn, gh.mp.count(), gg.mp.count(), Math.hypot(gh.mp.mates[1].x - gg.px, gh.mp.mates[1].y - gg.py));
                 }
             }
+            System.out.println("effets autour de l'invite vus par l'hote : rochers niveau " + gh.mp.mates[1].rockLv + " (reel " + gg.sp[Data.S_BOULDER] + "), etoiles " + gh.mp.mates[1].star + " (reel " + gg.star + ") ; etoiles de l'hote vues par l'invite : " + gg.mp.mates[0].star + " (reel " + gh.star + ")");
             System.out.println("sorts des equipiers vus (max a la fois) : chez l'hote " + gh.mp.fxSeen + ", chez l'invite " + gg.mp.fxSeen);
             System.out.println("chute de l'invite vue : " + downSeen + ", retour en jeu : " + backSeen + ", temps reel " + (System.currentTimeMillis() - t0) / 1000 + " s, choix faits pendant que le monde continue : " + (lvStops > 0));
             run.accept(2);
@@ -463,7 +468,7 @@ public class Harness {
             }
             for (int i = 0; i < 20; i++) frame(0.016f);
             shot("n_victoire");
-            System.out.println("classique : fin a " + Data.clock((int) g.time) + ", victoire=" + g.won + ", royaumes ouverts=" + v.sv.realmsOpen + ", pouvoirs max=" + maxP + " (limite 8), niveau " + g.level);
+            System.out.println("classique : fin a " + Data.clock((int) g.time) + ", victoire=" + g.won + ", royaumes ouverts=" + v.sv.realmsOpen + ", pouvoirs max=" + maxP + " (plus de limite), niveau " + g.level);
             // infini : pas d'arret a 12:00
             g.endless = true;
             g.start(0);
@@ -498,7 +503,9 @@ public class Harness {
             tap(668 - 92 + 44, rowY + 48);
             for (int i = 0; i < 40; i++) frame(0.016f);
             shot("n_fusion_carte");
-            tap(240, Math.max(40, VH / 2 - 430) + 796);
+            tap(240, Math.max(20, VH / 2 - 470) + 330 + 250 + 274 + 44);
+            for (int i = 0; i < 25; i++) frame(0.016f);
+            shot("n_fusion_eclat");
             System.out.println("apres Fusionner : " + Data.SPELL[f[0]] + "=" + g.sp[f[0]] + ", " + Data.SPELL[f[1]] + "=" + g.sp[f[1]] + ", " + Data.SPELL[f[2]] + "=" + g.sp[f[2]] + ", etat=" + g.state + ", pouvoirs=" + g.powers());
             for (int i = 0; i < 600; i++) bot(g, 0.0166f, true);
             System.out.println("10 s de jeu avec la fusion : sans erreur, etat=" + g.state);
@@ -970,12 +977,15 @@ public class Harness {
             System.out.println("sorts des coequipiers apres un appui : " + v.sv.mateFx);
             tap(360, 776);
             tap(360, 874);
-            int l1 = v.sv.lang;
+            System.out.println("effets des coequipiers apres un appui : " + v.sv.mateAura);
             tap(360, 874);
+            tap(360, 972);
+            int l1 = v.sv.lang;
+            tap(360, 972);
             System.out.println("langue : un appui -> " + Lang.NAME[l1] + ", un autre -> " + Lang.NAME[v.sv.lang]);
-            tap(360, 982);
+            tap(360, 1080);
             shot("ui_reset");
-            tap(360, 982);
+            tap(360, 1080);
             System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
             // retour, pause, abandon
             v.onBack();

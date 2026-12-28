@@ -302,7 +302,7 @@ final class Game {
         for (int a = 0; a < Data.N_ART; a++) {
             if (!art[a]) continue;
             if (a >= 10 && a <= 17) {
-                elemMul[a - 10] += 0.35f;
+                elemMul[a - 10] += 0.20f;
                 continue;
             }
             switch (a) {
@@ -320,16 +320,30 @@ final class Game {
                 case 20: projBonus += 1; break;
                 case 21: critMul += 0.5f; break;
                 case 22: hpBase += 60; regen += 3f; break;
-                case 23: cdMul *= 0.82f; break;
+                case 23: cdMul *= 0.88f; break;
                 case 24: lifeSteal = true; dmgMul += 0.10f; break;
-                case 25: dmgMul += 0.35f; areaMul += 0.20f; break;
+                case 25: dmgMul += 0.25f; areaMul += 0.15f; break;
                 case 27: projBonus += 2; cdMul *= 0.90f; break;
                 default: break;
             }
         }
+        // les bonus qui s'empilent rapportent de moins en moins, pour que rien ne devienne abuse
+        dmgMul = 1 + soft(dmgMul - 1);
+        areaMul = 1 + soft(areaMul - 1);
+        durMul = 1 + soft(durMul - 1);
+        for (int e = 0; e < 8; e++) elemMul[e] = 1 + soft(elemMul[e] - 1);
+        float cut = 1 - cdMul;
+        cdMul = 1 - Math.min(0.5f, cut <= 0.25f ? cut : 0.25f + (cut - 0.25f) * 0.5f);
+        crit = Math.min(crit, 0.6f);
+        projBonus = Math.min(projBonus, 4);
         float old = maxHp;
         maxHp = hpBase * hpMul;
         if (old > 0 && maxHp > old) hp += maxHp - old;
+    }
+
+    /** Bonus adouci : plein jusqu'a +50 %, moitie jusqu'a +150 %, un quart au-dela. */
+    static float soft(float b) {
+        return b <= 0.5f ? b : b <= 1.5f ? 0.5f + (b - 0.5f) * 0.5f : 1f + (b - 1.5f) * 0.25f;
     }
 
     float need() {
@@ -675,7 +689,7 @@ final class Game {
 
     /** Invite : les monstres suivent les positions envoyees par l'hote ; seuls les contacts et les morts sont geres ici. */
     private void guestEnemies(float dt) {
-        float rm = Data.REALM_MUL[realm] * (1 + time / 300f);
+        float rm = Data.REALM_MUL[realm] * (1 + time / 300f + (time / 900f) * (time / 900f));
         float k = Math.min(1f, dt * 10f);
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
@@ -766,11 +780,13 @@ final class Game {
         Enemy e = freeE.isEmpty() ? new Enemy() : freeE.remove(freeE.size() - 1);
         float[] d = Data.EN[type];
         boolean bs = type >= Data.N_ENEMY;
-        float mul = Data.REALM_MUL[realm] * (1 + time / 110f + (time / 400f) * (time / 400f));
+        // la vie des monstres monte de plus en plus vite avec le temps : une partie sans fin finit toujours par devenir tres dure
+        float late = time / 720f;
+        float mul = Data.REALM_MUL[realm] * (1 + time / 110f + (time / 400f) * (time / 400f) + 5f * late * late * late);
         e.type = type;
         e.x = x;
         e.y = y;
-        e.maxHp = d[0] * (bs ? Data.REALM_MUL[realm] * (1 + bossCount * 0.9f) * (1 + time / 400f) : mul) * (elite ? 6f : 1f);
+        e.maxHp = d[0] * (bs ? Data.REALM_MUL[realm] * (1 + bossCount * 0.9f) * (1 + time / 400f + late * late * late) : mul) * (elite ? 6f : 1f);
         if (mp != null && mp.host) e.maxHp *= Mp.DIFF_HP[diff] * (1 + (bs ? 0.9f : 0.5f) * (mp.count() - 1));
         e.hp = e.last = e.maxHp;
         e.id = mp != null && mp.host ? mp.newId(e) : 0;
@@ -1596,7 +1612,7 @@ final class Game {
     }
 
     private void updateEnemies(float dt) {
-        float rm = Data.REALM_MUL[realm] * (1 + time / 300f);
+        float rm = Data.REALM_MUL[realm] * (1 + time / 300f + (time / 900f) * (time / 900f));
         float far = (float) Math.hypot(viewW, viewH) / 2f + 60;
         for (int i = enemies.size() - 1; i >= 0; i--) {
             Enemy e = enemies.get(i);
@@ -1946,7 +1962,7 @@ final class Game {
             int[] f = Data.FUSION[k];
             if (sp[f[0]] == 0 && sp[f[1]] >= Data.SPELL_MAX && sp[f[2]] >= Data.SPELL_MAX) fusion[nFusion++] = k;
         }
-        boolean room = powers() < Data.MAX_POWERS, proom = true;
+        boolean room = true, proom = true;
         for (int s = 0; s < Data.N_BASE; s++) {
             if (sp[s] > 0 && sp[s] < Data.SPELL_MAX) {
                 ids[n] = s;
@@ -2160,7 +2176,7 @@ final class Game {
         }
         sp[f[0]] = 1;
         cd[f[0]] = 0.3f;
-        say(Data.SPELL[f[0]] + " !", Pal.C[Pal.GOLD]);
+        // le nom s'affiche dans l'eclat de fusion de l'ecran de jeu
         au.play(Audio.LEGEND, 1f);
         flash = 0.4f;
         flashCol = 0xFFFFE9A8;
@@ -2169,7 +2185,7 @@ final class Game {
         else {
             nFusion = 0;
             state = RUN;
-            inv = Math.max(inv, 0.6f);
+            inv = Math.max(inv, 1.6f);
         }
     }
 

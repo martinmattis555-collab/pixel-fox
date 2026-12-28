@@ -77,8 +77,6 @@ final class Data {
             {F_JUDGMENT, S_BEAM, S_STORM}, {F_PLASMA, S_FIREBALL, S_CHAIN}, {F_AVALANCHE, S_SHARDS, S_BOULDER}};
     /** Niveau maximal : 7 pour les sorts, 5 pour les passifs. Le nombre de sorts et de passifs n'est plus limite. */
     static final int MAX_LV = 5, SPELL_MAX = 7;
-    /** Nombre maximal de pouvoirs differents dans une partie (les passifs ne comptent pas). */
-    static final int MAX_POWERS = 8;
     /** Duree d'une partie classique, en secondes : la tenir ouvre le royaume suivant. */
     static final int CLASSIC = 720;
 
@@ -240,10 +238,10 @@ final class Data {
             "Dé pipé", "Pomme d'or", "Lames jumelles", "Hache du bourreau", "Cœur de troll", "Pendule", "Croc de vampire", "Couronne du néant", "Plume de phénix", "Comète"};
     static final String[] ART_DESC = {"+12 % de dégâts.", "+10 % de vitesse.", "+8 % de chance de critique.", "−8 % de temps de recharge.", "+2 d'armure.",
             "+25 vie max et +0,5 vie/s.", "+40 % de portée de ramassage.", "+12 % de zone d'effet.", "+20 % de durée des sorts.", "+12 % d'expérience.",
-            "Feu : +35 % de dégâts.", "Glace : +35 % de dégâts.", "Foudre : +35 % de dégâts.", "Eau : +35 % de dégâts.", "Terre : +35 % de dégâts.",
-            "Ombre : +35 % de dégâts.", "Lumière : +35 % de dégâts.", "Arcane : +35 % de dégâts.", "+2 relances aux montées de niveau.", "+40 vie max et soigne toute ta vie.",
-            "+1 projectile.", "Les critiques frappent 50 % plus fort.", "+60 vie max et +3 vie/s.", "−18 % de temps de recharge.", "Vol de vie et +10 % de dégâts.",
-            "+35 % de dégâts et +20 % de zone.", "+1 résurrection.", "+2 projectiles et −10 % de recharge."};
+            "Feu : +20 % de dégâts.", "Glace : +20 % de dégâts.", "Foudre : +20 % de dégâts.", "Eau : +20 % de dégâts.", "Terre : +20 % de dégâts.",
+            "Ombre : +20 % de dégâts.", "Lumière : +20 % de dégâts.", "Arcane : +20 % de dégâts.", "+2 relances aux montées de niveau.", "+40 vie max et soigne toute ta vie.",
+            "+1 projectile.", "Les critiques frappent 50 % plus fort.", "+60 vie max et +3 vie/s.", "−12 % de temps de recharge.", "Vol de vie et +10 % de dégâts.",
+            "+25 % de dégâts et +15 % de zone.", "+1 résurrection.", "+2 projectiles et −10 % de recharge."};
     /** Rarete : 0 commun, 1 rare, 2 epique, 3 legendaire. */
     static final int[] ART_RARITY = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3};
     static final String[] RARITY = {"Commun", "Rare", "Épique", "Légendaire"};

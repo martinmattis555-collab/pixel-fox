@@ -1227,7 +1227,7 @@ public class GameView extends View {
         float y = y0 + 18;
         if (wikiTab == 0) {
             String[] t = {"Survivre", "Tu incarnes un mage face à des vagues de monstres sans fin. Glisse le doigt n'importe où pour te déplacer : tes sorts se lancent tout seuls.",
-                    "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux avoir jusqu'à 8 pouvoirs différents. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
+                    "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux apprendre autant de pouvoirs que tu veux, mais les bonus qui s'empilent rapportent de moins en moins. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
                     "Les huit éléments", "Feu : enflamme. Glace : ralentit et gèle. Foudre : frappe plus fort les ennemis trempés. Eau : trempe et repousse. Terre : étourdit et brise les ennemis gelés (dégâts doublés). Ombre : maudit (+25 % de dégâts subis). Lumière : critiques plus fréquents. Arcane : projectiles à tête chercheuse.",
                     "Sorts légendaires", "Deux sorts précis au niveau maximal (7) préparent une fusion : au niveau suivant, une rangée dorée te la propose. La prendre remplace les deux sorts. Voir l'onglet Fusions.",
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
@@ -1365,6 +1365,7 @@ public class GameView extends View {
 
     private void opts() {
         header("Paramètres");
+        ui.scrollBegin(134, VH - 134, VW, scroll);
         float y = 150;
         int was = sv.soundVol;
         sv.musicVol = volume(0, "Musique", sv.musicVol, y);
@@ -1385,6 +1386,8 @@ public class GameView extends View {
         if (toggle(5, "Qualité graphique", QUALITY[sv.quality], y)) sv.quality = (sv.quality + 1) % 3;
         y += 98;
         if (toggle(7, "Sorts des coéquipiers", onOff(sv.mateFx), y)) sv.mateFx = !sv.mateFx;
+        y += 98;
+        if (toggle(8, "Effets des coéquipiers", onOff(sv.mateAura), y)) sv.mateAura = !sv.mateAura;
         y += 98;
         if (toggle(6, "Langue", Lang.RAW + Lang.NAME[sv.lang], y)) {
             sv.lang = 1 - sv.lang;
@@ -1413,6 +1416,7 @@ public class GameView extends View {
         String ver = ctx instanceof MainActivity ? ((MainActivity) ctx).versionLabel() : "test";
         ui.text("Version " + ver + "  ·  " + Math.round(fps) + " images/s", VW / 2, y + 40, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
         ui.text("Polices Protest Revolution et Kalam (licence OFL)", VW / 2, y + 72, 20, Ui.DIM, Ui.CENTER, Ui.BODY);
+        endScroll(y + 110, VH);
     }
 
     // ------------------------------------------------------------------ multijoueur
@@ -1637,6 +1641,7 @@ public class GameView extends View {
         if (g.mp != null) {
             // les sorts des equipiers sont glisses dans les listes le temps du dessin
             g.mp.showFx = sv.mateFx;
+            g.mp.showAura = sv.mateAura;
             g.mp.ghostsIn(g);
         }
         rd.world(canvas, g, VW, VH, time);
@@ -1654,6 +1659,7 @@ public class GameView extends View {
             ui.textO("À terre", VW / 2, VH * 0.4f, 84, Ui.RED, Ui.CENTER, Ui.TITLE);
             ui.textO("Retour près d'un équipier dans " + Math.max(1, (int) Math.ceil(g.downT)) + " s", VW / 2, VH * 0.4f + 52, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         }
+        fuseFx();
         if (fusionBook && (g.state == Game.LEVELUP || (paused && g.state == Game.RUN))) {
             fusionBook();
             return;
@@ -1924,34 +1930,105 @@ public class GameView extends View {
         }
     }
 
-    /** Fusion choisie dans la rangee : ce qu'elle fait, ce qu'elle remplace, et le bouton pour la prendre. */
+    private float fuseFxT = -9;
+    private int fuseFxId;
+
+    /** Fusion choisie dans la rangee : les deux sorts tournent autour d'elle et s'y deversent ; puis le bouton pour la prendre. */
     private void fusionCard() {
         int[] f = Data.FUSION[g.fusion[fuseSel]];
-        float y = Math.max(40, VH / 2 - 430);
-        ui.panel(40, y, 640, 860, Ui.GOLD);
-        ui.text("Fusion légendaire", VW / 2, y + 76, 34, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-        ui.blot(VW / 2, y + 220, 230, Pal.alpha(Ui.GOLD, 0.25f));
-        ui.icon("sp" + f[0], VW / 2, y + 220, 190, Ui.GOLD);
-        ui.textO(Data.SPELL[f[0]], VW / 2, y + 400, ui.fit(Data.SPELL[f[0]], 70, 580, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        ui.wrap(Data.upgradeText(f[0], 1).substring(12), 80, y + 452, 560, 27, Ui.PALE, Ui.BLUE, Ui.BODY);
-        ui.rule(120, y + 560, 480, 4, Ui.DIM);
-        ui.text("Remplace tes deux sorts :", VW / 2, y + 606, 27, Ui.GREY, Ui.CENTER, Ui.BODY);
-        for (int j = 1; j <= 2; j++) {
-            float x = j == 1 ? 200 : 520;
-            ui.icon("sp" + f[j], x, y + 660, 70, Data.ELEM_COL[Data.SPELL_ELEM[f[j]]]);
-            ui.text(Data.SPELL[f[j]], x, y + 722, ui.fit(Data.SPELL[f[j]], 26, 280, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        Canvas c = ui.c;
+        float y = Math.max(20, VH / 2 - 470), cx = VW / 2, cy = y + 330;
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.6f));
+        // rayons dores qui tournent, puis deux cercles de runes en sens inverse
+        for (int k = 0; k < 12; k++) {
+            c.save();
+            c.rotate(time * 14 + k * 30, cx, cy);
+            ui.stroke(cx + 60, cy - 16, 420, 32, Pal.alpha(Ui.GOLD, 0.10f + 0.05f * (float) Math.sin(time * 3 + k)));
+            c.restore();
         }
-        ui.text("+", VW / 2, y + 676, 50, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-        if (ui.button("Fusionner", 70, y + 756, 340, 80, Ui.BTN, 42)) {
+        c.save();
+        c.rotate(time * 16, cx, cy);
+        ui.icon(as.circle, cx, cy, 560, Pal.alpha(Ui.GOLD, 0.4f));
+        c.restore();
+        c.save();
+        c.rotate(-time * 24, cx, cy);
+        ui.icon(as.circle, cx, cy, 400, Pal.alpha(Ui.TEAL, 0.3f));
+        c.restore();
+        // les deux sorts d'origine tournent autour et envoient leur energie au centre
+        for (int j = 1; j <= 2; j++) {
+            double a = time * 1.1 + j * Math.PI;
+            float px = cx + (float) Math.cos(a) * 214, py = cy + (float) Math.sin(a) * 150;
+            int ec = Data.ELEM_COL[Data.SPELL_ELEM[f[j]]];
+            for (int q = 0; q < 7; q++) {
+                float u = (time * 0.9f + q / 7f) % 1f;
+                ui.circle(px + (cx - px) * u, py + (cy - py) * u, 9 * (1 - u) + 3, Pal.alpha(ec, 0.9f - 0.5f * u));
+            }
+            ui.blot(px, py, 128, Ui.INK);
+            ui.circle(px, py, 50, ec);
+            ui.circle(px, py, 44, 0xFF15181C);
+            ui.icon("sp" + f[j], px, py, 62, ec);
+        }
+        float pulse = 1f + 0.05f * (float) Math.sin(time * 4);
+        ui.blot(cx, cy, 330 * pulse, Pal.alpha(Ui.GOLD, 0.4f));
+        ui.blot(cx, cy, 250, Ui.INK);
+        ui.circle(cx, cy, 104, Ui.GOLD);
+        ui.circle(cx, cy, 95, 0xFF15181C);
+        ui.icon("sp" + f[0], cx, cy, 150 * pulse, Ui.GOLD);
+        for (int k = 0; k < 8; k++) {
+            double a = -time * 0.8 + k * Math.PI / 4;
+            ui.icon(as.star, cx + (float) Math.cos(a) * 128, cy + (float) Math.sin(a) * 128, 16 + 6 * (float) Math.sin(time * 5 + k), Ui.GOLD);
+        }
+        // textes
+        ui.stroke(150, y + 14, 420, 70, Pal.alpha(Ui.INK, 0.92f));
+        ui.text("Fusion légendaire", cx, y + 62, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        float ty = cy + 250;
+        ui.textO(Data.SPELL[f[0]], cx, ty, ui.fit(Data.SPELL[f[0]], 74, 620, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.rule(210, ty + 16, 300, 6, Ui.GOLD);
+        ui.panel(40, ty + 36, 640, 218, Ui.GOLD);
+        float by = ui.wrap(Data.upgradeText(f[0], 1).substring(12), 70, ty + 82, 580, 27, Ui.PALE, Ui.BLUE, Ui.BODY);
+        String lose = Lang.tr("Remplace tes deux sorts :") + " " + Lang.tr(Data.SPELL[f[1]]) + " + " + Lang.tr(Data.SPELL[f[2]]);
+        ui.text(Lang.RAW + lose, cx, ty + 226, ui.fit(Lang.RAW + lose, 24, 590, Ui.BODY), Ui.GREY, Ui.CENTER, Ui.BODY);
+        if (ui.button("Fusionner", 60, ty + 274, 360, 88, Ui.BTN, 46)) {
+            fuseFxT = time;
+            fuseFxId = f[0];
             g.fuse(fuseSel);
             fuseSel = -1;
             stateT = time;
             return;
         }
-        if (ui.dark("Retour", 440, y + 756, 210, 80, Ui.WHITE, 36)) {
+        if (ui.dark("Retour", 450, ty + 282, 210, 72, Ui.WHITE, 36)) {
             fuseSel = -1;
             stateT = time;
         }
+    }
+
+    /** Eclat a l'ecran juste apres une fusion : anneau qui s'ouvre, icone qui grandit, nom de la fusion. */
+    private void fuseFx() {
+        float u = (time - fuseFxT) / 1.6f;
+        if (u < 0 || u >= 1) return;
+        float in = Math.min(1f, u * 5f), out = u > 0.7f ? 1f - (u - 0.7f) / 0.3f : 1f, a = in * out;
+        float cx = VW / 2, cy = VH * 0.42f;
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.55f * a));
+        if (u < 0.12f) ui.fill(0, 0, VW, VH, Pal.alpha(0xFFFFF0C0, 0.7f * (1 - u / 0.12f)));
+        labPaint.setStyle(Paint.Style.STROKE);
+        for (int k = 0; k < 3; k++) {
+            float r = 60 + (u * 900 + k * 120) % 900;
+            labPaint.setStrokeWidth(14 * (1 - r / 960f) + 2);
+            labPaint.setColor(Pal.alpha(Ui.GOLD, a * (1 - r / 960f)));
+            ui.c.drawCircle(cx, cy, r, labPaint);
+        }
+        for (int k = 0; k < 14; k++) {
+            ui.c.save();
+            ui.c.rotate(k * 360f / 14 + time * 30, cx, cy);
+            ui.stroke(cx + 90, cy - 12, 200 + 500 * u, 24, Pal.alpha(Ui.GOLD, 0.22f * a));
+            ui.c.restore();
+        }
+        float s = 150 + 120 * (float) Math.sqrt(u);
+        ui.blot(cx, cy, s * 1.9f, Pal.alpha(Ui.GOLD, 0.45f * a));
+        ui.blot(cx, cy, s * 1.5f, Pal.alpha(Ui.INK, a));
+        ui.icon("sp" + fuseFxId, cx, cy, s, Pal.alpha(Ui.GOLD, a));
+        ui.textO("FUSION !", cx, cy - s - 120, 84, Pal.alpha(Ui.GOLD, a), Ui.CENTER, Ui.TITLE);
+        ui.textO(Data.SPELL[fuseFxId], cx, cy + s + 60, ui.fit(Data.SPELL[fuseFxId], 64, 660, Ui.TITLE), Pal.alpha(Ui.WHITE, a), Ui.CENTER, Ui.TITLE);
     }
 
     /** Eveil des etoiles (niveau 7) : trois anneaux a la craie ; on en touche un pour le lire, puis on l'apprend. */

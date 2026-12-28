@@ -198,23 +198,13 @@ final class Render {
         }
 
         sprites(c, g, t, x0, x1, y0, y1);
-        if (g.mp != null) mates(c, g);
+        if (g.mp != null) {
+            if (g.mp.showAura) mateAuras(c, g, t);
+            mates(c, g);
+        }
         if (g.arena > 0) arena(c, g, t);
 
-        // rochers gardiens
-        int lv = g.sp[Data.S_BOULDER];
-        if (lv > 0) {
-            int n = g.rockN();
-            float rad = g.rockRad(), rs = g.rockSize();
-            for (int k = 0; k < n; k++) {
-                double a = g.orbitA + k * Math.PI * 2 / n;
-                float ox = g.px + (float) Math.cos(a) * rad, oy = g.py - 20 + (float) Math.sin(a) * rad * 0.8f;
-                tint(pb, Pal.INK, 1);
-                spr(c, as.part[Assets.CHIP], ox, oy, 38 * rs, 38 * rs, k * 50 + t * 120, pb);
-                tint(pb, Pal.ELEM + Data.TERRE, 1);
-                spr(c, as.part[Assets.CHIP], ox, oy, 29 * rs, 29 * rs, k * 50 + t * 120, pb);
-            }
-        }
+        rocksFx(c, g, t);
 
         // lasers rouges du rayon arcanique : un trait bien droit, coeur blanc, bord rouge net, halo doux.
         // Il reste a l'ecran puis s'affine jusqu'a disparaitre ; un eclat court le long du trait.
@@ -258,31 +248,7 @@ final class Render {
             }
         }
 
-        // etoiles gardiennes (et le rayon de l'astre veilleur)
-        int ns = g.starCount();
-        if (ns > 0) {
-            float big = g.starEvo == 1 ? 2f : 1f;
-            if (g.starEvo == 1 && g.beamLife > 0) {
-                float sx = g.starX(0), sy = g.starY(0), dx = g.beamX - sx, dy = g.beamY - sy;
-                float len = (float) Math.sqrt(dx * dx + dy * dy), ang = (float) Math.toDegrees(Math.atan2(dy, dx));
-                tint(pa, Pal.ELEM + Data.LUMIERE, 0.8f);
-                spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 26 + 6 * (float) Math.sin(t * 40), ang, pa);
-                tint(pa, Pal.WHITE, 0.9f);
-                spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 9, ang, pa);
-                spr(c, as.glow, g.beamX, g.beamY, 70, 70, 0, pa);
-            }
-            for (int k = 0; k < ns; k++) {
-                float sx = g.starX(k), sy = g.starY(k), s = (40 + 5 * (float) Math.sin(t * 5 + k)) * big;
-                tint(pa, Pal.GOLD, 0.6f);
-                spr(c, as.glow, sx, sy, s * 2.4f, s * 2.4f, 0, pa);
-                tint(pb, Pal.INK, 1);
-                spr(c, as.star, sx, sy, s + 12, s + 12, t * 90 + k * 40, pb);
-                tint(pb, Pal.GOLD, 1);
-                spr(c, as.star, sx, sy, s, s, t * 90 + k * 40, pb);
-                tint(pb, Pal.WHITE, 1);
-                spr(c, as.star, sx, sy, s * 0.45f, s * 0.45f, t * 90 + k * 40, pb);
-            }
-        }
+        starsFx(c, g, t);
 
         // projectiles du joueur
         for (int i = 0; i < g.shots.size(); i++) {
@@ -413,12 +379,7 @@ final class Render {
                     break;
             }
         }
-        // tempete glaciale
-        if (g.sp[Data.F_BLIZZARD] > 0) {
-            float r = Data.ST[Data.F_BLIZZARD][4] * g.areaMul;
-            tint(pb, Pal.LIGHT + Data.GLACE, 0.35f);
-            spr(c, as.ring[0], g.px, g.py, r * 2, r * 1.6f, t * 30, pb);
-        }
+        blizFx(c, g, t);
         // sanctuaire
         if (g.shrineOn) {
             int ac = Data.REALM_ACCENT[g.realm];
@@ -640,6 +601,99 @@ final class Render {
         spr(c, as.star, x, y - 150 + bob, 58, 58, t * 80, pb);
         tint(pb, Pal.GOLD, 1);
         spr(c, as.star, x, y - 150 + bob, 44, 44, t * 80, pb);
+    }
+
+    private void rocksFx(Canvas c, Game g, float t) {
+        // rochers gardiens
+        int lv = g.sp[Data.S_BOULDER];
+        if (lv > 0) {
+            int n = g.rockN();
+            float rad = g.rockRad(), rs = g.rockSize();
+            for (int k = 0; k < n; k++) {
+                double a = g.orbitA + k * Math.PI * 2 / n;
+                float ox = g.px + (float) Math.cos(a) * rad, oy = g.py - 20 + (float) Math.sin(a) * rad * 0.8f;
+                tint(pb, Pal.INK, 1);
+                spr(c, as.part[Assets.CHIP], ox, oy, 38 * rs, 38 * rs, k * 50 + t * 120, pb);
+                tint(pb, Pal.ELEM + Data.TERRE, 1);
+                spr(c, as.part[Assets.CHIP], ox, oy, 29 * rs, 29 * rs, k * 50 + t * 120, pb);
+            }
+        }
+    }
+
+    private void starsFx(Canvas c, Game g, float t) {
+        // etoiles gardiennes (et le rayon de l'astre veilleur)
+        int ns = g.starCount();
+        if (ns > 0) {
+            float big = g.starEvo == 1 ? 2f : 1f;
+            if (g.starEvo == 1 && g.beamLife > 0) {
+                float sx = g.starX(0), sy = g.starY(0), dx = g.beamX - sx, dy = g.beamY - sy;
+                float len = (float) Math.sqrt(dx * dx + dy * dy), ang = (float) Math.toDegrees(Math.atan2(dy, dx));
+                tint(pa, Pal.ELEM + Data.LUMIERE, 0.8f);
+                spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 26 + 6 * (float) Math.sin(t * 40), ang, pa);
+                tint(pa, Pal.WHITE, 0.9f);
+                spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 9, ang, pa);
+                spr(c, as.glow, g.beamX, g.beamY, 70, 70, 0, pa);
+            }
+            for (int k = 0; k < ns; k++) {
+                float sx = g.starX(k), sy = g.starY(k), s = (40 + 5 * (float) Math.sin(t * 5 + k)) * big;
+                tint(pa, Pal.GOLD, 0.6f);
+                spr(c, as.glow, sx, sy, s * 2.4f, s * 2.4f, 0, pa);
+                tint(pb, Pal.INK, 1);
+                spr(c, as.star, sx, sy, s + 12, s + 12, t * 90 + k * 40, pb);
+                tint(pb, Pal.GOLD, 1);
+                spr(c, as.star, sx, sy, s, s, t * 90 + k * 40, pb);
+                tint(pb, Pal.WHITE, 1);
+                spr(c, as.star, sx, sy, s * 0.45f, s * 0.45f, t * 90 + k * 40, pb);
+            }
+        }
+    }
+
+    private void blizFx(Canvas c, Game g, float t) {
+        if (g.sp[Data.F_BLIZZARD] > 0) {
+            float r = Data.ST[Data.F_BLIZZARD][4] * g.areaMul;
+            tint(pb, Pal.LIGHT + Data.GLACE, 0.35f);
+            spr(c, as.ring[0], g.px, g.py, r * 2, r * 1.6f, t * 30, pb);
+        }
+    }
+
+    /** Ce qui tourne autour des equipiers (rochers, etoiles, bouclier, tempete) : dessine comme pour soi, a leur place. */
+    private void mateAuras(Canvas c, Game g, float t) {
+        float px = g.px, py = g.py, area = g.areaMul, beam = g.beamLife, nova = g.novaT;
+        int rock = g.sp[Data.S_BOULDER], rockEvo = g.rockEvo, star = g.star, starEvo = g.starEvo, bliz = g.sp[Data.F_BLIZZARD], proj = g.projBonus;
+        for (Mp.Mate m : g.mp.mates) {
+            if (!m.on || !m.alive) continue;
+            g.px = m.x;
+            g.py = m.y;
+            g.areaMul = m.area;
+            g.sp[Data.S_BOULDER] = m.rockLv;
+            g.rockEvo = m.rockEvo;
+            g.projBonus = m.extraRock ? 1 : 0;
+            g.star = m.star;
+            g.starEvo = m.starEvo;
+            g.beamLife = 0;
+            g.novaT = 0;
+            g.sp[Data.F_BLIZZARD] = m.blizzard ? 1 : 0;
+            blizFx(c, g, t);
+            rocksFx(c, g, t);
+            starsFx(c, g, t);
+            if (m.shield) {
+                tint(pa, Pal.LIGHT + Data.LUMIERE, 0.2f);
+                spr(c, as.glow, m.x, m.y - 28, 130, 130, 0, pa);
+                tint(pb, Pal.LIGHT + Data.LUMIERE, 0.85f);
+                spr(c, as.ring[1], m.x, m.y - 28, 92, 100, t * 50, pb);
+            }
+        }
+        g.px = px;
+        g.py = py;
+        g.areaMul = area;
+        g.beamLife = beam;
+        g.novaT = nova;
+        g.sp[Data.S_BOULDER] = rock;
+        g.rockEvo = rockEvo;
+        g.star = star;
+        g.starEvo = starEvo;
+        g.sp[Data.F_BLIZZARD] = bliz;
+        g.projBonus = proj;
     }
 
     /** Les autres joueurs : mage, pseudo et petite barre de vie. */

@@ -113,3 +113,12 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
   le reste devient une zone noire qui blesse. Après le boss, une vague de 30 s (chaque monstre vaincu retire 0,25 s),
   puis un pilier apparaît : le rejoindre attire tout le butin et ouvre un choix d'artefact. Essai : `run.sh arena 720 1600`.
 - Multijoueur : chaque joueur envoie ses projectiles, zones et lasers ; les autres les voient (réglage « Sorts des coéquipiers »).
+
+## Équilibrage (version 2.28)
+
+- Vie des monstres : `1 + t/110 + (t/400)² + 5·(t/720)³` (× royaume) ; leurs dégâts : `1 + t/300 + (t/900)²`.
+- Plus de limite au nombre de pouvoirs. En échange, les bonus empilés sont adoucis (`Game.soft`) : pleins jusqu'à +50 %,
+  moitié jusqu'à +150 %, un quart au-delà ; recharge plafonnée à −50 % ; critique à 60 % ; +4 projectiles au plus.
+- Artefacts d'élément +20 % (au lieu de +35 %), Couronne du néant +25 % / +15 %, Pendule −12 %.
+- Multijoueur : ce qui tourne autour de chaque joueur (rochers, étoiles, bouclier, tempête) est envoyé aux autres
+  (réglage « Effets des coéquipiers »).

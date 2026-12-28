@@ -19,6 +19,10 @@ final class Mp {
         // ses sorts, pour les montrer aux autres : projectiles et zones recus, age du dernier envoi, bloc brut a relayer (hote)
         final java.util.ArrayList<Game.Shot> shots = new java.util.ArrayList<Game.Shot>();
         final java.util.ArrayList<Game.Zone> zones = new java.util.ArrayList<Game.Zone>();
+        // ce qui tourne autour de lui : niveau des rochers et leur eveil, etoiles et leur eveil, bouclier, tempete, zone
+        int rockLv, rockEvo, star, starEvo;
+        boolean shield, blizzard, extraRock;
+        float area = 1f;
         float fxAge = 9f;
         byte[] fx;
         boolean fxFresh;
@@ -36,7 +40,7 @@ final class Mp {
     boolean got;
     int snaps, hitsIn, fxSeen;
     /** Faux : les sorts des equipiers ne sont pas affiches. */
-    boolean showFx = true;
+    boolean showFx = true, showAura = true;
     private final ByteBuffer fxb = ByteBuffer.allocate(1500);
     private int addS, addZ;
     float dmgIn;
@@ -167,6 +171,10 @@ final class Mp {
             nl++;
         }
         fxb.put(at, (byte) nl);
+        // effets autour du mage
+        fxb.put((byte) g.sp[Data.S_BOULDER]).put((byte) g.rockEvo).put((byte) g.star).put((byte) g.starEvo)
+                .put((byte) ((g.sp[Data.S_SHIELD] > 0 && g.shieldUp ? 1 : 0) | (g.sp[Data.F_BLIZZARD] > 0 ? 2 : 0) | (g.projBonus > 0 ? 4 : 0)))
+                .put((byte) Math.max(0, Math.min(255, (int) (g.areaMul * 40))));
         return fxb.position();
     }
 
@@ -209,6 +217,17 @@ final class Mp {
             if (!showFx || g.lasers.size() >= 40) continue;
             boolean steady = life < 0.05f;
             g.lasers.add(new float[]{x1, y1, x2, y2, steady ? 0.13f : life, w, steady ? 0.03f : life, 1});
+        }
+        if (in.remaining() >= 6) {
+            m.rockLv = Math.min(Data.SPELL_MAX, in.get() & 255);
+            m.rockEvo = Math.min(3, in.get() & 255);
+            m.star = Math.min(Data.STAR_MAX, in.get() & 255);
+            m.starEvo = Math.min(3, in.get() & 255);
+            int f = in.get() & 255;
+            m.shield = (f & 1) != 0;
+            m.blizzard = (f & 2) != 0;
+            m.extraRock = (f & 4) != 0;
+            m.area = Math.max(0.5f, Math.min(4f, (in.get() & 255) / 40f));
         }
         m.fxAge = 0;
         fxSeen = Math.max(fxSeen, m.shots.size() + m.zones.size());
@@ -383,6 +402,8 @@ final class Mp {
             if (m.fxAge > 0.6f) {
                 m.shots.clear();
                 m.zones.clear();
+                m.rockLv = m.star = 0;
+                m.shield = m.blizzard = false;
             }
             for (int i = 0; i < m.shots.size(); i++) {
                 Game.Shot q = m.shots.get(i);
