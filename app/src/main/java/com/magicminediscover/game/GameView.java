@@ -1132,6 +1132,8 @@ public class GameView extends View {
         y += 98;
         if (toggle(5, "Qualité graphique", QUALITY[sv.quality], y)) sv.quality = (sv.quality + 1) % 3;
         y += 98;
+        if (toggle(7, "Sorts des coéquipiers", onOff(sv.mateFx), y)) sv.mateFx = !sv.mateFx;
+        y += 98;
         if (toggle(6, "Langue", Lang.RAW + Lang.NAME[sv.lang], y)) {
             sv.lang = 1 - sv.lang;
             Lang.set(sv.lang);
@@ -1380,7 +1382,13 @@ public class GameView extends View {
     // ------------------------------------------------------------------ partie
 
     private void play(Canvas canvas) {
+        if (g.mp != null) {
+            // les sorts des equipiers sont glisses dans les listes le temps du dessin
+            g.mp.showFx = sv.mateFx;
+            g.mp.ghostsIn(g);
+        }
         rd.world(canvas, g, VW, VH, time);
+        if (g.mp != null) g.mp.ghostsOut(g);
         hud();
         // court delai apres l'ouverture d'un panneau, pour ne pas choisir par accident en jouant
         int st = paused ? 9 : g.state;
@@ -1426,7 +1434,7 @@ public class GameView extends View {
             clockTxt = Data.clock(s);
         }
         if (!g.endless && g.mp == null) ui.textO("/ " + Data.clock(Data.CLASSIC), VW / 2 + 88, 90, 28, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-        ui.textO(clockTxt, VW / 2, 92, 58, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.textO(clockTxt, VW / 2, 92, 58, g.arena > 0 && g.arena < 4 ? Ui.RED : Ui.WHITE, Ui.CENTER, Ui.TITLE);
         for (int k = 0; k < 2; k++) {
             float bx = VW - 70 + k * 28;
             c.save();
@@ -1444,9 +1452,20 @@ public class GameView extends View {
             ui.icon(icPotion, VW - 54, 188, 42, Ui.RED);
             ui.textO(num(2, sv.potions + g.revives), VW - 82, 200, 30, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
         }
-        if (g.boss != null) {
-            ui.textO(Data.ENEMY[g.boss.type], VW / 2, 138, 32, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-            ui.bar(130, 146, 460, 18, g.boss.hp / g.boss.maxHp, Ui.RED);
+        if (g.boss != null || g.arena == 3) {
+            // barre du boss, puis de la vague : bandeau d'encre, crane, nom, jauge
+            boolean wave = g.boss == null;
+            int col = wave ? 0xFFB06CFF : Ui.RED;
+            String name = wave ? "Vague de monstres" : Data.ENEMY[g.boss.type];
+            float f = wave ? g.waveLeft / g.waveMax : g.boss.hp / g.boss.maxHp;
+            ui.stroke(132, 126, 500, 96, Pal.alpha(Ui.INK, 0.94f));
+            ui.blot(180, 174, 84, Ui.INK);
+            ui.icon("ui_skull", 180, 174, 58 + 4 * (float) Math.sin(time * 6f), col);
+            ui.text(name, 228, 166, ui.fit(name, 34, wave ? 300 : 380, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
+            if (wave) ui.text(Math.max(0, (int) Math.ceil(g.waveLeft)) + " s", 612, 166, 30, col, Ui.RIGHT, Ui.TITLE);
+            ui.bar(228, 180, 384, 20, Math.max(0f, Math.min(1f, f)), col);
+        } else if (g.arena == 4) {
+            ui.textO("Rejoins le pilier", VW / 2, 168, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         }
         if (g.bannerT > 0 && g.state == Game.RUN) {
             float a = Math.min(1f, g.bannerT * 2.5f);

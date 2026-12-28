@@ -16,6 +16,12 @@ final class Mp {
         int cls, level = 1;
         float x, y, nx, ny, hp = 1, anim;
         String name = "";
+        // ses sorts, pour les montrer aux autres : projectiles et zones recus, age du dernier envoi, bloc brut a relayer (hote)
+        final java.util.ArrayList<Game.Shot> shots = new java.util.ArrayList<Game.Shot>();
+        final java.util.ArrayList<Game.Zone> zones = new java.util.ArrayList<Game.Zone>();
+        float fxAge = 9f;
+        byte[] fx;
+        boolean fxFresh;
     }
 
     final Lobby lb;
@@ -28,7 +34,11 @@ final class Mp {
     private float sendT;
     /** Invite : vrai des que l'hote a envoye un premier etat du monde. */
     boolean got;
-    int snaps, hitsIn;
+    int snaps, hitsIn, fxSeen;
+    /** Faux : les sorts des equipiers ne sont pas affiches. */
+    boolean showFx = true;
+    private final ByteBuffer fxb = ByteBuffer.allocate(1500);
+    private int addS, addZ;
     float dmgIn;
 
     Mp(Lobby lobby) {
@@ -129,6 +139,100 @@ final class Mp {
         return (short) Math.max(-32000, Math.min(32000, Math.round(v)));
     }
 
+    /** Sorts du joueur local a montrer aux autres : projectiles, zones et nouveaux lasers, places par rapport a lui. */
+    private int buildFx(Game g) {
+        fxb.clear();
+        fxb.putFloat(g.px).putFloat(g.py);
+        int n = Math.min(48, g.shots.size());
+        fxb.put((byte) n);
+        for (int i = 0; i < n; i++) {
+            Game.Shot s = g.shots.get(i);
+            fxb.putShort(clamp(s.x - g.px)).putShort(clamp(s.y - g.py)).putShort(clamp(s.vx)).putShort(clamp(s.vy)).put((byte) s.kind).put((byte) s.elem).put((byte) Math.min(255, (int) s.r));
+        }
+        n = Math.min(16, g.zones.size());
+        fxb.put((byte) n);
+        for (int i = 0; i < n; i++) {
+            Game.Zone z = g.zones.get(i);
+            fxb.putShort(clamp(z.x - g.px)).putShort(clamp(z.y - g.py)).putShort((short) Math.min(30000, (int) z.r)).put((byte) z.kind).put((byte) z.elem)
+                    .put((byte) Math.max(0, Math.min(255, (int) (z.life * 10)))).put((byte) Math.max(0, Math.min(255, (int) (z.t * 10))));
+        }
+        int at = fxb.position(), nl = 0;
+        fxb.put((byte) 0);
+        for (int i = 0; i < g.lasers.size() && nl < 12; i++) {
+            float[] l = g.lasers.get(i);
+            if (l.length < 8 || l[7] != 0) continue;
+            l[7] = 1;
+            fxb.putShort(clamp(l[0] - g.px)).putShort(clamp(l[1] - g.py)).putShort(clamp(l[2] - g.px)).putShort(clamp(l[3] - g.py))
+                    .put((byte) Math.max(1, Math.min(255, (int) (l[5] * 4)))).put((byte) Math.max(0, Math.min(255, (int) (l[6] * 50))));
+            nl++;
+        }
+        fxb.put(at, (byte) nl);
+        return fxb.position();
+    }
+
+    /** Lit les sorts d'un equipier. */
+    private void readFx(Game g, Mate m, ByteBuffer in) {
+        float ox = in.getFloat(), oy = in.getFloat();
+        if (Float.isNaN(ox) || Float.isNaN(oy)) return;
+        m.shots.clear();
+        m.zones.clear();
+        int n = in.get() & 255;
+        for (int i = 0; i < n; i++) {
+            Game.Shot s = new Game.Shot();
+            s.x = ox + in.getShort();
+            s.y = oy + in.getShort();
+            s.vx = in.getShort();
+            s.vy = in.getShort();
+            s.kind = Math.min(9, in.get() & 255);
+            s.elem = Math.min(7, in.get() & 255);
+            s.r = in.get() & 255;
+            s.life = 1f;
+            if (i < 48) m.shots.add(s);
+        }
+        n = in.get() & 255;
+        for (int i = 0; i < n; i++) {
+            Game.Zone z = new Game.Zone();
+            z.x = ox + in.getShort();
+            z.y = oy + in.getShort();
+            z.r = in.getShort() & 0xFFFF;
+            z.kind = Math.min(9, in.get() & 255);
+            z.elem = Math.min(7, in.get() & 255);
+            z.life = (in.get() & 255) / 10f;
+            z.t = (in.get() & 255) / 10f;
+            z.max = z.life + z.t;
+            if (i < 16) m.zones.add(z);
+        }
+        n = in.get() & 255;
+        for (int i = 0; i < n; i++) {
+            float x1 = ox + in.getShort(), y1 = oy + in.getShort(), x2 = ox + in.getShort(), y2 = oy + in.getShort();
+            float w = (in.get() & 255) / 4f, life = (in.get() & 255) / 50f;
+            if (!showFx || g.lasers.size() >= 40) continue;
+            boolean steady = life < 0.05f;
+            g.lasers.add(new float[]{x1, y1, x2, y2, steady ? 0.13f : life, w, steady ? 0.03f : life, 1});
+        }
+        m.fxAge = 0;
+        fxSeen = Math.max(fxSeen, m.shots.size() + m.zones.size());
+    }
+
+    /** Ajoute les sorts des equipiers aux listes du jeu le temps de les dessiner. */
+    void ghostsIn(Game g) {
+        addS = addZ = 0;
+        if (!showFx) return;
+        for (Mate m : mates) {
+            if (!m.on) continue;
+            g.shots.addAll(m.shots);
+            g.zones.addAll(m.zones);
+            addS += m.shots.size();
+            addZ += m.zones.size();
+        }
+    }
+
+    void ghostsOut(Game g) {
+        for (int i = 0; i < addS; i++) g.shots.remove(g.shots.size() - 1);
+        for (int i = 0; i < addZ; i++) g.zones.remove(g.zones.size() - 1);
+        addS = addZ = 0;
+    }
+
     /** Lit les messages recus et les applique au jeu. */
     void receive(Game g) {
         roster();
@@ -182,6 +286,16 @@ final class Mp {
             if (dmg > 0) e.flash = 0.1f;
             if (st > 0 && !e.boss) e.stun = Math.max(e.stun, Math.min(6f, st / 10f));
             if (slow > 0) e.slow = Math.max(e.slow, Math.min(6f, slow / 10f));
+        }
+        if (in.remaining() >= 2) {
+            int len = in.getShort() & 0xFFFF;
+            if (len >= 11 && len <= 1500 && len <= in.remaining()) {
+                byte[] raw = new byte[len];
+                in.get(raw);
+                m.fx = raw;
+                m.fxFresh = true;
+                readFx(g, m, ByteBuffer.wrap(raw));
+            }
         }
     }
 
@@ -249,6 +363,12 @@ final class Mp {
             if (k == 1) g.netShot(a, b, c, d, dmg, elem);
             else if (k == 2) g.netHazard(a, b, c, d, dmg, elem);
         }
+        int nb = in.remaining() > 0 ? in.get() & 255 : 0;
+        for (int i = 0; i < nb; i++) {
+            int slot = in.get() & 255, len = in.getShort() & 0xFFFF, pos = in.position();
+            if (slot != me && slot < mates.length && len >= 11) readFx(g, mates[slot], in);
+            in.position(pos + len);
+        }
     }
 
     /** Envoie l'etat du monde (hote) ou celui de son mage et ses degats (invite), plusieurs fois par seconde. */
@@ -259,6 +379,21 @@ final class Mp {
             m.x += (m.nx - m.x) * k;
             m.y += (m.ny - m.y) * k;
             if (m.moving) m.anim += dt;
+            m.fxAge += dt;
+            if (m.fxAge > 0.6f) {
+                m.shots.clear();
+                m.zones.clear();
+            }
+            for (int i = 0; i < m.shots.size(); i++) {
+                Game.Shot q = m.shots.get(i);
+                q.x += q.vx * dt;
+                q.y += q.vy * dt;
+            }
+            for (int i = 0; i < m.zones.size(); i++) {
+                Game.Zone z = m.zones.get(i);
+                z.t += dt;
+                z.life = Math.max(0.01f, z.life - dt);
+            }
         }
         sendT -= dt;
         if (sendT > 0 || lb.net.state != Net.OPEN) return;
@@ -280,6 +415,8 @@ final class Mp {
                 n++;
             }
             out.putShort(at, (short) n);
+            int fl2 = buildFx(g);
+            out.putShort((short) fl2).put(fxb.array(), 0, fl2);
             lb.net.sendBin(out.array(), out.position());
             return;
         }
@@ -291,7 +428,7 @@ final class Mp {
             out.put((byte) i).put((byte) flags(m.alive, m.flip, m.moving)).put((byte) m.cls).put((byte) (m.hp * 255)).put((byte) m.level).putFloat(m.nx).putFloat(m.ny);
         }
         out.putFloat(g.px).putFloat(g.py).putFloat(g.boss != null ? g.boss.maxHp : 0f);
-        int room = (out.remaining() - ev.position() - 8) / 12;
+        int room = (out.remaining() - ev.position() - 8 - 6200) / 12;
         int n = Math.min(g.enemies.size(), room);
         out.putShort((short) n);
         for (int i = 0; i < n; i++) {
@@ -304,6 +441,19 @@ final class Mp {
         out.put(ev);
         ev.clear();
         nEv = 0;
+        // sorts de chaque joueur, pour que les autres les voient
+        int at = out.position(), nb = 1;
+        out.put((byte) 0);
+        int len = buildFx(g);
+        out.put((byte) me).putShort((short) len).put(fxb.array(), 0, len);
+        for (int i = 0; i < mates.length; i++) {
+            Mate m = mates[i];
+            if (!m.on || !m.fxFresh || m.fx == null || out.remaining() < m.fx.length + 8) continue;
+            m.fxFresh = false;
+            out.put((byte) i).putShort((short) m.fx.length).put(m.fx);
+            nb++;
+        }
+        out.put(at, (byte) nb);
         lb.net.sendBin(out.array(), out.position());
     }
 }

@@ -199,6 +199,7 @@ final class Render {
 
         sprites(c, g, t, x0, x1, y0, y1);
         if (g.mp != null) mates(c, g);
+        if (g.arena > 0) arena(c, g, t);
 
         // rochers gardiens
         int lv = g.sp[Data.S_BOULDER];
@@ -586,6 +587,59 @@ final class Render {
             pf.setColor(Pal.C[e.boss ? Pal.RED : Pal.GOLD]);
             c.drawRect(x - w / 2, top, x - w / 2 + w * Math.max(0f, e.hp / e.maxHp), top + 5, pf);
         }
+    }
+
+    /** Arene du boss : tout ce qui est hors du cercle est noir, bord anime ; puis le pilier de recompense. */
+    private void arena(Canvas c, Game g, float t) {
+        if (g.arena < 4) {
+            float r = g.arenaR, big = 3200;
+            pl.setStyle(Paint.Style.STROKE);
+            pl.setStrokeCap(Paint.Cap.BUTT);
+            pl.setStrokeWidth(big);
+            pl.setColor(0xF8080A0C);
+            c.drawCircle(g.arenaX, g.arenaY, r + big / 2, pl);
+            // bord : l'encre mord vers l'interieur, puis un filet rouge qui pulse
+            for (int i = 0; i < 6; i++) {
+                pl.setStrokeWidth(30);
+                pl.setColor(Pal.alpha(0xFF080A0C, 0.62f * (1f - i / 6f)));
+                c.drawCircle(g.arenaX, g.arenaY, r - 12 - i * 24, pl);
+            }
+            float pulse = 0.55f + 0.35f * (float) Math.sin(t * 4f);
+            pl.setStrokeWidth(5);
+            pl.setColor(Pal.alpha(g.arena == 3 ? 0xFFB06CFF : 0xFFFF3848, pulse));
+            c.drawCircle(g.arenaX, g.arenaY, r - 3, pl);
+            for (int i = 0; i < 28; i++) {
+                double a = i * Math.PI * 2 / 28 + t * 0.12;
+                float bx = g.arenaX + (float) Math.cos(a) * (r + 14), by = g.arenaY + (float) Math.sin(a) * (r + 14);
+                tint(pb, Pal.INK, 1);
+                spr(c, as.part[Assets.DOT], bx, by, 70 + 26 * (float) Math.sin(t * 2 + i * 1.3f), 70 + 26 * (float) Math.sin(t * 2 + i * 1.3f), 0, pb);
+            }
+            return;
+        }
+        // pilier : colonne d'encre gravee de runes, eclat dore au sommet, colonne de lumiere
+        float x = g.pillarX, y = g.pillarY, bob = 4 * (float) Math.sin(t * 3f);
+        tint(pa, Pal.GOLD, 0.5f + 0.2f * (float) Math.sin(t * 5f));
+        spr(c, as.glow, x, y - 4, 190, 90, 0, pa);
+        spr(c, as.streak, x, y - 250, 500, 34, 90, pa);
+        plain(pb, 0.5f);
+        spr(c, as.shadow, x, y + 2, 78, 26, 0, pb);
+        pf.setStyle(Paint.Style.FILL);
+        pf.setColor(0xFF0C0E12);
+        c.drawRect(x - 30, y - 12, x + 30, y + 6, pf);
+        c.drawRect(x - 21, y - 108, x + 21, y - 8, pf);
+        c.drawRect(x - 28, y - 122, x + 28, y - 104, pf);
+        pf.setColor(0xFF39414C);
+        c.drawRect(x - 15, y - 102, x + 15, y - 14, pf);
+        pf.setColor(0xFF4C5664);
+        c.drawRect(x - 15, y - 102, x - 3, y - 14, pf);
+        pf.setColor(Pal.alpha(0xFFFFD866, 0.75f + 0.25f * (float) Math.sin(t * 6f)));
+        for (int i = 0; i < 4; i++) c.drawRect(x - 8 + (i % 2) * 5, y - 92 + i * 20, x + 4 + (i % 2) * 5, y - 86 + i * 20, pf);
+        tint(pa, Pal.GOLD, 0.8f);
+        spr(c, as.glow, x, y - 150 + bob, 110, 110, 0, pa);
+        tint(pb, Pal.INK, 1);
+        spr(c, as.star, x, y - 150 + bob, 58, 58, t * 80, pb);
+        tint(pb, Pal.GOLD, 1);
+        spr(c, as.star, x, y - 150 + bob, 44, 44, t * 80, pb);
     }
 
     /** Les autres joueurs : mage, pseudo et petite barre de vie. */

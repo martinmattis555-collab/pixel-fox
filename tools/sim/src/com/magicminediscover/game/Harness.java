@@ -18,6 +18,7 @@ public class Harness {
     static Random r = new Random(4);
     /** Vrai : le robot ne fait que choisir et diriger, c'est l'ecran de jeu qui fait avancer la partie. */
     static boolean noUpdate;
+    static int arenaFrames;
 
     static void frame(float dt) {
         v.frame(canvas, dt);
@@ -48,6 +49,20 @@ public class Harness {
             frame(0.016f);
             Thread.sleep(10);
         }
+    }
+
+    /** Ramene le robot dans l'arene s'il en sort. */
+    static void stay(Game g) {
+        float dx = g.px - g.arenaX, dy = g.py - g.arenaY, d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (g.arena > 0 && g.arena < 4 && d > g.arenaR - 60) {
+            g.px = g.arenaX + dx / d * (g.arenaR - 60);
+            g.py = g.arenaY + dy / d * (g.arenaR - 60);
+        }
+    }
+
+    static boolean hasChest(Game g) {
+        for (int i = 0; i < g.picks.size(); i++) if (g.picks.get(i).type == Game.PK_CHEST) return true;
+        return false;
     }
 
     static void tap(float x, float y) {
@@ -131,6 +146,13 @@ public class Harness {
         if (god) {
             g.inv = 1f;
             g.hp = g.maxHp;
+        }
+        // arene de boss : le robot reste dans le cercle, et un combat qui s'eternise est abrege pour que les essais finissent
+        stay(g);
+        if (g.arena == 2 && g.boss != null) {
+            if (++arenaFrames > 1800) g.boss.hp -= g.boss.maxHp * 0.01f;
+        } else {
+            arenaFrames = 0;
         }
         if (noUpdate) return;
         g.update(dt);
@@ -381,6 +403,7 @@ public class Harness {
                             gg.mp.snaps, gh.mp.hitsIn, gh.mp.dmgIn, gh.mp.count(), gg.mp.count(), Math.hypot(gh.mp.mates[1].x - gg.px, gh.mp.mates[1].y - gg.py));
                 }
             }
+            System.out.println("sorts des equipiers vus (max a la fois) : chez l'hote " + gh.mp.fxSeen + ", chez l'invite " + gg.mp.fxSeen);
             System.out.println("chute de l'invite vue : " + downSeen + ", retour en jeu : " + backSeen + ", temps reel " + (System.currentTimeMillis() - t0) / 1000 + " s, choix faits pendant que le monde continue : " + (lvStops > 0));
             run.accept(2);
             ImageIO.write(scr[0].im, "png", new File("shots/mp_hote.png"));
@@ -636,6 +659,61 @@ public class Harness {
             System.out.println("JOUER sans partie gardee : ecran " + v.screen + " (1 = royaumes)");
             System.exit(0);
         }
+        if (mode.equals("arena")) {
+            // combat de boss en arene : chrono arrete, zone noire, vague, pilier, artefact
+            Game g = v.g;
+            g.endless = true;
+            g.start(0);
+            v.screen = GameView.PLAY;
+            while (g.arena == 0 && g.time < 200) bot(g, 0.0166f, true);
+            float t0 = g.time;
+            System.out.println("arene ouverte a " + Data.clock((int) g.time) + ", phase " + g.arena + ", boss present " + (g.boss != null));
+            for (int i = 0; i < 20; i++) { g.inv = 1; g.joyX = g.joyY = 0; g.update(0.0166f); }
+            frame(0.001f);
+            shot("a_entree");
+            for (int i = 0; i < 200; i++) bot(g, 0.0166f, true);
+            frame(0.001f);
+            shot("a_combat");
+            // hors du cercle : la vie doit baisser
+            float ox = g.px, oy = g.py;
+            g.px = g.arenaX + g.arenaR + 80;
+            g.hp = g.maxHp;
+            float hp0 = g.hp;
+            for (int i = 0; i < 120; i++) { g.joyX = g.joyY = 0; g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, false); }
+            frame(0.001f);
+            shot("a_dehors");
+            System.out.println("2 s dans la zone noire : vie " + (int) hp0 + " -> " + (int) g.hp);
+            g.px = ox;
+            g.py = oy;
+            int guard = 0;
+            while (g.arena == 2 && guard++ < 20000) { if (g.boss != null) g.boss.hp -= 12; bot(g, 0.0166f, true); stay(g); }
+            System.out.println("boss vaincu : phase " + g.arena + " (3 = vague), chrono " + Data.clock((int) g.time) + " (arrete depuis " + Data.clock((int) t0) + "), coffre au sol : " + hasChest(g));
+            float w0 = g.waveLeft;
+            int k0 = g.kills;
+            long steps = 0;
+            for (int i = 0; i < 300; i++) { bot(g, 0.0166f, true); stay(g); steps++; }
+            frame(0.001f);
+            shot("a_vague");
+            System.out.printf("vague : 5 s plus tard il reste %.1f s sur %.0f (%d monstres vaincus)%n", g.waveLeft, w0, g.kills - k0);
+            while (g.arena == 3 && steps++ < 20000) { bot(g, 0.0166f, true); stay(g); }
+            System.out.printf("vague finie en %.1f s de jeu, phase %d (4 = pilier), chrono %s%n", steps * 0.0166f, g.arena, Data.clock((int) g.time));
+            g.joyX = g.joyY = 0;
+            for (int i = 0; i < 30; i++) { g.inv = 1; g.update(0.0166f); }
+            frame(0.001f);
+            shot("a_pilier");
+            int before = g.artCount;
+            g.px = g.pillarX;
+            g.py = g.pillarY;
+            g.update(0.0166f);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("a_artefact");
+            System.out.println("sur le pilier : etat " + g.state + " (3 = choix d'artefact), phase " + g.arena + ", chrono reparti : " + (g.time > t0));
+            g.chooseArtifact(0);
+            System.out.println("artefacts : " + before + " -> " + g.artCount);
+            for (int i = 0; i < 12000 && g.state != Game.DEAD; i++) bot(g, 0.0166f, true);
+            System.out.println("suite de la partie : " + Data.clock((int) g.time) + ", phase " + g.arena + ", boss vaincus " + g.bossCount);
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
@@ -838,12 +916,15 @@ public class Harness {
             shot("ui_volume");
             System.out.println("reglages : musique=" + v.sv.musicVol + " % (3 appuis sur -) sons=" + v.sv.soundVol + " % (12 appuis sur - puis 1 sur +) qualite=" + v.sv.quality);
             tap(360, 776);
-            int l1 = v.sv.lang;
+            System.out.println("sorts des coequipiers apres un appui : " + v.sv.mateFx);
             tap(360, 776);
+            tap(360, 874);
+            int l1 = v.sv.lang;
+            tap(360, 874);
             System.out.println("langue : un appui -> " + Lang.NAME[l1] + ", un autre -> " + Lang.NAME[v.sv.lang]);
-            tap(360, 884);
+            tap(360, 982);
             shot("ui_reset");
-            tap(360, 884);
+            tap(360, 982);
             System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
             // retour, pause, abandon
             v.onBack();

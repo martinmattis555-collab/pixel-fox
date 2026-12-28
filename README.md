@@ -106,3 +106,10 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Des cristaux sont posés d'avance sur la carte (40 % des cases de 260 unités), à mesure que le joueur avance.
 - La partie solo en cours est gardée toutes les 5 secondes et à la mise en veille (`Game.snapshot` / `restore`) :
   le bouton JOUER propose de la reprendre. Essai : `tools/sim/run.sh save 720 1600`.
+
+## Arène de boss (solo) et sorts des équipiers
+
+- Toutes les 3 minutes, en solo : le chrono s'arrête, une arène ronde (rayon 900) se referme autour du joueur et tout
+  le reste devient une zone noire qui blesse. Après le boss, une vague de 30 s (chaque monstre vaincu retire 0,25 s),
+  puis un pilier apparaît : le rejoindre attire tout le butin et ouvre un choix d'artefact. Essai : `run.sh arena 720 1600`.
+- Multijoueur : chaque joueur envoie ses projectiles, zones et lasers ; les autres les voient (réglage « Sorts des coéquipiers »).

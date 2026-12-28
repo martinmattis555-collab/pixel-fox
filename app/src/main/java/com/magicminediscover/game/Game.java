@@ -137,6 +137,14 @@ final class Game {
     /** Cases de la carte deja garnies de cristaux (un cristal pose par defaut dans une partie des cases). */
     private final java.util.HashSet<Long> seeded = new java.util.HashSet<Long>();
     private float seedT;
+    /**
+     * Combat de boss en arene (solo) : 0 rien, 1 l'arene se ferme, 2 combat, 3 vague de monstres apres le boss, 4 pilier a rejoindre.
+     * Le chrono est arrete de 1 a 3. Hors du cercle, la zone noire blesse.
+     */
+    int arena;
+    float arenaX, arenaY, arenaR, arenaT, waveLeft, waveMax = 30f, pillarX, pillarY;
+    static final float ARENA_R = 900f;
+    private float arenaHurt;
     Mp mp;
     int diff = 1;
     boolean down;
@@ -182,6 +190,7 @@ final class Game {
         cleared = false;
         seeded.clear();
         seedT = 0;
+        arena = 0;
         nFusion = 0;
         frozen = false;
         realm = realmIndex;
@@ -813,6 +822,7 @@ final class Game {
         if (spawnT <= 0) {
             float iv = Math.max(0.3f, 0.9f - time / 450f);
             if (boss != null) iv *= 1.8f;
+            if (arena == 3) iv *= 0.4f;
             if (night > 0.5f) iv *= 0.85f;
             spawnT = iv;
             int n = 1 + (int) (time / 150f);
@@ -824,11 +834,25 @@ final class Game {
             }
             for (int i = 0; i < n && enemies.size() < cap; i++) spawnRing(pickType(), false);
         }
-        if (time >= bossNext && boss == null) {
+        if (time >= bossNext && boss == null && arena == 0) {
             bossNext += Data.BOSS_TIME;
             double a = rnd.nextDouble() * Math.PI * 2;
-            boss = spawn(Data.REALM_BOSS[realm], px + (float) Math.cos(a) * 520, py + (float) Math.sin(a) * 520, false);
+            float bd = mp == null ? 420 : 520;
+            boss = spawn(Data.REALM_BOSS[realm], px + (float) Math.cos(a) * bd, py + (float) Math.sin(a) * bd, false);
             boss.cd = 2.5f;
+            if (mp == null) {
+                // l'arene se referme autour du joueur ; le boss surgit, immobile le temps de son entree
+                arena = 1;
+                arenaX = px;
+                arenaY = py;
+                arenaT = 1.8f;
+                arenaR = 1500;
+                boss.stun = 1.8f;
+                boss.cd = 3.6f;
+                flash = 0.5f;
+                flashCol = 0xFFFF4050;
+                for (int k = 0; k < 3; k++) burst(boss.x, boss.y - 40, 26, 120, 520, 0.7f, 30, 6, Assets.DOT, Pal.INK, false, 0, 1.6f);
+            }
             say(Data.ENEMY[boss.type] + " approche !", Pal.C[Pal.RED]);
             au.play(Audio.BOSS, 1f);
             shake = 0.5f;
@@ -1501,6 +1525,7 @@ final class Game {
 
     private void onKill2(Enemy e) {
         kills++;
+        if (arena == 3) waveLeft -= 0.25f;
         sv.totalKills++;
         sv.seen[e.type]++;
         float[] d = Data.EN[e.type];
@@ -1532,7 +1557,7 @@ final class Game {
         if (e.boss) {
             boss = null;
             bossCount++;
-            pick(PK_CHEST, e.x, e.y, 3);
+            if (arena == 0) pick(PK_CHEST, e.x, e.y, 3);
             for (int i = 0; i < 12; i++) pick(PK_COIN, e.x + rf(-60, 60), e.y + rf(-60, 60), 5);
             pick(PK_GEM, e.x + 30, e.y, 3);
             pick(PK_GEM, e.x - 30, e.y, 2);
@@ -1963,6 +1988,59 @@ final class Game {
         au.play(Audio.LEVELUP, 0.9f);
     }
 
+    /** Arene du boss : fermeture, combat, vague de monstres, puis pilier de recompense. */
+    private void updateArena(float dt) {
+        if (arena == 1) {
+            arenaT -= dt;
+            arenaR += (ARENA_R - arenaR) * Math.min(1f, dt * 5f);
+            if (arenaT <= 0) {
+                arena = 2;
+                arenaR = ARENA_R;
+            }
+        } else if (arena == 2 && boss == null) {
+            // le boss est tombe : il faut encore tenir la vague ; chaque monstre vaincu la raccourcit
+            arena = 3;
+            waveLeft = waveMax;
+            say("Vague de monstres !", Pal.C[Pal.RED]);
+            au.play(Audio.BOSS, 0.8f);
+        } else if (arena == 3) {
+            waveLeft -= dt;
+            if (waveLeft <= 0) {
+                arena = 4;
+                double a = rnd.nextDouble() * Math.PI * 2;
+                pillarX = px + (float) Math.cos(a) * 130;
+                pillarY = py + (float) Math.sin(a) * 110;
+                burst(pillarX, pillarY - 40, 30, 80, 360, 0.8f, 26, 4, Assets.DOT, Pal.GOLD, true, -60, 1.4f);
+                flash = 0.4f;
+                flashCol = 0xFFFFE9A8;
+                shake = 0.4f;
+                say("Un pilier est apparu", Pal.C[Pal.GOLD]);
+                au.play(Audio.LEGEND, 0.9f);
+            }
+        } else if (arena == 4) {
+            float dx = px - pillarX, dy = py - pillarY;
+            if (dx * dx + dy * dy < 52 * 52) {
+                // le pilier : tout le butin au sol vient au joueur, et un artefact au choix
+                arena = 0;
+                for (int j = 0; j < picks.size(); j++) if (picks.get(j).type <= PK_GEM) picks.get(j).pulled = true;
+                burst(pillarX, pillarY - 40, 40, 100, 460, 0.8f, 28, 4, Assets.DOT, Pal.GOLD, true, -40, 1.4f);
+                au.play(Audio.LIGHT, 0.8f);
+                openChest(3);
+            }
+            return;
+        }
+        // hors du cercle : la zone noire blesse
+        float dx = px - arenaX, dy = py - arenaY;
+        arenaHurt -= dt;
+        if (dx * dx + dy * dy > arenaR * arenaR && arenaHurt <= 0 && !down) {
+            arenaHurt = 0.45f;
+            float keep = inv;
+            inv = 0;
+            hitPlayer(Math.max(4f, maxHp * 0.06f) / (mp != null ? Mp.DIFF_DMG[diff] : 1f), Data.OMBRE);
+            if (state == RUN) inv = Math.max(keep, 0f);
+        }
+    }
+
     /** Pose des cristaux d'experience sur les cases de la carte qui approchent du joueur pour la premiere fois. */
     private void seedGround() {
         final int cell = 260, reach = 4;
@@ -2153,7 +2231,7 @@ final class Game {
         }
         // le trait part du pourtour du mage, pas de son centre, et il est dessine bien plus fin que sa zone de degats
         float r0 = 46;
-        if (lasers.size() < 40) lasers.add(new float[]{x1 + ux * r0, y1 + uy * r0 * 0.85f, x1 + ux * len, y1 + uy * len, life, width * 0.42f, life});
+        if (lasers.size() < 40) lasers.add(new float[]{x1 + ux * r0, y1 + uy * r0 * 0.85f, x1 + ux * len, y1 + uy * len, life, width * 0.42f, life, 0});
     }
 
     private void updateRay(float dt) {
@@ -2450,7 +2528,8 @@ final class Game {
 
     void update(float dt) {
         if (state != RUN) return;
-        time += dt;
+        if (arena == 0 || arena == 4) time += dt;
+        if (arena != 0) updateArena(dt);
         if (mp == null && time >= Data.CLASSIC && !cleared) {
             // 12 minutes tenues : le royaume suivant s'ouvre ; en classique, c'est la victoire
             cleared = true;
