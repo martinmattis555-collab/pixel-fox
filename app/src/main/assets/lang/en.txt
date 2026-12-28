@@ -591,3 +591,4 @@ Monte les deux sorts au niveau 7 : la fusion les remplace. => Raise both spells 
 Obtenue => Owned
 Prête => Ready
 Points ADN => DNA points
+Touche un talent pour le voir. Glisse pour te déplacer, pince ou utilise + et − pour zoomer. Les bonus sont permanents. => Tap a talent to see it. Drag to move, pinch or use + and − to zoom. Bonuses are permanent.

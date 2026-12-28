@@ -152,6 +152,7 @@ public class GameView extends View {
 
     /** Molette de la souris (version PC) : fait defiler la liste affichee. */
     void wheel(float d) {
+        if (screen == LAB) labZoomTo(labZ * (d > 0 ? 0.88f : 1.14f));
         scroll += d;
     }
 
@@ -183,6 +184,11 @@ public class GameView extends View {
             lobby = null;
         }
         typing = false;
+        if (s == LAB) {
+            labPX = labPY = labTX = labTY = 0;
+            labZ = labTZ = labFit();
+            sel = -1;
+        }
         screen = s;
         fadeT = 0.22f;
         scroll = 0;
@@ -212,11 +218,23 @@ public class GameView extends View {
     public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX() / sc, y = e.getY() / sc;
         int a = e.getActionMasked();
+        if (screen == LAB && e.getPointerCount() >= 2) {
+            // deux doigts sur la carte ADN : pincer pour zoomer
+            float dx = (e.getX(0) - e.getX(1)) / sc, dy = (e.getY(0) - e.getY(1)) / sc;
+            float d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (pinch > 0 && d > 10) labZoomTo(labZ * d / pinch);
+            pinch = d;
+            moved = true;
+            lastX = x;
+            lastY = y;
+            return true;
+        }
+        pinch = 0;
         boolean playing = screen == PLAY && !paused && g.state == Game.RUN;
         if (a == MotionEvent.ACTION_DOWN) {
             down = true;
             moved = false;
-            downX = curX = x;
+            downX = curX = lastX = x;
             downY = lastY = curY = y;
             if (playing) {
                 if (x > VW - 120 && y < 140) {
@@ -234,6 +252,11 @@ public class GameView extends View {
             if (!joyOn) {
                 if (Math.abs(y - downY) > 14 || Math.abs(x - downX) > 14) moved = true;
                 if (moved) scroll -= y - lastY;
+                if (moved && screen == LAB && downY > 236 && downY < VH - 266) {
+                    labPX = labTX = Math.max(-950, Math.min(950, labPX - (x - lastX) / labZ));
+                    labPY = labTY = Math.max(-950, Math.min(950, labPY - (y - lastY) / labZ));
+                }
+                lastX = x;
                 lastY = y;
             }
         } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -744,76 +767,265 @@ public class GameView extends View {
         return r < 0 || sv.talent[r] > 0;
     }
 
-    private final float[] labX = new float[16], labY = new float[16];
+    // ---- carte ADN : tous les talents sur un seul grand arbre, autour d'un noyau ; on glisse pour se deplacer, on pince pour zoomer
+    private final float[] labX = new float[Data.N_TALENT], labY = new float[Data.N_TALENT];
+    private final int[] labBranch = new int[Data.N_TALENT], labLink = new int[Data.N_TALENT];
+    private boolean labReady;
+    private float labPX, labPY, labTX, labTY, labZ = 0.36f, labTZ = 0.36f, lastX, pinch;
+    private final Paint labPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final float LAB_R0 = 205, LAB_DR = 215;
+    private static final float[] LAB_ANGLE = {-90, 0, 90, 180};
 
-    /** Range les talents d'une branche en arbre : une rangee par profondeur, trois talents au plus par rangee. Renvoie le bas. */
-    float labLayout(int t, float y0) {
-        int[] nodes = Data.TAB_NODES[t];
-        int n = nodes.length, deep = 0;
-        int[] depth = new int[n];
-        for (int k = 0; k < n; k++) {
-            int cur = nodes[k], guard = 0;
-            while (Data.TALENT_REQ[cur] >= 0 && guard++ < 8) {
-                cur = Data.TALENT_REQ[cur];
-                depth[k]++;
-            }
-            deep = Math.max(deep, depth[k]);
+    /** Zoom de la vue d'ensemble : tout l'arbre tient dans l'ecran. */
+    private float labFit() {
+        return Math.min(0.44f, (VH - 266 - 236) / 2f / 1060f);
+    }
+
+    private void labZoomTo(float z) {
+        labZ = labTZ = Math.max(0.3f, Math.min(1.25f, z));
+    }
+
+    private int labLeaves(int node) {
+        int n = 0;
+        for (int j = 0; j < Data.N_TALENT; j++) if (Data.TALENT_REQ[j] == node) n += labLeaves(j);
+        return Math.max(1, n);
+    }
+
+    private void labPlace(int node, float a0, float a1, int depth) {
+        double a = Math.toRadians((a0 + a1) / 2);
+        float r = LAB_R0 + depth * LAB_DR;
+        labX[node] = (float) Math.cos(a) * r;
+        labY[node] = (float) Math.sin(a) * r;
+        int total = 0;
+        for (int j = 0; j < Data.N_TALENT; j++) if (Data.TALENT_REQ[j] == node) total += labLeaves(j);
+        float at = a0;
+        for (int j = 0; j < Data.N_TALENT; j++) {
+            if (Data.TALENT_REQ[j] != node) continue;
+            float span = (a1 - a0) * labLeaves(j) / total;
+            labPlace(j, at, at + span, depth + 1);
+            at += span;
         }
-        float y = y0 + 92;
-        for (int d = 0; d <= deep; d++) {
-            int m = 0;
-            for (int k = 0; k < n; k++) if (depth[k] == d) m++;
-            int done = 0;
-            while (done < m) {
-                int inRow = Math.min(3, m - done), j = 0, seen = 0;
-                for (int k = 0; k < n; k++) {
-                    if (depth[k] != d) continue;
-                    if (seen >= done && seen < done + inRow) {
-                        labX[k] = VW * (j + 1f) / (inRow + 1f);
-                        labY[k] = y;
-                        j++;
+    }
+
+    /** Place une fois pour toutes les talents : une branche par direction, les talents lies de plus en plus loin du noyau. */
+    private void labBuild() {
+        if (labReady) return;
+        labReady = true;
+        for (int b = 0; b < 4; b++) {
+            int[] nodes = Data.TAB_NODES[b];
+            int roots = 0;
+            for (int i : nodes) {
+                labBranch[i] = b;
+                labLink[i] = Data.TALENT_REQ[i];
+                if (Data.TALENT_REQ[i] < 0) roots++;
+            }
+            float A = LAB_ANGLE[b];
+            if (roots == 1) {
+                for (int i : nodes) if (Data.TALENT_REQ[i] < 0) labPlace(i, A - 40, A + 40, 0);
+                continue;
+            }
+            // branche sans dependances : trois arcs de plus en plus larges (2, 3 puis le reste) ; les traits ne sont que decoratifs
+            int[] count = {2, 3, nodes.length - 5};
+            float[] half = {19, 28, 35};
+            int k = 0;
+            for (int ring = 0; ring < 3; ring++) {
+                for (int j = 0; j < count[ring] && k < nodes.length; j++, k++) {
+                    float t = count[ring] == 1 ? 0.5f : j / (count[ring] - 1f);
+                    double a = Math.toRadians(A - half[ring] + 2 * half[ring] * t);
+                    float r = LAB_R0 + ring * LAB_DR;
+                    int i = nodes[k];
+                    labX[i] = (float) Math.cos(a) * r;
+                    labY[i] = (float) Math.sin(a) * r;
+                    // lie visuellement au talent le plus proche de l'arc precedent
+                    labLink[i] = -1;
+                    if (ring > 0) {
+                        float best = Float.MAX_VALUE;
+                        for (int q = 0; q < k; q++) {
+                            int o = nodes[q];
+                            float d = (labX[o] - labX[i]) * (labX[o] - labX[i]) + (labY[o] - labY[i]) * (labY[o] - labY[i]);
+                            float ro = (float) Math.sqrt(labX[o] * labX[o] + labY[o] * labY[o]);
+                            if (ro < r - 50 && ro > r - LAB_DR - 50 && d < best) {
+                                best = d;
+                                labLink[i] = o;
+                            }
+                        }
                     }
-                    seen++;
                 }
-                done += inRow;
-                y += 226;
             }
         }
-        return y - 60;
     }
 
-    float labX(int k) {
-        return labX[k];
+    /** Position a l'ecran d'un talent de la carte (x, y), avec le deplacement et le zoom en cours. */
+    float[] labScreen(int i) {
+        labBuild();
+        float cy = (236 + VH - 266) / 2f;
+        return new float[]{VW / 2 + (labX[i] - labPX) * labZ, cy + (labY[i] - labPY) * labZ};
     }
 
-    float labY(int k) {
-        return labY[k];
-    }
-
-    /** Double helice d'ADN qui defile, dessinee a l'encre dans la couleur de la branche. */
-    private void helix(float cy, float amp, int col) {
+    /** Double helice d'ADN a l'encre, de x0 a x1 le long de l'axe horizontal passant par cy. */
+    private void helix(float x0, float x1, float cy, float amp, int col, float speed) {
         for (int pass = 0; pass < 2; pass++) {
-            for (float x = -10; x <= VW + 10; x += 20) {
-                double ph = x * 0.021 + time * 1.3;
+            for (float x = x0; x <= x1; x += 20) {
+                double ph = x * 0.021 + time * speed;
                 float s = (float) Math.sin(ph), cz = (float) Math.cos(ph);
                 if (pass == 0) {
                     if (((int) (x / 20)) % 2 == 0) ui.line(x, cy + s * amp, x, cy - s * amp, Pal.alpha(col, 0.22f), 4);
                     continue;
                 }
-                // le brin de derriere est plus petit et plus sombre
                 ui.circle(x, cy + s * amp * (cz > 0 ? -1 : 1), 5.5f, Pal.alpha(col, 0.35f));
                 ui.circle(x, cy + s * amp * (cz > 0 ? 1 : -1), 9f, cz > 0 ? col : Ui.PALE);
             }
         }
     }
 
-    /** Recherche ADN : points et achat sur une helice, quatre branches colorees, talents en arbre, fiche du talent en bas. */
+    private void labRing(float r, int color, float width) {
+        labPaint.setStyle(Paint.Style.STROKE);
+        labPaint.setStrokeWidth(width);
+        labPaint.setColor(color);
+        ui.c.drawCircle(0, 0, r, labPaint);
+    }
+
+    /** Recherche ADN : une seule grande carte. Le noyau au centre, une branche par direction, la fiche du talent en bas. */
     private void lab() {
         header("Recherche ADN");
-        int col = Data.TAB_COL[tab];
-        ui.fill(0, 124, VW, VH - 124, Pal.alpha(Ui.INK, 0.86f));
-        helix(184, 36, col);
-        // points disponibles, et achat d'un point
+        labBuild();
+        Canvas c = ui.c;
+        int col = sel >= 0 ? Data.TAB_COL[labBranch[sel]] : Ui.TEAL;
+        ui.fill(0, 124, VW, VH - 124, 0xFF0B0D10);
+        // la vue glisse en douceur vers sa cible (talent choisi, boutons de zoom)
+        float ease = 0.18f;
+        labPX += (labTX - labPX) * ease;
+        labPY += (labTY - labPY) * ease;
+        labZ += (labTZ - labZ) * ease;
+        float top = 236, bot = VH - 266, cy = (top + bot) / 2;
+        c.save();
+        c.clipRect(0, top, VW, bot);
+        c.translate(VW / 2, cy);
+        c.scale(labZ, labZ);
+        c.translate(-labPX, -labPY);
+        // fond : halos des quatre branches, grille de points, cercles de profondeur, helices le long des axes
+        for (int b = 0; b < 4; b++) {
+            double a = Math.toRadians(LAB_ANGLE[b]);
+            ui.blot((float) Math.cos(a) * 520, (float) Math.sin(a) * 520, 1250, Pal.alpha(Data.TAB_COL[b], 0.10f));
+        }
+        for (int gx = -1080; gx <= 1080; gx += 120) {
+            for (int gy = -1080; gy <= 1080; gy += 120) ui.circle(gx, gy, 3, 0x30FFFFFF);
+        }
+        for (int d = 0; d < 4; d++) labRing(LAB_R0 + d * LAB_DR, 0x26FFFFFF, 3);
+        labRing(LAB_R0 + 3 * LAB_DR + 150, 0x18FFFFFF, 8);
+        for (int b = 0; b < 4; b++) {
+            c.save();
+            c.rotate(LAB_ANGLE[b], 0, 0);
+            helix(100, 1000, 0, 30, Pal.alpha(Data.TAB_COL[b], 0.45f), 1.1f);
+            c.restore();
+            c.save();
+            c.rotate(LAB_ANGLE[b] + 45, 0, 0);
+            ui.line(120, 0, 1060, 0, 0x1EFFFFFF, 3);
+            c.restore();
+        }
+        c.save();
+        c.rotate(time * 6, 0, 0);
+        ui.icon(as.circle, 0, 0, 620, 0x30FFFFFF);
+        c.restore();
+        // liens
+        for (int i = 0; i < Data.N_TALENT; i++) {
+            int bc = Data.TAB_COL[labBranch[i]], from = labLink[i];
+            float fx = from >= 0 ? labX[from] : 0, fy = from >= 0 ? labY[from] : 0;
+            boolean inner = (float) Math.sqrt(labX[i] * labX[i] + labY[i] * labY[i]) < LAB_R0 + 60;
+            if (from < 0 && !inner) continue;
+            boolean live = talentOpen(i) && (from < 0 || Data.TALENT_REQ[i] < 0 || sv.talent[from] > 0);
+            ui.line(fx, fy, labX[i], labY[i], Ui.INK, 16);
+            ui.line(fx, fy, labX[i], labY[i], live ? bc : Ui.DIM, sv.talent[i] > 0 ? 7 : 4);
+        }
+        // noyau
+        int got = 0, all = 0;
+        for (int i = 0; i < Data.N_TALENT; i++) {
+            got += sv.talent[i];
+            all += Data.TALENT_MAX[i];
+        }
+        ui.blot(0, 0, 250 + 10 * (float) Math.sin(time * 3), Pal.alpha(Ui.GOLD, 0.35f));
+        ui.blot(0, 0, 210, Ui.INK);
+        ui.circle(0, 0, 86, Ui.GOLD);
+        ui.circle(0, 0, 77, 0xFF15181C);
+        ui.icon("ui_dna", 0, -12, 84, Ui.GOLD);
+        ui.text(got + "/" + all, 0, 56, 26, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        // noms des branches, au bout de chaque branche (ecrits le long de l'axe pour les branches de gauche et de droite)
+        for (int b = 0; b < 4; b++) {
+            double a = Math.toRadians(LAB_ANGLE[b]);
+            float far = 0;
+            int g2 = 0, a2 = 0;
+            for (int k : Data.TAB_NODES[b]) {
+                g2 += sv.talent[k];
+                a2 += Data.TALENT_MAX[k];
+                far = Math.max(far, (float) Math.sqrt(labX[k] * labX[k] + labY[k] * labY[k]));
+            }
+            float r = far + 150, bx = (float) Math.cos(a) * r, by = (float) Math.sin(a) * r;
+            c.save();
+            if (b == 1) c.rotate(90, bx, by);
+            else if (b == 3) c.rotate(-90, bx, by);
+            ui.stroke(bx - 190, by - 52, 380, 104, Pal.alpha(Ui.INK, 0.9f));
+            ui.text(Data.TAB[b], bx, by + 6, ui.fit(Data.TAB[b], 58, 330, Ui.TITLE), Data.TAB_COL[b], Ui.CENTER, Ui.TITLE);
+            ui.text(g2 + "/" + a2, bx, by + 40, 28, Ui.PALE, Ui.CENTER, Ui.TITLE);
+            c.restore();
+        }
+        // talents
+        boolean names = labZ > 0.52f;
+        for (int i = 0; i < Data.N_TALENT; i++) {
+            int rank = sv.talent[i], max = Data.TALENT_MAX[i], bc = Data.TAB_COL[labBranch[i]];
+            boolean open = talentOpen(i), full = rank >= max;
+            float x = labX[i], y = labY[i];
+            int ring = !open ? Ui.DIM : full ? Ui.GOLD : bc;
+            if (i == sel) ui.blot(x, y, 176 + 8 * (float) Math.sin(time * 5), Pal.alpha(ring, 0.55f));
+            ui.blot(x, y, 140, Ui.INK);
+            ui.circle(x, y, 57, ring);
+            ui.circle(x, y, 50, 0xFF15181C);
+            ui.icon(Data.TALENT_ICO[i], x, y, 66, !open ? Ui.DIM : full ? Ui.GOLD : Ui.WHITE);
+            if (!open) ui.icon("ui_lock", x + 40, y + 36, 40, Ui.GREY);
+            for (int j = 0; j < max; j++) {
+                double a = -Math.PI / 2 + (j + 0.5) * Math.PI * 2 / max;
+                ui.circle(x + (float) Math.cos(a) * 72, y + (float) Math.sin(a) * 72, 6.5f, j < rank ? (full ? Ui.GOLD : bc) : 0xFF3A4046);
+            }
+            if (!names && i != sel) continue;
+            String nm = Lang.tr(Data.TALENT[i]);
+            int cut = nm.length() > 13 ? nm.lastIndexOf(' ') : -1;
+            int tc = open ? Ui.WHITE : Ui.GREY;
+            if (cut > 0) {
+                ui.textO(nm.substring(0, cut), x, y + 108, ui.fit(nm.substring(0, cut), 23, 180, Ui.TITLE), tc, Ui.CENTER, Ui.TITLE);
+                ui.textO(nm.substring(cut + 1), x, y + 132, ui.fit(nm.substring(cut + 1), 23, 180, Ui.TITLE), tc, Ui.CENTER, Ui.TITLE);
+            } else {
+                ui.textO(nm, x, y + 112, ui.fit(nm, 25, 180, Ui.TITLE), tc, Ui.CENTER, Ui.TITLE);
+            }
+        }
+        c.restore();
+        // appuis sur les talents, en coordonnees d'ecran
+        float hr = Math.max(40, 66 * labZ);
+        for (int i = 0; i < Data.N_TALENT; i++) {
+            float sx = VW / 2 + (labX[i] - labPX) * labZ, sy = cy + (labY[i] - labPY) * labZ;
+            if (sy < top + 10 || sy > bot - 10) continue;
+            if (ui.hit(sx - hr, sy - hr, hr * 2, hr * 2)) {
+                sel = i;
+                // la vue se recentre sur le talent choisi et se rapproche
+                labTX = labX[i];
+                labTY = labY[i];
+                labTZ = Math.max(labTZ, 0.8f);
+            }
+        }
+        // zoom et vue d'ensemble
+        ui.blot(664, top + 60, 84, Ui.INK);
+        ui.text("+", 664, top + 78, 54, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.blot(664, top + 146, 84, Ui.INK);
+        ui.text("−", 664, top + 162, 54, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.blot(664, top + 232, 84, Ui.INK);
+        ui.icon("ui_dna", 664, top + 232, 46, Ui.GOLD);
+        if (ui.hit(622, top + 18, 84, 84)) labTZ = Math.min(1.25f, labTZ * 1.4f);
+        if (ui.hit(622, top + 104, 84, 84)) labTZ = Math.max(0.3f, labTZ / 1.4f);
+        if (ui.hit(622, top + 190, 84, 84)) {
+            labTX = labTY = 0;
+            labTZ = labFit();
+        }
+        // bandeau : points disponibles et achat d'un point
+        ui.fill(0, 128, VW, 108, 0xFF0B0D10);
+        helix(-10, VW + 10, 184, 36, col, 1.3f);
         ui.stroke(14, 140, 340, 88, Pal.alpha(Ui.INK, 0.94f));
         ui.blot(62, 184, 92, Pal.alpha(col, 0.3f));
         ui.icon("ui_dna", 62, 184, 60, col);
@@ -829,72 +1041,10 @@ public class GameView extends View {
             sv.adn++;
             sv.save();
         }
-        // branches
-        for (int i = 0; i < 4; i++) {
-            float x = 16 + i * 172;
-            int got = 0, all = 0;
-            for (int k : Data.TAB_NODES[i]) {
-                got += sv.talent[k];
-                all += Data.TALENT_MAX[k];
-            }
-            boolean on = i == tab;
-            if (on) ui.stroke(x + 2, 246, 168, 62, Pal.alpha(Data.TAB_COL[i], 0.9f));
-            ui.text(Data.TAB[i], x + 86, 278, ui.fit(Data.TAB[i], 28, 150, Ui.TITLE), on ? Ui.INK : Data.TAB_COL[i], Ui.CENTER, Ui.TITLE);
-            ui.text(got + "/" + all, x + 86, 300, 19, on ? Ui.INK : Ui.GREY, Ui.CENTER, Ui.TITLE);
-            if (ui.hit(x, 244, 172, 66)) {
-                tab = i;
-                sel = -1;
-                scroll = 0;
-            }
-        }
-        int[] nodes = Data.TAB_NODES[tab];
-        float y0 = 322, vh = VH - 276 - y0;
-        ui.scrollBegin(y0, vh, VW, scroll);
-        float bottom = labLayout(tab, y0);
-        // liens : un trait d'encre epais, colore quand le talent suivant est ouvert
-        for (int k = 0; k < nodes.length; k++) {
-            int req = Data.TALENT_REQ[nodes[k]];
-            for (int q = 0; q < nodes.length; q++) {
-                if (nodes[q] != req) continue;
-                boolean live = talentOpen(nodes[k]);
-                ui.line(labX[q], labY[q], labX[k], labY[k], Ui.INK, 14);
-                ui.line(labX[q], labY[q], labX[k], labY[k], live ? col : Ui.DIM, 5);
-            }
-        }
-        for (int k = 0; k < nodes.length; k++) {
-            int i = nodes[k], rank = sv.talent[i], max = Data.TALENT_MAX[i];
-            boolean open = talentOpen(i), full = rank >= max;
-            float x = labX[k], y = labY[k];
-            int ring = !open ? Ui.DIM : full ? Ui.GOLD : col;
-            ui.enter(k);
-            if (i == sel) ui.blot(x, y, 168 + 8 * (float) Math.sin(time * 5), Pal.alpha(ring, 0.5f));
-            ui.blot(x, y, 138, Ui.INK);
-            ui.circle(x, y, 57, ring);
-            ui.circle(x, y, 50, 0xFF15181C);
-            ui.icon(Data.TALENT_ICO[i], x, y, 66, !open ? Ui.DIM : full ? Ui.GOLD : Ui.WHITE);
-            if (!open) ui.icon("ui_lock", x + 40, y + 36, 40, Ui.GREY);
-            // rangs : des points tout autour du medaillon
-            for (int j = 0; j < max; j++) {
-                double a = -Math.PI / 2 + (j + 0.5) * Math.PI * 2 / max;
-                ui.circle(x + (float) Math.cos(a) * 72, y + (float) Math.sin(a) * 72, 6.5f, j < rank ? (full ? Ui.GOLD : col) : 0xFF3A4046);
-            }
-            // nom : sur deux lignes s'il est long
-            String nm = Lang.tr(Data.TALENT[i]);
-            int cut = nm.length() > 13 ? nm.lastIndexOf(' ') : -1;
-            if (cut > 0) {
-                ui.textO(nm.substring(0, cut), x, y + 108, ui.fit(nm.substring(0, cut), 23, 172, Ui.TITLE), open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
-                ui.textO(nm.substring(cut + 1), x, y + 132, ui.fit(nm.substring(cut + 1), 23, 172, Ui.TITLE), open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
-            } else {
-                ui.textO(nm, x, y + 112, ui.fit(nm, 25, 172, Ui.TITLE), open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
-            }
-            ui.leave();
-            if (ui.hit(x - 100, y - 76, 200, 200)) sel = i;
-        }
-        endScroll(bottom + 60, y0 + vh);
         float py = VH - 258;
         ui.panel(24, py, 672, 236, sel < 0 ? Ui.DIM : col);
         if (sel < 0) {
-            ui.wrap("Touche un talent pour le voir. Les points ADN s'achètent avec tes pièces et les bonus sont permanents.", 50, py + 66, 620, 26, Ui.GREY, Ui.BODY);
+            ui.wrap("Touche un talent pour le voir. Glisse pour te déplacer, pince ou utilise + et − pour zoomer. Les bonus sont permanents.", 50, py + 66, 620, 26, Ui.GREY, Ui.BODY);
         } else {
             int rank = sv.talent[sel], max = Data.TALENT_MAX[sel], cost = Data.talentCost(sel, rank);
             boolean open = talentOpen(sel), full = rank >= max;

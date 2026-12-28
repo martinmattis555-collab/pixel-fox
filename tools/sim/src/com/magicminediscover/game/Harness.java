@@ -432,7 +432,8 @@ public class Harness {
             // ADN
             v.sv.adn = 10;
             tap(270, VH - 110);
-            tap(360, 414);
+            { float[] at = v.labScreen(0); tap(at[0], at[1]); }
+            for (int i = 0; i < 40; i++) frame(0.016f);
             tap(360, VH - 68);
             tap(200, VH - 68);
             int t0 = v.sv.talent[Data.TAB_NODES[0][0]];
@@ -572,7 +573,7 @@ public class Harness {
             for (int k = 0; k < scr.length; k++) {
                 v.screen = scr[k];
                 for (int i = 0; i < 40; i++) frame(0.016f);
-                if (scr[k] == GameView.LAB) tap(360, 414);
+                if (scr[k] == GameView.LAB) { float[] at = v.labScreen(0); tap(at[0], at[1]); for (int i = 0; i < 40; i++) frame(0.016f); }
                 shot("en" + k);
             }
             for (int t = 1; t < 6; t++) {
@@ -892,11 +893,37 @@ public class Harness {
             for (int k = 0; k < 10; k++) tap(560, 172);
             System.out.println("achat de points ADN : adn=" + v.sv.adn + " pieces depensees=" + (coins0 - v.sv.coins) + " (attendu 60+65+...+105 = 825), prix suivant=" + Data.adnPrice(v.sv.adnBought));
             v.sv.adn = 5000;
+            shot("ui_lab0");
+            // glisser d'un doigt deplace la carte ; les boutons + et - changent le zoom
+            float[] p0 = v.labScreen(0);
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 300 * v.sc, 700 * v.sc));
+            for (int q = 1; q <= 10; q++) { v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, (300 + q * 12) * v.sc, (700 + q * 6) * v.sc)); frame(0.016f); }
+            v.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 420 * v.sc, 760 * v.sc));
+            for (int i = 0; i < 10; i++) frame(0.016f);
+            float[] p1 = v.labScreen(0);
+            System.out.printf("carte glissee de (120, 60) : un talent passe de (%.0f, %.0f) a (%.0f, %.0f)%n", p0[0], p0[1], p1[0], p1[1]);
+            tap(664, 236 + 60);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            float[] p2 = v.labScreen(1), p3 = v.labScreen(3);
+            tap(664, 236 + 146);
+            tap(664, 236 + 146);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            float[] p4 = v.labScreen(1), p5 = v.labScreen(3);
+            System.out.printf("ecart entre deux talents : %.0f apres +, %.0f apres deux fois -%n", Math.abs(p2[0] - p3[0]), Math.abs(p4[0] - p5[0]));
+            tap(664, 236 + 232);
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            // l'ordre suit les dependances : chaque talent est touche sur la carte, puis recherche cinq fois
             for (int t = 0; t < 4; t++) {
-                tap(100 + t * 171, 260);
-                for (int k = 0; k < Data.TAB_NODES[t].length; k++) {
-                    v.labLayout(t, 322);
-                    tap(v.labX(k), v.labY(k));
+                for (int k : Data.TAB_NODES[t]) {
+                    float[] at = v.labScreen(k);
+                    if (at[1] < 250 || at[1] > VH - 280 || at[0] < 20 || at[0] > 600) {
+                        // hors de l'ecran : retour a la vue d'ensemble
+                        tap(664, 236 + 232);
+                        for (int i = 0; i < 40; i++) frame(0.016f);
+                        at = v.labScreen(k);
+                    }
+                    tap(at[0], at[1]);
+                    for (int i = 0; i < 40; i++) frame(0.016f);
                     for (int q = 0; q < 5; q++) tap(200, VH - 62);
                 }
             }
