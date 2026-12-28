@@ -2062,7 +2062,7 @@ final class Game {
             rayT -= dt;
             boolean tick = rayT <= 0;
             if (tick) rayT = 0.1f;
-            laser(ox, oy, sweepA, 380 * areaMul, 16, tick ? base * 0.75f : 0, 0.03f);
+            laser(ox, oy, sweepA, 380 * areaMul, 14, tick ? base * 0.75f : 0, 0.03f);
             return;
         }
         rayT -= dt;
@@ -2074,7 +2074,7 @@ final class Game {
         }
         float cool = Math.max(0.5f, 1.8f - 0.1f * ray) * cdMul;
         if (rayEvo == 2) {
-            laser(ox, oy, Math.atan2(first.y - first.r - oy, first.x - ox), 760, 44, base * 3.5f, 0.3f);
+            laser(ox, oy, Math.atan2(first.y - first.r - oy, first.x - ox), 760, 40, base * 3.5f, 0.75f);
             shake = Math.max(shake, 5);
             rayT = cool * 1.3f;
         } else {
@@ -2093,7 +2093,7 @@ final class Game {
                 }
                 if (best == null) break;
                 best.mark = stamp;
-                laser(ox, oy, Math.atan2(best.y - best.r - oy, best.x - ox), 620, 13, base * (rayEvo == 1 ? 0.9f : 1f), 0.2f);
+                laser(ox, oy, Math.atan2(best.y - best.r - oy, best.x - ox), 620, 11, base * (rayEvo == 1 ? 0.9f : 1f), 0.5f);
             }
             rayT = cool;
         }

@@ -468,6 +468,27 @@ public class Harness {
             System.out.println("10 s de jeu avec la fusion : sans erreur, etat=" + g.state);
             System.exit(0);
         }
+        if (mode.equals("ray")) {
+            // rayon arcanique seul, a plusieurs moments de sa vie et pour chaque eveil
+            Game g = v.g;
+            g.start(0);
+            v.screen = GameView.PLAY;
+            for (int evo = 0; evo <= 3; evo++) {
+                for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                g.star = 0;
+                g.ray = evo == 0 ? 5 : 7;
+                g.rayEvo = evo;
+                g.lasers.clear();
+                int guard = 0;
+                while (g.lasers.isEmpty() && guard++ < 3000) { g.inv = 1; g.hp = g.maxHp; g.joyX = g.joyY = 0; g.update(0.016f); if (g.state != Game.RUN) bot(g, 0.016f, true); }
+                frame(0.001f);
+                shot("rayA" + evo);
+                for (int i = 0; i < (evo == 2 ? 30 : 20); i++) { g.inv = 1; g.update(0.016f); }
+                frame(0.001f);
+                shot("rayB" + evo);
+            }
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";

@@ -215,17 +215,46 @@ final class Render {
             }
         }
 
-        // lasers rouges du rayon arcanique
+        // lasers rouges du rayon arcanique : un trait bien droit, coeur blanc, bord rouge net, halo doux.
+        // Il reste a l'ecran puis s'affine jusqu'a disparaitre ; un eclat court le long du trait.
+        pl.setStyle(Paint.Style.STROKE);
+        pl.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < g.lasers.size(); i++) {
             float[] l = g.lasers.get(i);
-            float dx = l[2] - l[0], dy = l[3] - l[1], len = (float) Math.sqrt(dx * dx + dy * dy);
-            float ang = (float) Math.toDegrees(Math.atan2(dy, dx)), f = Math.min(1f, l[4] / l[6]);
-            tint(pb, Pal.RED, 0.9f * f);
-            spr(c, as.streak, l[0] + dx / 2, l[1] + dy / 2, len, l[5] * 2.4f, ang, pb);
-            tint(pa, Pal.RED, f);
-            spr(c, as.streak, l[0] + dx / 2, l[1] + dy / 2, len, l[5] * 3.6f, ang, pa);
-            tint(pa, Pal.WHITE, 0.8f * f);
-            spr(c, as.streak, l[0] + dx / 2, l[1] + dy / 2, len, l[5] * 0.5f, ang, pa);
+            boolean steady = l[6] < 0.05f;
+            float f = steady ? 1f : Math.max(0f, Math.min(1f, l[4] / l[6]));
+            // plein pendant la premiere moitie, puis le trait s'affine
+            float k = steady ? 1f : f > 0.5f ? 1f : f * 2f;
+            float pop = steady ? 1f : 1f + 0.5f * Math.max(0f, (f - 0.85f) / 0.15f);
+            float w = l[5] * (0.25f + 0.75f * k) * pop, a = Math.min(1f, k * 1.4f);
+            float ax = l[0], ay = l[1], bx = l[2], by = l[3];
+            pl.setStrokeWidth(w * 3.4f);
+            pl.setColor(Pal.alpha(0xFFFF2030, 0.13f * a));
+            c.drawLine(ax, ay, bx, by, pl);
+            pl.setStrokeWidth(w * 2.1f);
+            pl.setColor(Pal.alpha(0xFFFF2030, 0.28f * a));
+            c.drawLine(ax, ay, bx, by, pl);
+            pl.setStrokeWidth(w * 1.25f + 3);
+            pl.setColor(Pal.alpha(0xFF3A0508, 0.85f * a));
+            c.drawLine(ax, ay, bx, by, pl);
+            pl.setStrokeWidth(w);
+            pl.setColor(Pal.alpha(0xFFFF2B3C, a));
+            c.drawLine(ax, ay, bx, by, pl);
+            pl.setStrokeWidth(Math.max(1.5f, w * 0.36f));
+            pl.setColor(Pal.alpha(0xFFFFE8E0, a));
+            c.drawLine(ax, ay, bx, by, pl);
+            // depart, eclat qui file, et bout du trait
+            float gs = l[5] * 4.2f * (0.5f + 0.5f * k);
+            tint(pa, Pal.RED, 0.9f * a);
+            spr(c, as.glow, ax, ay, gs * 1.3f, gs * 1.3f, 0, pa);
+            if (!steady) {
+                float u = Math.min(1f, (1f - f) * 2.2f);
+                tint(pa, Pal.WHITE, 0.9f * a * (1f - u * 0.6f));
+                spr(c, as.glow, ax + (bx - ax) * u, ay + (by - ay) * u, gs, gs, 0, pa);
+            } else {
+                tint(pa, Pal.RED, 0.7f);
+                spr(c, as.glow, bx, by, gs, gs, 0, pa);
+            }
         }
 
         // etoiles gardiennes (et le rayon de l'astre veilleur)
