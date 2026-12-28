@@ -1679,13 +1679,9 @@ final class Game {
                     break;
                 }
                 case Data.B_BRUTE:
+                    // le demon ne tire plus : il encaisse et vient au contact
                     e.x += ux * v * dt;
                     e.y += uy * v * dt;
-                    e.cd -= dt;
-                    if (e.cd <= 0 && d < 340) {
-                        e.cd = 4.5f;
-                        ring(e, 8, 150, rnd.nextFloat());
-                    }
                     break;
                 case Data.B_BOSS:
                     bossAI(e, dt, d, ux, uy);

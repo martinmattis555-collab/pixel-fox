@@ -125,7 +125,7 @@ final class Data {
     static final String[] ENEMY_DESC = {"Lente et fragile.", "Rapide, arrive en nuée.", "Guerrier mort-vivant.", "Lente mais résistante.",
             "Flotte en zigzag.", "Lance des boules de feu.", "Charge par bonds.", "Explose en mourant.", "Ralentit au contact.",
             "Très résistant.", "Tire des orbes d'ombre.", "Laisse un nuage de spores.", "Charge avec son épée.", "Chasse en meute.",
-            "Tire trois traits d'ombre.", "Brute qui crache un anneau de feu.",
+            "Tire trois traits d'ombre.", "Brute très solide qui fonce au contact.",
             "Boss de la Forêt d'encre.", "Boss des Sables du temple.", "Boss des Terres corrompues.", "Boss de la Cour des runes.", "Boss des Monts gelés."};
     /** pv, vitesse, degats, rayon, xp, comportement, taille affichee, vole(0/1). */
     static final float[][] EN = {
@@ -134,7 +134,7 @@ final class Data {
             {18, 62, 12, 15, 3, B_CHARGER, 64, 0}, {20, 76, 14, 14, 4, B_EXPLODER, 66, 0}, {34, 54, 12, 15, 5, B_CHASE, 68, 0},
             {110, 38, 22, 21, 10, B_CHASE, 84, 0}, {22, 54, 10, 15, 5, B_RANGED, 66, 1}, {18, 56, 9, 14, 3, B_SPORE, 60, 0},
             {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {16, 54, 10, 13, 5, B_RANGED3, 66, 0},
-            {150, 66, 26, 20, 14, B_BRUTE, 86, 0},
+            {210, 76, 26, 20, 14, B_BRUTE, 86, 0},
             {1800, 46, 30, 46, 150, B_BOSS, 240, 0}, {1600, 54, 30, 40, 150, B_BOSS, 230, 1}, {2000, 60, 34, 44, 150, B_BOSS, 240, 0},
             {1800, 42, 32, 48, 150, B_BOSS, 250, 0}, {2100, 48, 34, 46, 150, B_BOSS, 240, 0}};
     /** Couleur (index d'element) des projectiles ennemis par type. */

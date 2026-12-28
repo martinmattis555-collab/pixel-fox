@@ -489,6 +489,30 @@ public class Harness {
             }
             System.exit(0);
         }
+        if (mode.equals("demon")) {
+            // dix demons autour du mage pendant 20 s : ils ne doivent plus tirer
+            Game g = v.g;
+            g.start(2);
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            for (int i = 0; i < 10; i++) g.spawn(15, g.px + 260 * (float) Math.cos(i * 0.628), g.py + 260 * (float) Math.sin(i * 0.628), false);
+            Game.Enemy d0 = g.enemies.get(g.enemies.size() - 1);
+            System.out.println("demon : vie " + d0.maxHp + ", vitesse " + d0.spd + ", degats " + d0.dmg);
+            int maxShots = 0;
+            float x0 = d0.x, y0 = d0.y;
+            for (int i = 0; i < 1200; i++) {
+                g.inv = 1;
+                g.hp = g.maxHp;
+                g.joyX = 1;
+                g.joyY = 0;
+                g.update(0.0166f);
+                if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                int n = 0;
+                for (int j = 0; j < g.enemies.size(); j++) if (g.enemies.get(j).type == 15) n++;
+                if (n > 0 && i < 300) maxShots = Math.max(maxShots, g.eshots.size());
+            }
+            System.out.println("projectiles ennemis vus pendant les 5 premieres secondes (demons seuls) : " + maxShots);
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
