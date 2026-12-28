@@ -71,6 +71,8 @@ public class GameView extends View {
         super(c);
         as = new Assets(c.getAssets());
         sv = new Save(c.getSharedPreferences("magicminediscover", Context.MODE_PRIVATE));
+        Lang.load(c);
+        Lang.set(sv.lang);
         au = new Audio(c.getAssets());
         g = new Game(sv, au);
         rd = new Render(as);
@@ -542,36 +544,23 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ royaumes
 
-    /** Royaumes : un seul a l'ecran, en grand ; fleches pour passer au suivant ; deux facons de jouer. */
+    /** Royaumes : un seul a l'ecran. Nom entre deux fleches, image de la carte, barre des 12:00, description, deux boutons. */
     private void realms() {
         header("Royaumes");
         if (realmView < 0 || realmView >= Data.N_REALM) realmView = Math.max(0, Math.min(Data.N_REALM - 1, sv.realm));
         int i = realmView;
         boolean open = i < sv.realmsOpen, done = sv.best[i] >= Data.CLASSIC;
         int acc = Data.REALM_ACCENT[i];
-        float top = 146, ih = Math.max(300, Math.min(780, VH - 146 - 660));
-        ui.panel(22, top, 676, VH - top - 20, open ? acc : Ui.DIM);
-        Bitmap fl = as.small("floor/f" + i, 2);
-        float sw = fl.getWidth(), sh = Math.min(fl.getHeight() - 40, sw * ih / 640);
-        src.set(0, 40, (int) sw, (int) (40 + sh));
-        dst.set(40, top + 18, 680, top + 18 + ih);
-        pb.setColorFilter(null);
-        pb.setAlpha(255);
-        ui.c.drawBitmap(fl, src, dst, pb);
-        ui.fill(40, top + 18, 640, ih, Pal.alpha(Ui.INK, open ? 0.28f : 0.78f));
-        float bs = Math.min(ih * 0.92f, 460);
-        frame0(as.enemy[Data.REALM_BOSS[i]], VW / 2, top + 18 + ih - 6, bs, Data.ANCHOR_BOSS, open ? 1f : 0.3f);
-        if (!open) ui.icon("ui_lock", VW / 2, top + 18 + ih / 2, 120, Ui.GREY);
-        float ay = top + 18 + ih / 2;
-        if (i > 0) {
-            ui.blot(84, ay, 96, Ui.INK);
-            ui.text("<", 84, ay + 22, 70, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        }
-        if (i < Data.N_REALM - 1) {
-            ui.blot(636, ay, 96, Ui.INK);
-            ui.text(">", 636, ay + 22, 70, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-        }
-        boolean prev = i > 0 && ui.hit(22, top + 18, 150, ih), next = i < Data.N_REALM - 1 && ui.hit(548, top + 18, 150, ih);
+        ui.fill(0, 120, VW, VH - 120, Pal.alpha(Ui.INK, 0.86f));
+        // nom et fleches
+        float ny = 150;
+        ui.textO(Data.REALM[i], VW / 2, ny + 60, ui.fit(Data.REALM[i], 60, 440, Ui.TITLE), open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
+        ui.icon("ui_back", 84, ny + 40, 64, i > 0 ? Ui.WHITE : Ui.OFF);
+        ui.c.save();
+        ui.c.scale(-1, 1, VW / 2, 0);
+        ui.icon("ui_back", 84, ny + 40, 64, i < Data.N_REALM - 1 ? Ui.WHITE : Ui.OFF);
+        ui.c.restore();
+        boolean prev = i > 0 && ui.hit(20, ny - 10, 150, 110), next = i < Data.N_REALM - 1 && ui.hit(550, ny - 10, 150, 110);
         // sur PC : fleches du clavier, une case par appui
         if (keyX < -0.5f && !keyHeld && i > 0) prev = true;
         if (keyX > 0.5f && !keyHeld && i < Data.N_REALM - 1) next = true;
@@ -581,37 +570,74 @@ public class GameView extends View {
             au.play(Audio.CLICK);
             return;
         }
-        float y = top + 18 + ih;
-        for (int k = 0; k < Data.N_REALM; k++) ui.blot(VW / 2 + (k - (Data.N_REALM - 1) / 2f) * 30, y + 26, k == i ? 18 : 11, k == i ? acc : k < sv.realmsOpen ? Ui.GREY : Ui.DIM);
-        y += 52;
-        ui.textO(Data.REALM[i], VW / 2, y + 56, ui.fit(Data.REALM[i], 70, 620, Ui.TITLE), open ? Ui.WHITE : Ui.GREY, Ui.CENTER, Ui.TITLE);
-        ui.text(Data.REALM_DESC[i], VW / 2, y + 96, ui.fit(Data.REALM_DESC[i], 25, 630, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
-        for (int k = 0; k < 5; k++) ui.icon("ui_star", VW / 2 + (k - 2) * 40, y + 134, 34, k <= i ? Ui.GOLD : Ui.OFF);
-        y += 170;
+        // image de la carte seule
+        float top = ny + 110, ih = Math.max(280, Math.min(820, VH - top - 470));
+        ui.panel(52, top - 8, 616, ih + 16, open ? acc : Ui.DIM);
+        Bitmap fl = as.small("floor/f" + i, 2);
+        float sw = fl.getWidth(), sh = Math.min(fl.getHeight(), sw * ih / 600);
+        src.set(0, 0, (int) sw, (int) sh);
+        dst.set(60, top, 660, top + ih);
+        pb.setColorFilter(null);
+        pb.setAlpha(255);
+        ui.c.drawBitmap(fl, src, dst, pb);
         if (!open) {
-            ui.wrap("Tiens 12:00 dans « " + Data.REALM[i - 1] + " » pour ouvrir ce royaume.", 90, y + 40, 540, 30, Ui.GREY, Ui.GOLD, Ui.BODY);
-            if (ui.hit(40, y, 640, VH - y - 40)) {
-                say("Royaume verrouillé");
-                au.play(Audio.ERROR);
-            }
-            return;
+            ui.fill(60, top, 600, ih, Pal.alpha(Ui.INK, 0.8f));
+            ui.icon("ui_lock", VW / 2, top + ih / 2, 130, Ui.GREY);
         }
-        String rec = sv.best[i] > 0 ? "Record " + Data.clock(sv.best[i]) : "Jamais exploré";
-        if (sv.bossKills[i] > 0) rec += "  ·  boss vaincu";
-        ui.text(rec, VW / 2, y, 28, acc, Ui.CENTER, Ui.TITLE);
-        String goal = done ? "Royaume terminé : 12:00 tenues" : i < Data.N_REALM - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant" : "Tiens 12:00 pour terminer le dernier royaume";
-        ui.text(goal, VW / 2, y + 40, ui.fit(goal, 26, 630, Ui.BODY), done ? Ui.GOLD : Ui.GREY, Ui.CENTER, Ui.BODY);
-        float by = Math.max(y + 64, VH - 290);
-        boolean classic = ui.button("Jouer classique", 70, by, 580, 96, Ui.BTN, 46);
-        ui.text("Partie de 12:00", VW / 2, by + 122, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
-        boolean infinite = ui.dark("Jouer infini", 110, by + 142, 500, 80, Ui.GOLD, 40);
-        ui.text("Sans limite de temps", VW / 2, by + 248, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        if (ui.hit(52, top, 616, ih) && !open) {
+            say("Royaume verrouillé");
+            au.play(Audio.ERROR);
+        }
+        // barre jaune : meilleur temps sur les 12:00 a tenir
+        float y = top + ih + 44;
+        float f = Math.max(0f, Math.min(1f, sv.best[i] / (float) Data.CLASSIC));
+        ui.rule(110, y, 500, 6, Ui.GREY);
+        if (f > 0) ui.rule(110, y - 1, 500 * f, 8, Ui.GOLD);
+        String tm = Data.clock(Math.min(sv.best[i], 5999)) + " / " + Data.clock(Data.CLASSIC);
+        float tw = ui.width(tm, 34, Ui.TITLE);
+        ui.icon("ui_clock", VW / 2 - tw / 2 - 26, y + 52, 38, done ? Ui.GOLD : Ui.GREEN);
+        ui.text(tm, VW / 2 + 22, y + 64, 34, done ? Ui.GOLD : Ui.GREEN, Ui.CENTER, Ui.TITLE);
+        y += 104;
+        String story = open ? Data.REALM_STORY[i] : "Tiens 12:00 dans « " + Data.REALM[i - 1] + " » pour ouvrir ce royaume.";
+        y = wrapC(story, VW / 2, y + 26, 600, 27, open ? Ui.PALE : Ui.GREY) + 10;
+        if (open && !done) ui.text(i < Data.N_REALM - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant." : "Tiens 12:00 pour terminer le dernier royaume.", VW / 2, y + 26, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        else if (open) ui.text("Royaume terminé.", VW / 2, y + 26, 24, Ui.GOLD, Ui.CENTER, Ui.BODY);
+        if (!open) return;
+        // boutons
+        float by = VH - 150;
+        ui.text("Jouer classique", 195, by + 58, ui.fit("Jouer classique", 46, 310, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.text("Jouer infini", 525, by + 58, ui.fit("Jouer infini", 46, 300, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        boolean classic = ui.hit(30, by, 330, 100), infinite = ui.hit(370, by, 320, 100);
         if (classic || infinite) {
             sv.realm = i;
             g.endless = infinite;
             g.start(i);
             go(PLAY);
         }
+    }
+
+    /** Texte sur plusieurs lignes, chaque ligne centree. Renvoie le bas du texte. */
+    private float wrapC(String text, float cx, float y, float w, float size, int color) {
+        text = Lang.tr(text);
+        String[] words = text.split(" ");
+        String line = "";
+        for (int k = 0; k <= words.length; k++) {
+            String t = k == words.length ? null : line.isEmpty() ? words[k] : line + " " + words[k];
+            if (t != null && ui.width(t, size, Ui.BODY) <= w) {
+                line = t;
+                continue;
+            }
+            ui.text(line, cx, y, size, color, Ui.CENTER, Ui.BODY);
+            y += size * 1.35f;
+            line = k == words.length ? "" : words[k];
+            if (k == words.length) break;
+            if (k == words.length - 1) {
+                ui.text(line, cx, y, size, color, Ui.CENTER, Ui.BODY);
+                y += size * 1.35f;
+                break;
+            }
+        }
+        return y;
     }
 
     // ------------------------------------------------------------------ boutique
@@ -868,7 +894,7 @@ public class GameView extends View {
                 y += 126;
             }
             if (shown == 0 && pickSlot >= 0) {
-                ui.wrap("Aucune autre relique disponible. Achètes-en à la Boutique ou bats les boss.", 30, y + 28, 660, 23, Ui.GREY, Ui.BODY);
+                ui.wrap("Aucune autre relique disponible. Bats les boss pour en gagner.", 30, y + 28, 660, 23, Ui.GREY, Ui.BODY);
                 y += 80;
             }
         }
@@ -891,13 +917,13 @@ public class GameView extends View {
         float y = y0 + 18;
         if (wikiTab == 0) {
             String[] t = {"Survivre", "Tu incarnes un mage face à des vagues de monstres sans fin. Glisse le doigt n'importe où pour te déplacer : tes sorts se lancent tout seuls.",
-                    "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux apprendre autant de sorts que tu veux. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
+                    "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux avoir jusqu'à 8 pouvoirs différents. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
                     "Les huit éléments", "Feu : enflamme. Glace : ralentit et gèle. Foudre : frappe plus fort les ennemis trempés. Eau : trempe et repousse. Terre : étourdit et brise les ennemis gelés (dégâts doublés). Ombre : maudit (+25 % de dégâts subis). Lumière : critiques plus fréquents. Arcane : projectiles à tête chercheuse.",
                     "Sorts légendaires", "Deux sorts précis au niveau maximal (7) préparent une fusion : au niveau suivant, une rangée dorée te la propose. La prendre remplace les deux sorts. Voir l'onglet Fusions.",
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
-                    "Boss et royaumes", "Un boss arrive toutes les 3 minutes. Le vaincre ouvre le royaume suivant et donne une relique unique.",
+                    "Boss et royaumes", "Un boss arrive toutes les 3 minutes et donne une relique unique. Tiens 12:00 dans un royaume pour ouvrir le suivant.",
                     "Événements", "Hordes, élites, coffres, sanctuaires (reste dans le cercle pour une bénédiction) et pluies de météores. La nuit, les monstres sont plus rapides mais donnent plus d'expérience. Sous la pluie, ils sont trempés.",
-                    "Progression", "Les pièces servent à la Boutique, aux mages et aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux."};
+                    "Progression", "Les pièces servent aux mages et aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux ; elles s'échangent contre des pièces à la Boutique."};
             float top = y;
             ui.panel(24, top, 672, guideH);
             y += 16;
@@ -1048,6 +1074,11 @@ public class GameView extends View {
         y += 98;
         if (toggle(5, "Qualité graphique", QUALITY[sv.quality], y)) sv.quality = (sv.quality + 1) % 3;
         y += 98;
+        if (toggle(6, "Langue", Lang.RAW + Lang.NAME[sv.lang], y)) {
+            sv.lang = 1 - sv.lang;
+            Lang.set(sv.lang);
+        }
+        y += 98;
         if (ui.clicked) {
             sv.save();
             applySettings();
@@ -1109,7 +1140,7 @@ public class GameView extends View {
         ui.text("Les autres joueurs le verront.", VW / 2, 240, 25, Ui.GREY, Ui.CENTER, Ui.BODY);
         ui.panel(90, 268, 540, 96, Ui.TEAL);
         boolean blink = (int) (time * 2) % 2 == 0;
-        ui.text(typed + (blink && typed.length() < 12 ? "_" : ""), VW / 2, 334, 52, Ui.TEAL, Ui.CENTER, Ui.TITLE);
+        ui.text(Lang.RAW + typed + (blink && typed.length() < 12 ? "_" : ""), VW / 2, 334, 52, Ui.TEAL, Ui.CENTER, Ui.TITLE);
         float y = Math.max(400, VH - 620);
         for (int r = 0; r < KEYS.length; r++) {
             String row = KEYS[r];
@@ -1153,7 +1184,7 @@ public class GameView extends View {
         float y = 144;
         ui.panel(24, y, 672, 92);
         ui.text("Pseudo", 50, y + 38, 24, Ui.GREY, Ui.LEFT, Ui.BODY);
-        ui.text(lb.pseudo, 50, y + 76, 38, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.text(Lang.RAW + lb.pseudo, 50, y + 76, 38, Ui.TEAL, Ui.LEFT, Ui.TITLE);
         ui.text("Changer", 672, y + 60, 30, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
         if (ui.hit(24, y, 672, 92)) {
             typing = true;
@@ -1241,7 +1272,7 @@ public class GameView extends View {
             if (i == lb.slot) ui.panel(24, y, 672, 96, Ui.TEAL);
             else ui.panel(24, y, 672, 96);
             ui.icon("ui_hat", 78, y + 48, 60, here ? Data.CLASS_COL[i % Data.N_CLASS] : Ui.OFF);
-            ui.text(here ? n : "Place libre", 128, y + 62, 38, here ? Ui.WHITE : Ui.DIM, Ui.LEFT, Ui.TITLE);
+            ui.text(here ? Lang.RAW + n : "Place libre", 128, y + 62, 38, here ? Ui.WHITE : Ui.DIM, Ui.LEFT, Ui.TITLE);
             if (here && i == lb.host) ui.text("Hôte", 672, y + 60, 30, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
             else if (here && i == lb.slot) ui.text("Toi", 672, y + 60, 30, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
             ui.leave();
@@ -1276,7 +1307,7 @@ public class GameView extends View {
             else if (ui.hit(224, y, 472, 80)) lb.set(lb.diff, (r + 1) % open);
         }
         y += 88;
-        String hint = lb.isHost() && open < Data.N_REALM ? "Bats les boss en solo pour débloquer d'autres royaumes." : "Plus il y a de joueurs, plus les monstres sont nombreux et solides.";
+        String hint = lb.isHost() && open < Data.N_REALM ? "Tiens 12:00 en solo pour débloquer d'autres royaumes." : "Plus il y a de joueurs, plus les monstres sont nombreux et solides.";
         ui.wrap(hint, 40, y + 22, 640, 24, Ui.GREY, Ui.BODY);
         float by = Math.max(y + 70, VH - 200);
         if (lb.isHost()) {

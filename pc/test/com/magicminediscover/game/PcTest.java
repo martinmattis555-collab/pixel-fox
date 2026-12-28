@@ -55,7 +55,7 @@ public class PcTest {
         ImageIO.write(bot.createScreenCapture(Pc.frame.getBounds()), "png", new File("pc/build/test_fenetre.png"));
         click(360, v.VH - 370);
         System.out.println("clic JOUER -> ecran=" + v.screen + " (1 = royaumes)");
-        click(360, v.VH - 110);
+        click(520, v.VH - 105);
         System.out.println("clic royaume 1 -> ecran=" + v.screen + " (7 = partie) etat=" + v.g.state);
         Thread.sleep(600);
         float x0 = v.g.px, y0 = v.g.py;

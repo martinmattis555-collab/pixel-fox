@@ -147,6 +147,13 @@ final class Data {
     static final String[] REALM = {"Cour des runes", "Forêt d'encre", "Terres corrompues", "Sables du temple", "Monts gelés"};
     static final String[] REALM_DESC = {"Des dalles anciennes gravées de runes.", "Un sous-bois noyé de racines.", "Une terre fendue de veines magenta.",
             "Des dalles dorées à demi enfouies.", "Des plaques de glace sur une eau noire."};
+    /** Petite description de chaque royaume, affichee sous sa carte. */
+    static final String[] REALM_STORY = {
+            "Les dalles gardent les runes des premiers mages. La nuit, elles se rallument toutes seules.",
+            "Un sous-bois où l'encre coule des arbres. Les racines bougent quand on a le dos tourné.",
+            "Une terre fendue de veines mauves. Tout ce qui pousse ici a mal tourné.",
+            "Un temple à demi avalé par le sable. Ses gardiens n'ont jamais quitté leur poste.",
+            "Des plaques de glace sur une eau noire. Le froid y mord plus fort que les bêtes."};
     /** Par royaume : types d'ennemis et temps d'apparition (s). */
     static final int[][] ROSTER = {{0, 1, 2, 6, 14, 9, 12}, {0, 11, 1, 13, 6, 4, 3}, {0, 5, 13, 7, 10, 14, 15}, {1, 2, 6, 5, 12, 9, 15}, {1, 13, 8, 4, 9, 12, 15}};
     static final int[] ROSTER_T = {0, 20, 45, 75, 110, 150, 190};

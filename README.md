@@ -92,3 +92,10 @@ Essai à deux joueurs : `tools/sim/run.sh mp 720 1600 ws://127.0.0.1:18123/ 60`.
 - ADN : bouton « Dissoudre » qui retire un rang et rend ses points.
 - Boutique : uniquement des pièces contre des gemmes (25 → 3000, 180 → 22000, 620 → 78000).
 Essai : `tools/sim/run.sh new 720 1600`.
+
+## Langues
+
+Les textes sont écrits en français dans le code. En anglais, tout texte affiché passe par `Lang.tr()` (voir `Lang.java`),
+qui lit `app/src/main/assets/lang/en.txt` (`français => anglais`). Réglage dans Paramètres ; au premier lancement, la langue
+du téléphone est utilisée (français si le téléphone est en français, anglais sinon).
+Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <liste de textes>` ; captures en anglais : `run.sh lang 720 1600`.

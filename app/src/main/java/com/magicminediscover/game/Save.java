@@ -19,6 +19,8 @@ final class Save {
     /** Pseudo du multijoueur (vide tant qu'il n'a pas ete choisi) et derniere difficulte choisie. */
     String pseudo = "";
     int mpDiff = 1;
+    /** Langue : 0 francais, 1 anglais. Au premier lancement, celle du telephone. */
+    int lang;
 
     Save(SharedPreferences prefs) {
         p = prefs;
@@ -67,6 +69,8 @@ final class Save {
         musicVol = p.getInt("musicVol", p.getInt("music", 1) == 1 ? 100 : 0);
         soundVol = p.getInt("soundVol", p.getInt("sound", 1) == 1 ? 100 : 0);
         adnBought = p.getInt("adnBought", 0);
+        lang = p.getInt("lang", -1);
+        if (lang < 0) lang = "fr".equals(java.util.Locale.getDefault().getLanguage()) ? 0 : 1;
         pseudo = p.getString("pseudo", "");
         mpDiff = Math.max(0, Math.min(2, p.getInt("mpDiff", 1)));
         stick = p.getInt("stick2", 1) == 1;
@@ -88,7 +92,7 @@ final class Save {
                 .putInt("musicVol", musicVol).putInt("soundVol", soundVol).putInt("adnBought", adnBought).putInt("stick2", stick ? 1 : 0)
                 .putInt("numbers", numbers ? 1 : 0).putInt("shake2", shake ? 1 : 0)
                 .putString("talent", str(talent)).putString("equip", str(equip)).putString("clsXp", str(clsXp))
-                .putString("pseudo", pseudo).putInt("mpDiff", mpDiff)
+                .putInt("lang", lang).putString("pseudo", pseudo).putInt("mpDiff", mpDiff)
                 .putString("bestT", str(best)).putString("bossKills", str(bossKills)).putString("seen", str(seen))
                 .apply();
     }

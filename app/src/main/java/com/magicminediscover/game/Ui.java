@@ -258,6 +258,7 @@ final class Ui {
     }
 
     void text(String s, float x, float y, float size, int color, int align, int font) {
+        s = Lang.tr(s);
         font(size, font);
         pt.setColor(al(color));
         pt.setTextAlign(align == LEFT ? Paint.Align.LEFT : align == CENTER ? Paint.Align.CENTER : Paint.Align.RIGHT);
@@ -266,6 +267,7 @@ final class Ui {
 
     /** Texte cerne d'encre, lisible sur n'importe quel fond. */
     void textO(String s, float x, float y, float size, int color, int align, int font) {
+        s = Lang.tr(s);
         int ink = (INK & 0x00FFFFFF) | (color & 0xFF000000);
         float o = Math.max(1.5f, size * 0.05f);
         text(s, x - o, y, size, ink, align, font);
@@ -276,12 +278,14 @@ final class Ui {
     }
 
     float width(String s, float size, int font) {
+        s = Lang.tr(s);
         font(size, font);
         return pt.measureText(s);
     }
 
     /** Taille de texte reduite si besoin pour tenir dans la largeur donnee. */
     float fit(String s, float size, float maxW, int font) {
+        s = Lang.tr(s);
         float w = width(s, size, font);
         return w <= maxW ? size : size * maxW / w;
     }
@@ -303,6 +307,7 @@ final class Ui {
 
     /** Texte avec retour a la ligne ; les nombres prennent la couleur d'accent. Renvoie le y de la ligne suivante. */
     float wrap(String s, float x, float y, float w, float size, int color, int accent, int font) {
+        s = Lang.tr(s);
         font(size, font);
         pt.setTextAlign(Paint.Align.LEFT);
         float lh = size * 1.24f, space = pt.measureText(" "), cx = x;

@@ -155,6 +155,9 @@ public class Harness {
             H = Integer.parseInt(a[2]);
         }
         v = new GameView(new Context());
+        // les essais se font en francais, sauf demande contraire
+        v.sv.lang = Lang.FR;
+        Lang.set(Lang.FR);
         v.w = W;
         v.h = H;
         v.onSizeChanged(W, H, 0, 0);
@@ -420,11 +423,11 @@ public class Harness {
             // royaumes
             tap(360, VH - 370);
             shot("n_royaume0");
-            float arrowY = 164 + Math.max(300, Math.min(780, VH - 146 - 660)) / 2;
+            float arrowY = 190;
             tap(630, arrowY);
             shot("n_royaume1");
             tap(90, arrowY);
-            tap(360, VH - 240);
+            tap(200, VH - 105);
             Game g = v.g;
             System.out.println("Jouer classique : ecran=" + v.screen + " sans limite=" + g.endless);
             noUpdate = false;
@@ -511,6 +514,65 @@ public class Harness {
                 if (n > 0 && i < 300) maxShots = Math.max(maxShots, g.eshots.size());
             }
             System.out.println("projectiles ennemis vus pendant les 5 premieres secondes (demons seuls) : " + maxShots);
+            System.exit(0);
+        }
+        if (mode.equals("langcheck")) {
+            // en anglais : liste des textes du code que la traduction laisse tels quels
+            Lang.set(Lang.EN);
+            java.util.List<String> all = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(a[3]), java.nio.charset.StandardCharsets.UTF_8);
+            int same = 0;
+            java.io.PrintStream o = new java.io.PrintStream(System.out, true, "UTF-8");
+            for (String t : all) {
+                String e = Lang.tr(t);
+                if (e.equals(t)) { same++; o.println("= " + t); }
+                else if (a.length > 4) o.println(t + "  ->  " + e);
+            }
+            o.println(all.size() + " textes, " + same + " inchanges");
+            System.exit(0);
+        }
+        if (mode.equals("lang")) {
+            // tous les ecrans en anglais
+            v.sv.lang = Lang.EN;
+            Lang.set(Lang.EN);
+            v.sv.adn = 12;
+            v.sv.best[0] = 431;
+            int[] scr = {GameView.HOME, GameView.REALMS, GameView.SHOP, GameView.LAB, GameView.CHARS, GameView.WIKI, GameView.OPTS};
+            for (int k = 0; k < scr.length; k++) {
+                v.screen = scr[k];
+                for (int i = 0; i < 40; i++) frame(0.016f);
+                if (scr[k] == GameView.LAB) tap(190, 392);
+                shot("en" + k);
+            }
+            for (int t = 1; t < 6; t++) {
+                tap(12 + t * 116 + 58, 180);
+                shot("en_wiki" + t);
+            }
+            Game g = v.g;
+            g.endless = false;
+            g.start(0);
+            v.screen = GameView.PLAY;
+            for (int i = 0; i < 900; i++) bot(g, 0.0166f, true);
+            g.say("Roi liche approche !", 0xFFFFFFFF);
+            for (int i = 0; i < 5; i++) frame(0.016f);
+            shot("en_play");
+            g.level++;
+            g.pendingLv++;
+            g.rollChoices();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("en_level");
+            g.choose(0);
+            g.chestQueue = 1;
+            g.rollArtifacts();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("en_chest");
+            g.chooseArtifact(0);
+            v.onBack();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("en_pause");
+            v.onBack();
+            g.finish();
+            for (int i = 0; i < 40; i++) frame(0.016f);
+            shot("en_over");
             System.exit(0);
         }
         if (mode.equals("multi")) {
@@ -600,14 +662,14 @@ public class Harness {
             shot("home_update");
             v.updateAvailable = false;
             tap(360, VH - 370);
-            float arrowY = 164 + Math.max(300, Math.min(780, VH - 146 - 660)) / 2;
+            float arrowY = 190;
             shot("r0_royaume");
             tap(630, arrowY);
-            tap(360, VH - 240);
+            tap(200, VH - 105);
             shotNow("toast", 2);
             System.out.println("royaume verrouille touche : ecran=" + v.screen + " (1 = toujours sur les royaumes)");
             tap(90, arrowY);
-            tap(360, VH - 240);
+            tap(200, VH - 105);
             System.out.println("classique : sans limite ? " + v.g.endless);
             Game g = v.g;
             System.out.println("partie lancee : ecran=" + v.screen + " etat=" + g.state);
@@ -721,7 +783,7 @@ public class Harness {
             // retour, pause, abandon
             v.onBack();
             tap(360, VH - 370);
-            tap(360, VH - 110);
+            tap(520, VH - 105);
             System.out.println("ecran=" + v.screen + " etat=" + v.g.state);
             for (int i = 0; i < 120; i++) frame(0.016f);
             v.onBack();
@@ -734,7 +796,7 @@ public class Harness {
             System.out.println("apres Accueil : ecran=" + v.screen);
             // ecran de niveau : Relancer, Repos, puis choix d'une carte, avec de vrais appuis
             tap(360, VH - 370);
-            tap(360, VH - 110);
+            tap(520, VH - 105);
             Game g = v.g;
             for (int round = 0; round < 3; round++) {
                 while (g.state != Game.LEVELUP && g.state != Game.DEAD && g.time < 400) bot(g, 0.0166f, true);
