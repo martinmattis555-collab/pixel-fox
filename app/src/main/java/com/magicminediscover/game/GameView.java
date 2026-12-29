@@ -1285,6 +1285,17 @@ public class GameView extends View {
             ui.text("Arcane", 676, y + 46, 26, Data.ELEM_COL[Data.ARCANE], Ui.RIGHT, Ui.TITLE);
             ui.wrap("Des lasers rouges qui transpercent tout sur leur ligne. Au niveau 7, choisis un éveil : " + Data.EVO[1][0] + ", " + Data.EVO[1][1] + " ou " + Data.EVO[1][2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
             y += 214;
+            String[] pn = {Data.FIELD, Data.SLASH}, pi = {"zone", "flash"}, pe = {"Foudre", "Lumière"};
+            String[] pd = {"Un cercle d'éclairs autour de toi, qui frappe sans arrêt.", "Une gerbe de rayons blancs qui fauche tout devant toi."};
+            for (int q = 0; q < 2; q++) {
+                int ec = Data.ELEM_COL[q == 0 ? Data.FOUDRE : Data.LUMIERE];
+                ui.panel(24, y, 672, 190, Ui.GOLD);
+                ui.icon(pi[q], 84, y + 62, 88, ec);
+                ui.text(pn[q], 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                ui.text(pe[q], 676, y + 46, 26, ec, Ui.RIGHT, Ui.TITLE);
+                ui.wrap(pd[q] + " Au niveau 7, choisis un éveil : " + Data.EVO[3 + q][0] + ", " + Data.EVO[3 + q][1] + " ou " + Data.EVO[3 + q][2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+                y += 214;
+            }
             ui.wrap("Les Rochers gardiens s'éveillent aussi au niveau 7 : " + Data.EVO[2][0] + ", " + Data.EVO[2][1] + " ou " + Data.EVO[2][2] + ".", 40, y + 20, 640, 23, Ui.PALE, Ui.GOLD, Ui.BODY);
             y += 90;
         } else if (wikiTab == 2) {
@@ -1805,6 +1816,24 @@ public class GameView extends View {
                 col = Data.ELEM_COL[el];
                 kind = Data.ELEM[el];
                 maxLv = Data.STAR_MAX;
+            } else if (id == Game.C_FIELD) {
+                name = Data.FIELD;
+                lv = g.field;
+                desc = Data.fieldText(lv + 1);
+                ico = "zone";
+                el = Data.FOUDRE;
+                col = Data.ELEM_COL[el];
+                kind = Data.ELEM[el];
+                maxLv = Data.STAR_MAX;
+            } else if (id == Game.C_SLASH) {
+                name = Data.SLASH;
+                lv = g.slash;
+                desc = Data.slashText(lv + 1);
+                ico = "flash";
+                el = Data.LUMIERE;
+                col = Data.ELEM_COL[el];
+                kind = Data.ELEM[el];
+                maxLv = Data.STAR_MAX;
             } else if (id == Game.C_RAY) {
                 name = Data.RAY;
                 lv = g.ray;
@@ -2204,6 +2233,8 @@ public class GameView extends View {
         for (int i = 0; i < Data.N_SPELL; i++) if (g.sp[i] > 0) ns++;
         if (g.star > 0) ns++;
         if (g.ray > 0) ns++;
+        if (g.field > 0) ns++;
+        if (g.slash > 0) ns++;
         for (int i = 0; i < Data.N_PASSIVE; i++) if (g.pas[i] > 0) np++;
         float ry = y + 166 * u, next = pauseRow("Sorts", ry, u, ns);
         float step = Math.min(64f, 540f / Math.max(1, ns)), x = VW / 2 - step * ns / 2;
@@ -2221,6 +2252,16 @@ public class GameView extends View {
         if (g.ray > 0) {
             ui.icon("ray", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), 0xFFFF5A5A);
             ui.text(String.valueOf(g.ray), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            x += step;
+        }
+        if (g.field > 0) {
+            ui.icon("zone", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.FOUDRE]);
+            ui.text(String.valueOf(g.field), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            x += step;
+        }
+        if (g.slash > 0) {
+            ui.icon("flash", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.LUMIERE]);
+            ui.text(String.valueOf(g.slash), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         }
         ry = next;
         next = pauseRow("Passifs", ry, u, np);

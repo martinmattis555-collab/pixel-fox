@@ -205,6 +205,7 @@ final class Render {
         if (g.arena > 0) arena(c, g, t);
 
         rocksFx(c, g, t);
+        fieldFx(c, g, t);
         fusionFx(c, g, t);
 
         // lasers rouges du rayon arcanique : un trait bien droit, coeur blanc, bord rouge net, halo doux.
@@ -749,16 +750,55 @@ final class Render {
                 spr(c, as.glow, g.beamX, g.beamY, 70, 70, 0, pa);
             }
             for (int k = 0; k < ns; k++) {
-                float sx = g.starX(k), sy = g.starY(k), s = (40 + 5 * (float) Math.sin(t * 5 + k)) * big;
-                tint(pa, Pal.GOLD, 0.6f);
-                spr(c, as.glow, sx, sy, s * 2.4f, s * 2.4f, 0, pa);
-                tint(pb, Pal.INK, 1);
-                spr(c, as.star, sx, sy, s + 12, s + 12, t * 90 + k * 40, pb);
-                tint(pb, Pal.GOLD, 1);
-                spr(c, as.star, sx, sy, s, s, t * 90 + k * 40, pb);
+                // eclat blanc immobile : halo doux, croix fine, coeur vif ; seule la lumiere respire
+                float sx = g.starX(k), sy = g.starY(k), br = 0.8f + 0.2f * (float) Math.sin(t * 4 + k * 1.7f), s = 46 * big * br;
+                tint(pa, Pal.LIGHT + Data.GLACE, 0.5f);
+                spr(c, as.glow, sx, sy, s * 2.6f, s * 2.6f, 0, pa);
+                tint(pa, Pal.WHITE, 0.85f);
+                spr(c, as.glow, sx, sy, s * 1.2f, s * 1.2f, 0, pa);
+                spr(c, as.streak, sx, sy, s * 2.2f, s * 0.16f, 0, pa);
+                spr(c, as.streak, sx, sy, s * 2.2f, s * 0.16f, 90, pa);
+                spr(c, as.streak, sx, sy, s * 1.3f, s * 0.12f, 45, pa);
+                spr(c, as.streak, sx, sy, s * 1.3f, s * 0.12f, 135, pa);
                 tint(pb, Pal.WHITE, 1);
-                spr(c, as.star, sx, sy, s * 0.45f, s * 0.45f, t * 90 + k * 40, pb);
+                spr(c, as.star, sx, sy, s * 0.7f, s * 0.7f, 0, pb);
+                spr(c, as.star, sx, sy, s * 0.5f, s * 0.5f, 45, pb);
             }
+        }
+    }
+
+    /** Champ d'orage : anneau d'eclairs qui crepite autour du mage. */
+    private void fieldFx(Canvas c, Game g, float t) {
+        if (g.field <= 0 || g.fieldEvo == 3) return;
+        float r = g.fieldR(), x = g.px, y = g.py, hot = g.fieldPulse > 0 ? 1f : 0f;
+        int pal = g.fieldEvo == 2 ? Pal.LIGHT + Data.GLACE : Pal.LIGHT + Data.FOUDRE;
+        tint(pa, pal, 0.10f + 0.12f * hot);
+        spr(c, as.glow, x, y, r * 2.5f, r * 2.0f, 0, pa);
+        int col = g.fieldEvo == 2 ? 0xFFBFEFFF : 0xFFFFF3A0, segs = 40;
+        for (int layer = 0; layer < 2; layer++) {
+            float amp = layer == 0 ? 7 : 14, rr = r * (layer == 0 ? 1f : 0.96f);
+            int tick = (int) (t * (layer == 0 ? 16 : 11));
+            pl.setStyle(Paint.Style.STROKE);
+            pl.setStrokeCap(Paint.Cap.ROUND);
+            pl.setStrokeWidth(layer == 0 ? 4.5f + 2 * hot : 2);
+            pl.setColor(Pal.alpha(layer == 0 ? 0xFFFFFFFF : col, layer == 0 ? 0.95f : 0.7f));
+            float px0 = 0, py0 = 0, fx = 0, fy = 0;
+            for (int k = 0; k <= segs; k++) {
+                int kk = k % segs;
+                double a = kk * Math.PI * 2 / segs, h = Math.sin(kk * 78.233 + tick * 37.719 + layer * 11.3) * 43758.5453;
+                float off = (float) (h - Math.floor(h) - 0.5) * 2 * amp;
+                float qx = x + (float) Math.cos(a) * (rr + off), qy = y + (float) Math.sin(a) * (rr + off) * 0.8f;
+                if (k > 0) c.drawLine(px0, py0, qx, qy, pl);
+                px0 = qx;
+                py0 = qy;
+            }
+        }
+        // petites branches qui sautent hors de l'anneau
+        for (int k = 0; k < 7; k++) {
+            int tick = (int) (t * 9) + k * 13;
+            double h = Math.sin(tick * 12.9898) * 43758.5453, a = (h - Math.floor(h)) * Math.PI * 2;
+            float bx = x + (float) Math.cos(a) * r, by = y + (float) Math.sin(a) * r * 0.8f;
+            zig(c, bx, by, bx + (float) Math.cos(a) * 30, by + (float) Math.sin(a) * 24, 3, 9, col, 2.5f, k, t);
         }
     }
 
@@ -907,6 +947,56 @@ final class Render {
                     double ar = seed + k * 1.57 + u;
                     zig(c, x, y, x + (float) Math.cos(ar) * r * 1.5f, y + (float) Math.sin(ar) * r * 1.2f, 6, 18, (a8 << 24) | 0xBFEFFF, 3, seed + k, t);
                 }
+            } else if (kind == Game.FF_WAVE) {
+                // onde de braise : anneau de feu qui part du mage et s'etend
+                float rr = r * (0.15f + 0.85f * u);
+                tint(pa, Pal.ELEM + Data.FEU, 0.35f * fade);
+                spr(c, as.glow, x, y, rr * 2.4f, rr * 1.9f, 0, pa);
+                pl.setStyle(Paint.Style.STROKE);
+                c.save();
+                c.scale(1f, 0.8f, x, y);
+                pl.setStrokeWidth(26 * fade + 4);
+                pl.setColor(Pal.alpha(0xFFFF7A1E, 0.75f * fade));
+                c.drawCircle(x, y, rr, pl);
+                pl.setStrokeWidth(8 * fade + 2);
+                pl.setColor(Pal.alpha(0xFFFFF0B0, fade));
+                c.drawCircle(x, y, rr, pl);
+                c.restore();
+                for (int k = 0; k < 14; k++) {
+                    double ar = seed + k * 0.449;
+                    tint(pb, (k & 1) == 0 ? Pal.LIGHT + Data.FEU : Pal.ELEM + Data.FEU, fade);
+                    spr(c, as.flame[k & 1], x + (float) Math.cos(ar) * rr, y + (float) Math.sin(ar) * rr * 0.8f - 10, 34, 44, 0, pb);
+                }
+            } else if (kind == Game.FF_FLASH) {
+                // eclat fulgurant : gerbe de rayons fins qui s'ouvre puis s'eteint, un rayon epais au centre
+                float ang = f[6], grow = Math.min(1f, u * 4f);
+                pl.setStyle(Paint.Style.STROKE);
+                pl.setStrokeCap(Paint.Cap.ROUND);
+                for (int k = -5; k <= 5; k++) {
+                    double h = Math.sin((k + 7) * 91.7 + r) * 43758.5453;
+                    float jit = (float) (h - Math.floor(h));
+                    double a = ang + k * 0.075 + (jit - 0.5) * 0.03;
+                    float len = r * grow * (k == 0 ? 1f : 0.55f + 0.4f * jit);
+                    float ex = x + (float) Math.cos(a) * len, ey = y + (float) Math.sin(a) * len;
+                    if (k == 0) {
+                        pl.setStrokeWidth(16 * fade + 2);
+                        pl.setColor(Pal.alpha(0xFFBFE0FF, 0.5f * fade));
+                        c.drawLine(x, y, ex, ey, pl);
+                        pl.setStrokeWidth(7 * fade + 1);
+                    } else {
+                        pl.setStrokeWidth(2.5f * fade + 0.8f);
+                    }
+                    pl.setColor(Pal.alpha(0xFFFFFFFF, fade));
+                    c.drawLine(x, y, ex, ey, pl);
+                }
+                pl.setStrokeCap(Paint.Cap.BUTT);
+                tint(pa, Pal.WHITE, 0.8f * fade);
+                spr(c, as.glow, x, y, 90, 90, 0, pa);
+            } else if (kind == Game.FF_ZAP) {
+                tint(pa, Pal.LIGHT + Data.GLACE, fade);
+                spr(c, as.glow, x, y, 80, 80, 0, pa);
+                tint(pb, Pal.WHITE, fade);
+                spr(c, as.star, x, y - 14, 34, 34, seed * 30, pb);
             } else if (kind == Game.FF_SNOW) {
                 // salve de l'avalanche : souffle de neige et eclats qui partent en cercle
                 tint(pb, Pal.WHITE, 0.8f * fade);

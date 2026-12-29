@@ -202,9 +202,10 @@ final class Data {
     // ------------------------------------------------------------ reliques
     // ---- sorts a eveil : au niveau 7, on choisit un pouvoir parmi trois (0 etoiles, 1 rayon arcanique, 2 rochers gardiens)
     static final int STAR_MAX = 7;
-    static final String STAR = "Étoiles gardiennes", RAY = "Rayon arcanique";
-    static final String[] EVO_TITLE = {"Éveil des étoiles", "Éveil du rayon", "Éveil des rochers"};
-    static final String[][] EVO = {{"Astre veilleur", "Constellation", "Supernova"}, {"Prisme", "Lance écarlate", "Phare"}, {"Ceinture de pierre", "Colosses", "Éboulement"}};
+    static final String STAR = "Étoiles gardiennes", RAY = "Rayon arcanique", FIELD = "Champ d'orage", SLASH = "Éclat fulgurant";
+    static final String[] EVO_TITLE = {"Éveil des étoiles", "Éveil du rayon", "Éveil des rochers", "Éveil du champ", "Éveil de l'éclat"};
+    static final String[][] EVO = {{"Astre veilleur", "Constellation", "Supernova"}, {"Prisme", "Lance écarlate", "Phare"}, {"Ceinture de pierre", "Colosses", "Éboulement"},
+            {"Surtension", "Paralysie", "Onde de braise"}, {"Cœur blanc", "Déluge", "Griffes"}};
     /** Pour chaque eveil : deux lignes de description, le bonus (bleu), le defaut (rouge). */
     static final String[][][] EVO_DESC = {{
             {"Toutes les étoiles fusionnent en un astre au-dessus de ta tête.", "Son rayon brûle sans arrêt l'ennemi le plus proche.", "Dégâts en continu, sans temps mort", "Une seule cible à la fois"},
@@ -215,14 +216,32 @@ final class Data {
             {"Un laser permanent tourne autour de toi comme un phare.", "Il brûle tous les ennemis qu'il balaie.", "Ne s'arrête jamais", "Portée plus courte"}}, {
             {"Deux fois plus de rochers, sur un cercle plus large.", "Ils tournent une fois et demie plus vite.", "Rochers ×2", "Dégâts de chaque rocher inchangés"},
             {"Les rochers fusionnent en trois colosses.", "Ils repoussent très fort les ennemis.", "Dégâts ×3", "Trois rochers seulement"},
-            {"Les rochers continuent de tourner.", "Toutes les 2,5 s, chacun lance un éclat perforant.", "Attaque à distance en plus", "Éclats moins puissants que les rochers"}}};
+            {"Les rochers continuent de tourner.", "Toutes les 2,5 s, chacun lance un éclat perforant.", "Attaque à distance en plus", "Éclats moins puissants que les rochers"}}, {
+            {"Le champ se charge et s'élargit.", "Chaque décharge frappe bien plus fort.", "Dégâts +80 % et taille +30 %", "Rythme inchangé"},
+            {"Le champ engourdit ceux qui y restent.", "Au quatrième coup reçu, l'ennemi est étourdi.", "Étourdit · décharges 10 % plus rapides", "Dégâts inchangés"},
+            {"Le champ ne frappe plus en continu.", "Il part de toi en une onde de feu qui s'étend.", "Dégâts ×5", "Trois fois plus de temps entre deux ondes"}}, {
+            {"Le cœur de l'éclat devient aveuglant.", "Les ennemis pris dans son axe sont foudroyés.", "Dégâts ×5 au centre · taille +30 %", "Les bords frappent comme avant"},
+            {"Les éclats jaillissent tout autour de toi.", "Ils couvrent une zone bien plus large.", "+5 éclats à chaque lancer", "Recharge deux fois plus longue"},
+            {"Les éclats tombent au hasard autour de toi, par trois.", "Chaque lancer en ajoute un, jusqu'au quatrième.", "Dégâts +33 %", "Éclats deux fois plus petits"}}};
     static final int[] EVO_COL = {0xFFFFE2A6, 0xFF53E6CF, 0xFFFF7FB0};
-    static final String[][] EVO_ICO = {{"ui_sun", "ui_star", "sp1"}, {"sp4", "ray", "ui_clock"}, {"sp9", "sp8", "sp2"}};
+    static final String[][] EVO_ICO = {{"ui_sun", "ui_star", "sp1"}, {"sp4", "ray", "ui_clock"}, {"sp9", "sp8", "sp2"}, {"zone", "ui_clock", "sp0"}, {"ui_sun", "flash", "sp2"}};
 
     static String starText(int lv) {
-        if (lv <= 1) return "Une étoile tourne autour de toi et tire sur l'ennemi le plus proche.";
+        if (lv <= 1) return "Une étoile veille près de toi et tire sur l'ennemi le plus proche.";
         if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
         return "+1 étoile  ·  Dégâts +2";
+    }
+
+    static String fieldText(int lv) {
+        if (lv <= 1) return "Un cercle d'éclairs t'entoure et frappe sans arrêt les ennemis proches.";
+        if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
+        return "Dégâts +2  ·  Champ plus large";
+    }
+
+    static String slashText(int lv) {
+        if (lv <= 1) return "Une gerbe de rayons blancs fauche tous les ennemis devant toi.";
+        if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
+        return "Dégâts +5  ·  Gerbe plus longue" + (lv == 4 || lv == 6 ? "  ·  +1 éclat" : "");
     }
 
     static String rayText(int lv) {

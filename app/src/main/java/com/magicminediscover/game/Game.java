@@ -9,7 +9,7 @@ final class Game {
 
     static final class Enemy {
         float x, y, hp, maxHp, r, spd, dmg, size, slow, freeze, stun, burn, burnDps, wet, curse, flash, hitCd, kx, ky, anim, cd, st, tx, ty, alpha;
-        int type, beh, state, phase, pat, mark;
+        int type, beh, state, phase, pat, mark, zap;
         boolean elite, boss, flip, flying;
         // partie a plusieurs : numero chez l'hote, position annoncee, vie deja signalee, mort vu ici avant la confirmation de l'hote
         int id, seen;
@@ -69,7 +69,8 @@ final class Game {
     }
 
     static final int RUN = 0, LEVELUP = 1, DEAD = 2, CHEST = 3, EVOLVE = 4;
-    static final int C_STAR = 102, C_RAY = 103;
+    static final int C_STAR = 102, C_RAY = 103, C_FIELD = 104, C_SLASH = 105;
+    static final int FF_WAVE = 6, FF_FLASH = 7, FF_ZAP = 8;
     static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
     static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
     static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7;
@@ -100,7 +101,8 @@ final class Game {
     float starA, starT, novaT, beamX, beamY, beamLife;
     private int starTurn;
     /** Sort en cours d'eveil (0 etoiles, 1 rayon, 2 rochers), rayon arcanique (niveau, eveil), eveil des rochers. */
-    int evoWhich, ray, rayEvo, rockEvo;
+    int evoWhich, ray, rayEvo, rockEvo, field, fieldEvo, slash, slashEvo, slashStack;
+    float fieldT, slashT, fieldPulse;
     float sweepA;
     private float rayT, rockT;
     /** Lasers a dessiner : x1, y1, x2, y2, duree restante, largeur. */
@@ -214,6 +216,8 @@ final class Game {
         Arrays.fill(art, false);
         nArt = artCount = chestQueue = 0;
         star = starEvo = starTurn = ray = rayEvo = rockEvo = 0;
+        field = fieldEvo = slash = slashEvo = slashStack = 0;
+        fieldT = slashT = fieldPulse = 0;
         rayT = rockT = sweepA = 0;
         lasers.clear();
         ffx.clear();
@@ -370,6 +374,11 @@ final class Game {
         banner = s;
         bannerT = 2.6f;
         bannerCol = color;
+    }
+
+    /** Effet oriente : l'angle (radians) remplace la graine. */
+    void ffxA(int kind, float x, float y, float r, float life, float ang) {
+        if (ffx.size() < 60) ffx.add(new float[]{kind, x, y, r, life, life, ang});
     }
 
     void ffx(int kind, float x, float y, float r, float life) {
@@ -824,6 +833,7 @@ final class Game {
         e.elite = elite;
         e.boss = bs;
         e.slow = e.freeze = e.stun = e.burn = e.burnDps = e.wet = e.curse = e.flash = e.hitCd = e.kx = e.ky = e.st = 0;
+        e.zap = 0;
         e.anim = rnd.nextFloat() * 2;
         e.cd = rf(1f, 2.5f);
         e.state = e.phase = e.pat = e.mark = 0;
@@ -2002,7 +2012,7 @@ final class Game {
     private int spellCount() {
         int n = 0;
         for (int s = 0; s < Data.N_BASE; s++) if (sp[s] > 0) n++;
-        return n + (star > 0 ? 1 : 0) + (ray > 0 ? 1 : 0);
+        return n + (star > 0 ? 1 : 0) + (ray > 0 ? 1 : 0) + (field > 0 ? 1 : 0) + (slash > 0 ? 1 : 0);
     }
 
     private int passiveCount() {
@@ -2047,6 +2057,14 @@ final class Game {
         if ((ray > 0 && ray < Data.STAR_MAX) || (ray == 0 && room)) {
             ids[n] = C_RAY;
             w[n++] = ray > 0 ? 3 : 2;
+        }
+        if ((field > 0 && field < Data.STAR_MAX) || (field == 0 && room)) {
+            ids[n] = C_FIELD;
+            w[n++] = field > 0 ? 3 : 2;
+        }
+        if ((slash > 0 && slash < Data.STAR_MAX) || (slash == 0 && room)) {
+            ids[n] = C_SLASH;
+            w[n++] = slash > 0 ? 3 : 2;
         }
         for (int p = 0; p < Data.N_PASSIVE; p++) {
             if ((pas[p] > 0 && pas[p] < Data.MAX_LV) || (pas[p] == 0 && proom)) {
@@ -2153,7 +2171,7 @@ final class Game {
         float[] f = {realm, endless ? 1 : 0, cls, time, level, xp, hp, kills, runCoins, runGems, earned, revives, rerolls, bossCount,
                 bossKilled ? 1 : 0, cleared ? 1 : 0, star, starEvo, ray, rayEvo, rockEvo, artCount,
                 // prochain boss : si on quitte en plein combat de boss, ce boss-la reviendra a la reprise
-                boss != null ? bossNext - Data.BOSS_TIME : bossNext};
+                boss != null ? bossNext - Data.BOSS_TIME : bossNext, field, fieldEvo, slash, slashEvo};
         for (float v : f) b.append(';').append(v);
         b.append('|');
         for (int v : sp) b.append(v).append(',');
@@ -2207,6 +2225,12 @@ final class Game {
             rayEvo = Math.max(0, Math.min(3, (int) v[19]));
             rockEvo = Math.max(0, Math.min(3, (int) v[20]));
             artCount = (int) v[21];
+            if (v.length > 26) {
+                field = Math.max(0, Math.min(Data.STAR_MAX, (int) v[23]));
+                fieldEvo = Math.max(0, Math.min(3, (int) v[24]));
+                slash = Math.max(0, Math.min(Data.STAR_MAX, (int) v[25]));
+                slashEvo = Math.max(0, Math.min(3, (int) v[26]));
+            }
             // le prochain boss reste a son heure (3, 6, 9 min...) : jamais de boss en trop a la reprise
             float nextB = ((int) (time / Data.BOSS_TIME) + 1) * Data.BOSS_TIME;
             bossNext = v.length > 22 && v[22] >= Data.BOSS_TIME ? Math.min(v[22], nextB) : nextB;
@@ -2231,7 +2255,7 @@ final class Game {
 
     /** Nombre de pouvoirs differents possedes (sorts, fusions, etoiles, rayon). */
     int powers() {
-        int n = (star > 0 ? 1 : 0) + (ray > 0 ? 1 : 0);
+        int n = (star > 0 ? 1 : 0) + (ray > 0 ? 1 : 0) + (field > 0 ? 1 : 0) + (slash > 0 ? 1 : 0);
         for (int i = 0; i < Data.N_SPELL; i++) if (sp[i] > 0) n++;
         return n;
     }
@@ -2280,6 +2304,8 @@ final class Game {
         if (state != EVOLVE || i < 0 || i > 2) return;
         if (evoWhich == 0) starEvo = i + 1;
         else if (evoWhich == 1) rayEvo = i + 1;
+        else if (evoWhich == 3) fieldEvo = i + 1;
+        else if (evoWhich == 4) slashEvo = i + 1;
         else rockEvo = i + 1;
         starT = novaT = rayT = rockT = 0;
         say(Data.EVO[evoWhich][i] + " !", Pal.C[Pal.GOLD]);
@@ -2373,6 +2399,98 @@ final class Game {
         au.play(Audio.ARCANE, 0.5f);
     }
 
+    // ---- champ d'orage : cercle d'eclairs autour du mage
+    float fieldR() {
+        return (112 + 12 * field) * areaMul * (fieldEvo == 1 ? 1.3f : 1f);
+    }
+
+    private void updateField(float dt) {
+        if (field <= 0) return;
+        fieldPulse = Math.max(0, fieldPulse - dt);
+        fieldT -= dt;
+        if (fieldT > 0) return;
+        float r = fieldR(), dmg = (5 + 2f * field) * (fieldEvo == 1 ? 1.8f : fieldEvo == 3 ? 5f : 1f);
+        fieldT = 0.6f * Math.max(0.6f, cdMul) * (fieldEvo == 2 ? 0.9f : fieldEvo == 3 ? 3f : 1f);
+        if (fieldEvo == 3) r *= 1.5f;
+        int hit = 0;
+        for (int j = enemies.size() - 1; j >= 0; j--) {
+            if (j >= enemies.size()) continue;
+            Enemy e = enemies.get(j);
+            float dx = e.x - px, dy = (e.y - py) / 0.8f;
+            if (dx * dx + dy * dy > (r + e.r) * (r + e.r)) continue;
+            hit++;
+            if (fieldEvo == 2 && ++e.zap >= 4) {
+                e.zap = 0;
+                e.stun = Math.max(e.stun, e.boss ? 0.3f : 0.9f);
+                if (ffx.size() < 30) ffx(FF_ZAP, e.x, e.y - e.r, 40, 0.3f);
+            }
+            hurt(e, dmg, fieldEvo == 3 ? Data.FEU : Data.FOUDRE);
+        }
+        if (fieldEvo == 3) {
+            ffx(FF_WAVE, px, py, r, 0.55f);
+            au.play(Audio.FIRE, 0.5f);
+        } else if (hit > 0) {
+            fieldPulse = 0.18f;
+            au.play(Audio.ZAP, 0.18f);
+        }
+    }
+
+    // ---- eclat fulgurant : gerbe de rayons qui fauche un cone
+    private void flashAt(float ox, float oy, double ang, float len, float dmg) {
+        float ux = (float) Math.cos(ang), uy = (float) Math.sin(ang), half = 0.40f;
+        for (int j = enemies.size() - 1; j >= 0; j--) {
+            if (j >= enemies.size()) continue;
+            Enemy e = enemies.get(j);
+            float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (d > len + e.r) continue;
+            float along = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
+            if (d > e.r + 20 && (along <= 0 || side > along * (float) Math.tan(half) + e.r)) continue;
+            boolean core = slashEvo == 1 && side < 18 + e.r * 0.5f;
+            hurt(e, dmg * (core ? 5f : 1f), Data.LUMIERE);
+        }
+        ffxA(FF_FLASH, ox, oy, len, 0.32f, (float) ang);
+    }
+
+    private void updateSlash(float dt) {
+        if (slash <= 0) return;
+        slashT -= dt;
+        if (slashT > 0) return;
+        Enemy e = nearest(px, py - 30, 520, 0);
+        if (e == null) {
+            slashT = 0.2f;
+            return;
+        }
+        float len = (250 + 22 * slash) * areaMul * (slashEvo == 1 ? 1.3f : slashEvo == 3 ? 0.5f : 1f);
+        float dmg = (16 + 5f * slash) * (slashEvo == 3 ? 1.33f : 1f);
+        double aim = Math.atan2(e.y - e.r - (py - 30), e.x - px);
+        int n = 1 + (slash >= 4 ? 1 : 0) + (slash >= 6 ? 1 : 0) + Math.min(1, projBonus);
+        slashT = Math.max(1.1f, 2.6f - 0.15f * slash) * cdMul * (slashEvo == 2 ? 2f : 1f);
+        if (slashEvo == 2) {
+            // deluge : cinq eclats de plus, tout autour
+            n += 5;
+            for (int k = 0; k < n; k++) flashAt(px, py - 30, aim + k * Math.PI * 2 / n, len, dmg);
+        } else if (slashEvo == 3) {
+            // griffes : des eclats par trois, au hasard autour du mage ; chaque lancer en ajoute un, puis on repart de un
+            slashStack = slashStack % 4 + 1;
+            for (int k = 0; k < n + slashStack - 1; k++) {
+                double a = rnd.nextFloat() * Math.PI * 2, pa = rnd.nextFloat() * Math.PI * 2;
+                float rr = 60 + rnd.nextFloat() * 240, ox = px + (float) Math.cos(pa) * rr, oy = py - 30 + (float) Math.sin(pa) * rr * 0.8f;
+                if (k == 0) {
+                    ox = px;
+                    oy = py - 30;
+                    a = aim;
+                }
+                float sx = (float) -Math.sin(a) * 46, sy = (float) Math.cos(a) * 46;
+                flashAt(ox, oy, a, len, dmg);
+                flashAt(ox + sx, oy + sy, a, len, dmg);
+                flashAt(ox - sx, oy - sy, a, len, dmg);
+            }
+        } else {
+            for (int k = 0; k < n; k++) flashAt(px, py - 30, aim + (k - (n - 1) / 2f) * 0.75f, len, dmg);
+        }
+        au.play(Audio.LIGHT, 0.45f);
+    }
+
     int starCount() {
         return star <= 0 ? 0 : starEvo == 1 ? 1 : Math.min(6, star);
     }
@@ -2382,16 +2500,21 @@ final class Game {
         return starEvo == 3 && novaT > 3.9f ? Math.min(1f, (novaT - 3.9f) / 0.6f) : 0f;
     }
 
+    /** Les etoiles ne tournent plus : elles tiennent leur place, en arc au-dessus du mage. */
+    private double starAng(int k) {
+        int n = starCount();
+        float step = n <= 1 ? 0 : Math.min(44f, 250f / (n - 1));
+        return Math.toRadians(-90 + (k - (n - 1) / 2f) * step);
+    }
+
     float starX(int k) {
         if (starEvo == 1) return px;
-        double a = starA + k * Math.PI * 2 / starCount();
-        return px + (float) Math.cos(a) * 78 * (1 + novaOut() * 2.4f);
+        return px + (float) Math.cos(starAng(k)) * 84 * (1 + novaOut() * 2.4f);
     }
 
     float starY(int k) {
         if (starEvo == 1) return py - 118 + (float) Math.sin(starA * 2) * 5;
-        double a = starA + k * Math.PI * 2 / starCount();
-        return py - 30 + (float) Math.sin(a) * 60 * (1 + novaOut() * 2.4f);
+        return py - 44 + (float) Math.sin(starAng(k)) * 66 * (1 + novaOut() * 2.4f);
     }
 
     private void starShot(int k, Enemy e, float dmg, float spd, int pierce) {
@@ -2501,6 +2624,18 @@ final class Game {
             ray++;
             if (ray >= Data.STAR_MAX) {
                 awaken(1);
+                return;
+            }
+        } else if (id == C_FIELD) {
+            field++;
+            if (field >= Data.STAR_MAX) {
+                awaken(3);
+                return;
+            }
+        } else if (id == C_SLASH) {
+            slash++;
+            if (slash >= Data.STAR_MAX) {
+                awaken(4);
                 return;
             }
         } else if (id < Data.N_SPELL) {
@@ -2684,6 +2819,8 @@ final class Game {
         updateOrbit(dt);
         updateStars(dt);
         updateRay(dt);
+        updateField(dt);
+        updateSlash(dt);
         updateBlizzard(dt);
         updateFfx(dt);
         if (mp != null && !mp.host) guestEnemies(dt);

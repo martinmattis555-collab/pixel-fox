@@ -20,6 +20,11 @@ public class Harness {
     static boolean noUpdate;
     static int arenaFrames;
 
+    static boolean has(Game g, int kind, float minLeft) {
+        for (int k = 0; k < g.ffx.size(); k++) if ((int) g.ffx.get(k)[0] == kind && g.ffx.get(k)[4] < g.ffx.get(k)[5] * minLeft) return true;
+        return false;
+    }
+
     static void frame(float dt) {
         v.frame(canvas, dt);
     }
@@ -906,6 +911,62 @@ public class Harness {
                 }
                 System.out.println("quitte a " + (int) tq + " s" + (inFight ? " (en plein boss)" : "") + " | avant :" + log + " | apres reprise (" + ok + ") :" + after);
             }
+            System.exit(0);
+        }
+        if (mode.equals("powers")) {
+            // etoiles fixes, champ d'orage et eclat fulgurant : chaque eveil seul, degats sur 10 s et capture
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            String[] nm = {"etoiles niv 5", "champ niv 3", "champ Surtension", "champ Paralysie", "champ Onde de braise", "eclat niv 3", "eclat Coeur blanc", "eclat Deluge", "eclat Griffes"};
+            for (int q = 0; q < nm.length; q++) {
+                g.endless = true;
+                g.start(0);
+                for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                g.star = g.ray = 0;
+                if (q == 0) g.star = 5;
+                else if (q == 1) g.field = 3;
+                else if (q <= 4) { g.field = 7; g.fieldEvo = q - 1; }
+                else if (q == 5) g.slash = 3;
+                else { g.slash = 7; g.slashEvo = q - 5; }
+                g.enemies.clear();
+                for (int i = 0; i < 30; i++) {
+                    double an = i * 0.2094 * 2 + 0.3;
+                    Game.Enemy e = g.spawn(3, g.px + (float) Math.cos(an) * (110 + (i % 5) * 50), g.py + (float) Math.sin(an) * (110 + (i % 5) * 50), false);
+                    e.hp = e.maxHp = 1000000;
+                    e.spd = 0;
+                }
+                float sx0 = g.starX(0) - g.px, sy0 = g.starY(0) - g.py, drift = 0;
+                int stunned = 0, shots = 0;
+                for (int i = 0; i < 600; i++) {
+                    g.inv = 1;
+                    g.hp = g.maxHp;
+                    g.joyX = g.joyY = 0;
+                    g.update(0.0166f);
+                    if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    if (q == 0) drift = Math.max(drift, Math.abs(g.starX(0) - g.px - sx0) + Math.abs(g.starY(0) - g.py - sy0));
+                    for (int k = 0; k < g.enemies.size(); k++) if (g.enemies.get(k).stun > 0) { stunned++; break; }
+                    boolean want = q == 0 ? i == 200 : q <= 4 ? (q == 4 ? has(g, Game.FF_WAVE, 0.5f) : i == 200) : has(g, Game.FF_FLASH, 0.8f);
+                    if (want && shots == 0) { shots++; frame(0.001f); shot("pw" + q); }
+                }
+                float lost = 0;
+                for (int i = 0; i < g.enemies.size(); i++) lost += 1000000 - g.enemies.get(i).hp;
+                System.out.println(nm[q] + " : degats en 10 s " + (int) lost + (q == 0 ? ", deplacement des etoiles " + drift : "") + (q == 3 ? ", images avec un ennemi etourdi " + stunned : "") + ", capture " + shots);
+            }
+            // cartes, eveil et sauvegarde
+            g.start(0);
+            g.field = 6; g.slash = 6;
+            int seenF = 0, seenS = 0;
+            for (int i = 0; i < 400; i++) { g.rollChoices(); for (int k = 0; k < g.nChoice; k++) { if (g.choice[k] == Game.C_FIELD) seenF++; if (g.choice[k] == Game.C_SLASH) seenS++; } }
+            g.pendingLv = 1; g.state = Game.LEVELUP; g.nChoice = 1; g.choice[0] = Game.C_FIELD;
+            g.choose(0);
+            System.out.println("cartes proposees sur 400 tirages : champ " + seenF + ", eclat " + seenS + " ; niveau 7 du champ -> etat " + g.state + " (eveil = " + Game.EVOLVE + "), eveil numero " + g.evoWhich);
+            for (int i = 0; i < 8; i++) frame(0.05f);
+            shot("pw_eveil");
+            g.chooseEvo(1);
+            String snap = g.snapshot();
+            g.start(0);
+            g.restore(snap);
+            System.out.println("apres reprise : champ " + g.field + " eveil " + g.fieldEvo + ", eclat " + g.slash);
             System.exit(0);
         }
         if (mode.equals("multi")) {

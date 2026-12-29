@@ -135,3 +135,9 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Douze mages (six nouveaux : Chronomage, Alchimiste, Géomancien, Paladin de l'aube, Oracle, Astromancienne), sur deux rangs en haut de l'écran des personnages.
 - Les mages s'achètent en gemmes (30 à 260 ; une partie classique rapporte environ 25 gemmes). Les mages déjà possédés restent acquis.
 - Correction : les deux sorts consommés par une fusion ne sont plus jamais reproposés.
+
+## Nouveaux pouvoirs (2.35)
+
+- Étoiles gardiennes : éclats blancs immobiles, en arc au-dessus du mage (elles ne tournent plus).
+- Champ d'orage (foudre) : cercle d'éclairs autour du mage, niveau 7 max. Éveils : Surtension, Paralysie, Onde de braise.
+- Éclat fulgurant (lumière) : gerbe de rayons qui fauche un cône, niveau 7 max. Éveils : Cœur blanc, Déluge, Griffes.
