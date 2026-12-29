@@ -20,7 +20,7 @@ final class Game {
     static final class Shot {
         float x, y, vx, vy, dmg, r, life, explode, trail;
         int kind, elem, pierce, spell;
-        boolean homing;
+        boolean homing, star;
         Enemy last;
     }
 
@@ -29,14 +29,21 @@ final class Game {
         int elem;
     }
 
+    /** Eclat fulgurant en vol : il avance tout droit et fauche chaque ennemi une seule fois. */
+    static final class Flash {
+        float x, y, ux, uy, size, life, max, dmg;
+        final ArrayList<Enemy> hit = new ArrayList<>();
+    }
+
     static final class Zone {
         float x, y, r, life, max, dps, pull, implode, tick, t;
         int kind, elem;
-        boolean follow;
+        boolean follow, quiet;
     }
 
     static final class Strike {
         float x, y, r, delay, max, dmg, stun;
+        boolean quiet;
         int kind, elem, spell;
     }
 
@@ -134,7 +141,13 @@ final class Game {
     private final ArrayList<Enemy> freeE = new ArrayList<Enemy>();
     /** Partie a plusieurs (null en solo), difficulte 0 a 2, joueur a terre en attente de retour. */
     /** Fusions pretes (numero dans Data.FUSION) proposees a part pendant un choix de niveau. */
-    final int[] fusion = new int[Data.FUSION.length];
+    final int[] fusion = new int[12];
+    /** Fusion d'eveil de chaque pouvoir (numero dans Data.XFUSION + 1, 0 = aucune), ses jetons et les sorts a relacher. */
+    final int[] xf = new int[5];
+    final float[] xtok = new float[5];
+    final ArrayList<float[]> xq = new ArrayList<>();
+    int xprocs;
+    final ArrayList<Flash> flashes = new ArrayList<>();
     int nFusion;
     /** Partie sans limite de temps (vrai) ou classique de 12 minutes (faux) ; victoire en classique. */
     boolean endless = true, won;
@@ -217,6 +230,10 @@ final class Game {
         nArt = artCount = chestQueue = 0;
         star = starEvo = starTurn = ray = rayEvo = rockEvo = 0;
         field = fieldEvo = slash = slashEvo = slashStack = 0;
+        java.util.Arrays.fill(xf, 0);
+        java.util.Arrays.fill(xtok, 0);
+        xq.clear();
+        flashes.clear();
         fieldT = slashT = fieldPulse = 0;
         rayT = rockT = sweepA = 0;
         lasers.clear();
@@ -1325,6 +1342,7 @@ final class Game {
                         dead = true;
                     } else {
                         hurt(e, s.dmg, s.elem);
+                        if (s.star) xhit(0, e);
                         burst(s.x, s.y, 3, 40, 160, 0.25f, 14, 3, s.kind == 2 ? Assets.SHARD : Assets.STAR, Pal.LIGHT + s.elem, s.kind != 2, 0, 3f);
                         s.last = e;
                         if (--s.pierce < 0) dead = true;
@@ -1396,7 +1414,7 @@ final class Game {
                 }
             }
             if (z.life <= 0) {
-                if (z.implode > 0) explode(z.x, z.y, z.r * 0.9f, z.implode, z.elem, true);
+                if (z.implode > 0) explode(z.x, z.y, z.r * 0.9f, z.implode, z.elem, !z.quiet);
                 if (z.kind == Z_HOLE) {
                     ffx(FF_HOLE, z.x, z.y, z.r, 0.7f);
                     shake = Math.max(shake, 0.35f);
@@ -1414,12 +1432,14 @@ final class Game {
             strikes.remove(i);
             if (s.kind == K_BOLT) {
                 fx(FX_BOLT, s.x + rf(-60, 60), s.y - 900, s.x, s.y, 0, 0.2f, Pal.ELEM + Data.FOUDRE);
-                flash = Math.max(flash, 0.12f);
-                flashCol = 0xFFFFFFFF;
+                if (!s.quiet) {
+                    flash = Math.max(flash, 0.12f);
+                    flashCol = 0xFFFFFFFF;
+                }
             } else if (s.kind == K_BEAM) {
                 fx(FX_BEAM, s.x, s.y, 0, 0, s.r, 0.35f, Pal.LIGHT + Data.LUMIERE);
             }
-            explode(s.x, s.y, s.r, s.dmg, s.elem, true);
+            explode(s.x, s.y, s.r, s.dmg, s.elem, !s.quiet);
             if (s.stun > 0) {
                 for (int j = 0; j < enemies.size(); j++) {
                     Enemy e = enemies.get(j);
@@ -1455,7 +1475,7 @@ final class Game {
         orbitA += dt * 2.4f * (rockEvo == 1 ? 1.5f : 1f) * (ava ? 1.25f : 1f);
         int n = rockN();
         float rad = rockRad();
-        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : 1f);
+        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : xm(2));
         float reach = 15 * rockSize(), push = rockEvo == 2 ? 320 : 140;
         rockT -= dt;
         boolean hurl = rockEvo == 3 && rockT <= 0 && !ava;
@@ -1475,6 +1495,7 @@ final class Game {
                 float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, rr = e.r + reach;
                 if (e.hitCd <= 0 && dx * dx + dy * dy < rr * rr) {
                     hurt(e, dmg, ava ? Data.GLACE : Data.TERRE);
+                    if (!ava) xhit(2, e);
                     if (ava) e.slow = Math.max(e.slow, 1.5f);
                     e.hitCd = 0.5f;
                     if (!e.boss) {
@@ -1663,7 +1684,7 @@ final class Game {
                     relicFound = true;
                     say("Relique : " + Data.RELIC[rel] + " !", Pal.C[Pal.GOLD]);
                 } else {
-                    say("Royaume purifié !", Pal.C[Pal.GOLD]);
+                    say("Boss vaincu !", Pal.C[Pal.GOLD]);
                 }
             } else {
                 say("Boss vaincu !", Pal.C[Pal.GOLD]);
@@ -2024,6 +2045,7 @@ final class Game {
     /** Vrai si ce sort a ete consomme par une fusion deja obtenue : il ne doit plus jamais etre propose. */
     boolean fused(int s) {
         for (int[] f : Data.FUSION) if (sp[f[0]] > 0 && (f[1] == s || f[2] == s)) return true;
+        for (int p = 0; p < 5; p++) if (xf[p] > 0 && Data.XFUSION[xf[p] - 1][2] == s) return true;
         return false;
     }
 
@@ -2037,6 +2059,11 @@ final class Game {
         for (int k = 0; k < Data.FUSION.length; k++) {
             int[] f = Data.FUSION[k];
             if (sp[f[0]] == 0 && sp[f[1]] >= Data.SPELL_MAX && sp[f[2]] >= Data.SPELL_MAX) fusion[nFusion++] = k;
+        }
+        // fusions d'eveil : le pouvoir porte le bon eveil et le sort a absorber est au niveau 7
+        for (int k = 0; k < Data.XFUSION.length && nFusion < fusion.length; k++) {
+            int[] x = Data.XFUSION[k];
+            if (xf[x[0]] == 0 && evoOf(x[0]) == x[1] && sp[x[2]] >= Data.SPELL_MAX && (x[0] != 2 || sp[Data.S_BOULDER] > 0)) fusion[nFusion++] = 100 + k;
         }
         boolean room = true, proom = true;
         for (int s = 0; s < Data.N_BASE; s++) {
@@ -2171,7 +2198,8 @@ final class Game {
         float[] f = {realm, endless ? 1 : 0, cls, time, level, xp, hp, kills, runCoins, runGems, earned, revives, rerolls, bossCount,
                 bossKilled ? 1 : 0, cleared ? 1 : 0, star, starEvo, ray, rayEvo, rockEvo, artCount,
                 // prochain boss : si on quitte en plein combat de boss, ce boss-la reviendra a la reprise
-                boss != null ? bossNext - Data.BOSS_TIME : bossNext, field, fieldEvo, slash, slashEvo};
+                boss != null ? bossNext - Data.BOSS_TIME : bossNext, field, fieldEvo, slash, slashEvo,
+                xf[0], xf[1], xf[2], xf[3], xf[4]};
         for (float v : f) b.append(';').append(v);
         b.append('|');
         for (int v : sp) b.append(v).append(',');
@@ -2231,6 +2259,12 @@ final class Game {
                 slash = Math.max(0, Math.min(Data.STAR_MAX, (int) v[25]));
                 slashEvo = Math.max(0, Math.min(3, (int) v[26]));
             }
+            if (v.length > 31) {
+                for (int q = 0; q < 5; q++) {
+                    int id = (int) v[27 + q];
+                    xf[q] = id > 0 && id <= Data.XFUSION.length && Data.XFUSION[id - 1][0] == q ? id : 0;
+                }
+            }
             // le prochain boss reste a son heure (3, 6, 9 min...) : jamais de boss en trop a la reprise
             float nextB = ((int) (time / Data.BOSS_TIME) + 1) * Data.BOSS_TIME;
             bossNext = v.length > 22 && v[22] >= Data.BOSS_TIME ? Math.min(v[22], nextB) : nextB;
@@ -2263,14 +2297,26 @@ final class Game {
     /** Prend la fusion prete numero k : les deux sorts d'origine disparaissent, la fusion les remplace. */
     void fuse(int k) {
         if (state != LEVELUP || k < 0 || k >= nFusion) return;
-        int[] f = Data.FUSION[fusion[k]];
-        for (int j = 1; j <= 2; j++) {
-            sp[f[j]] = 0;
-            cd[f[j]] = 0;
-            if (f[j] == Data.S_BOULDER) rockEvo = 0;
+        if (fusion[k] >= 100) {
+            // fusion d'eveil : le pouvoir reste, il absorbe le sort
+            int[] x = Data.XFUSION[fusion[k] - 100];
+            sp[x[2]] = 0;
+            cd[x[2]] = 0;
+            xf[x[0]] = fusion[k] - 100 + 1;
+            xtok[x[0]] = 4f;
+        } else {
+            int[] f = Data.FUSION[fusion[k]];
+            for (int j = 1; j <= 2; j++) {
+                sp[f[j]] = 0;
+                cd[f[j]] = 0;
+                if (f[j] == Data.S_BOULDER) {
+                    rockEvo = 0;
+                    xf[2] = 0;
+                }
+            }
+            sp[f[0]] = 1;
+            cd[f[0]] = 0.3f;
         }
-        sp[f[0]] = 1;
-        cd[f[0]] = 0.3f;
         // le nom s'affiche dans l'eclat de fusion de l'ecran de jeu
         au.play(Audio.LEGEND, 1f);
         flash = 0.4f;
@@ -2343,7 +2389,10 @@ final class Game {
                 float dx = e.x - x1, dy = e.y - e.r * 0.6f - y1, along = dx * ux + dy * uy;
                 if (along < 0 || along > len) continue;
                 float side = Math.abs(dx * uy - dy * ux);
-                if (side < width + e.r) hurt(e, dmg, Data.ARCANE);
+                if (side < width + e.r) {
+                    hurt(e, dmg, Data.ARCANE);
+                    xhit(1, e);
+                }
             }
         }
         // le trait part du pourtour du mage, pas de son centre, et il est dessine bien plus fin que sa zone de degats
@@ -2354,7 +2403,7 @@ final class Game {
     private void updateRay(float dt) {
         for (int i = lasers.size() - 1; i >= 0; i--) if ((lasers.get(i)[4] -= dt) <= 0) lasers.remove(i);
         if (ray <= 0) return;
-        float base = 10 + 3f * ray, ox = px, oy = py - 30;
+        float base = (10 + 3f * ray) * xm(1), ox = px, oy = py - 30;
         if (rayEvo == 3) {
             // phare : un laser permanent qui tourne
             sweepA += dt * 2.3f;
@@ -2409,7 +2458,7 @@ final class Game {
         fieldPulse = Math.max(0, fieldPulse - dt);
         fieldT -= dt;
         if (fieldT > 0) return;
-        float r = fieldR(), dmg = (5 + 2f * field) * (fieldEvo == 1 ? 1.8f : fieldEvo == 3 ? 5f : 1f);
+        float r = fieldR(), dmg = (5 + 2f * field) * (fieldEvo == 1 ? 1.8f : fieldEvo == 3 ? 5f : 1f) * xm(3);
         fieldT = 0.6f * Math.max(0.6f, cdMul) * (fieldEvo == 2 ? 0.9f : fieldEvo == 3 ? 3f : 1f);
         if (fieldEvo == 3) r *= 1.5f;
         int hit = 0;
@@ -2425,6 +2474,7 @@ final class Game {
                 if (ffx.size() < 30) ffx(FF_ZAP, e.x, e.y - e.r, 40, 0.3f);
             }
             hurt(e, dmg, fieldEvo == 3 ? Data.FEU : Data.FOUDRE);
+            xhit(3, e);
         }
         if (fieldEvo == 3) {
             ffx(FF_WAVE, px, py, r, 0.55f);
@@ -2435,60 +2485,223 @@ final class Game {
         }
     }
 
-    // ---- eclat fulgurant : gerbe de rayons qui fauche un cone
-    private void flashAt(float ox, float oy, double ang, float len, float dmg) {
-        float ux = (float) Math.cos(ang), uy = (float) Math.sin(ang), half = 0.40f;
-        for (int j = enemies.size() - 1; j >= 0; j--) {
-            if (j >= enemies.size()) continue;
-            Enemy e = enemies.get(j);
-            float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, d = (float) Math.sqrt(dx * dx + dy * dy);
-            if (d > len + e.r) continue;
-            float along = dx * ux + dy * uy, side = Math.abs(dx * uy - dy * ux);
-            if (d > e.r + 20 && (along <= 0 || side > along * (float) Math.tan(half) + e.r)) continue;
-            boolean core = slashEvo == 1 && side < 18 + e.r * 0.5f;
-            hurt(e, dmg * (core ? 5f : 1f), Data.LUMIERE);
-        }
-        ffxA(FF_FLASH, ox, oy, len, 0.32f, (float) ang);
+    // ---- eclat fulgurant : un eclat de lumiere qui file dans la direction ou marche le mage
+    private void flashNew(float x, float y, double ang, float size, float dmg) {
+        if (flashes.size() >= 40) return;
+        Flash f = new Flash();
+        f.x = x;
+        f.y = y;
+        f.ux = (float) Math.cos(ang);
+        f.uy = (float) Math.sin(ang);
+        f.size = size;
+        f.life = f.max = 0.75f;
+        f.dmg = dmg;
+        flashes.add(f);
+        ffxA(FF_FLASH, x, y, 120 * size, 0.22f, (float) ang);
     }
 
     private void updateSlash(float dt) {
+        for (int i = flashes.size() - 1; i >= 0; i--) {
+            Flash f = flashes.get(i);
+            // il traverse l'ecran d'un trait
+            f.x += f.ux * 1250 * dt;
+            f.y += f.uy * 1250 * dt;
+            f.life -= dt;
+            float len = 150 * f.size, wid = 90 * f.size;
+            for (int j = 0; j < enemies.size(); j++) {
+                Enemy e = enemies.get(j);
+                if (e.hp <= 0) continue;
+                float dx = e.x - f.x, dy = e.y - e.r * 0.6f - f.y;
+                float along = dx * f.ux + dy * f.uy, side = Math.abs(dx * f.uy - dy * f.ux);
+                if (Math.abs(along) > len + e.r || side > wid + e.r || f.hit.contains(e)) continue;
+                f.hit.add(e);
+                boolean core = slashEvo == 1 && side < wid * 0.3f + e.r * 0.5f;
+                hurt(e, f.dmg * (core ? 3f : 1f), Data.LUMIERE);
+                xhit(4, e);
+            }
+            if (f.life <= 0) flashes.remove(i);
+        }
         if (slash <= 0) return;
         slashT -= dt;
         if (slashT > 0) return;
-        Enemy e = nearest(px, py - 30, 520, 0);
-        if (e == null) {
-            slashT = 0.2f;
+        if (enemies.isEmpty()) {
+            slashT = 0.3f;
             return;
         }
-        float len = (250 + 22 * slash) * areaMul * (slashEvo == 1 ? 1.3f : slashEvo == 3 ? 0.5f : 1f);
-        float dmg = (16 + 5f * slash) * (slashEvo == 3 ? 1.33f : 1f);
-        double aim = Math.atan2(e.y - e.r - (py - 30), e.x - px);
+        float size = areaMul * (1 + 0.05f * slash) * (slashEvo == 1 ? 1.3f : slashEvo == 3 ? 0.5f : 1f);
+        float dmg = (16 + 6f * slash) * (slashEvo == 3 ? 1.33f : 1f) * xm(4);
+        // la direction est celle de la marche (la derniere quand le mage est a l'arret)
+        double aim = Math.atan2(faceY, faceX);
+        float ca = (float) Math.cos(aim), sa = (float) Math.sin(aim), ox = px, oy = py - 30;
         int n = 1 + (slash >= 4 ? 1 : 0) + (slash >= 6 ? 1 : 0) + Math.min(1, projBonus);
-        slashT = Math.max(1.1f, 2.6f - 0.15f * slash) * cdMul * (slashEvo == 2 ? 2f : 1f);
+        slashT = Math.max(2f, 4.2f - 0.3f * slash) * cdMul * (slashEvo == 2 ? 2f : 1f);
         if (slashEvo == 2) {
-            // deluge : cinq eclats de plus, tout autour
+            // deluge : cinq eclats de plus, sur un large front
             n += 5;
-            for (int k = 0; k < n; k++) flashAt(px, py - 30, aim + k * Math.PI * 2 / n, len, dmg);
+            float gap = 135 * size;
+            for (int k = 0; k < n; k++) {
+                float off = (k - (n - 1) / 2f) * gap, back = Math.abs(off) * 0.3f;
+                flashNew(ox - sa * off - ca * back, oy + ca * off - sa * back, aim, size, dmg);
+            }
         } else if (slashEvo == 3) {
             // griffes : des eclats par trois, au hasard autour du mage ; chaque lancer en ajoute un, puis on repart de un
             slashStack = slashStack % 4 + 1;
-            for (int k = 0; k < n + slashStack - 1; k++) {
-                double a = rnd.nextFloat() * Math.PI * 2, pa = rnd.nextFloat() * Math.PI * 2;
-                float rr = 60 + rnd.nextFloat() * 240, ox = px + (float) Math.cos(pa) * rr, oy = py - 30 + (float) Math.sin(pa) * rr * 0.8f;
-                if (k == 0) {
-                    ox = px;
-                    oy = py - 30;
-                    a = aim;
-                }
-                float sx = (float) -Math.sin(a) * 46, sy = (float) Math.cos(a) * 46;
-                flashAt(ox, oy, a, len, dmg);
-                flashAt(ox + sx, oy + sy, a, len, dmg);
-                flashAt(ox - sx, oy - sy, a, len, dmg);
+            for (int k = 0; k < slashStack; k++) {
+                double a = k == 0 ? aim : rnd.nextFloat() * Math.PI * 2, pa = rnd.nextFloat() * Math.PI * 2;
+                float rr = k == 0 ? 0 : 60 + rnd.nextFloat() * 240, fx0 = px + (float) Math.cos(pa) * rr, fy0 = py - 30 + (float) Math.sin(pa) * rr * 0.8f;
+                float qx = (float) -Math.sin(a) * 230 * size, qy = (float) Math.cos(a) * 230 * size;
+                flashNew(fx0, fy0, a, size, dmg);
+                flashNew(fx0 + qx, fy0 + qy, a, size, dmg);
+                flashNew(fx0 - qx, fy0 - qy, a, size, dmg);
             }
         } else {
-            for (int k = 0; k < n; k++) flashAt(px, py - 30, aim + (k - (n - 1) / 2f) * 0.75f, len, dmg);
+            float gap = 190 * size;
+            for (int k = 0; k < n; k++) {
+                float off = (k - (n - 1) / 2f) * gap;
+                flashNew(ox - sa * off, oy + ca * off, aim, size, dmg);
+            }
         }
         au.play(Audio.LIGHT, 0.45f);
+    }
+
+    // ---- fusions d'eveil
+    int evoOf(int p) {
+        return p == 0 ? starEvo : p == 1 ? rayEvo : p == 2 ? rockEvo : p == 3 ? fieldEvo : slashEvo;
+    }
+
+    int powerLv(int p) {
+        return p == 0 ? star : p == 1 ? ray : p == 2 ? sp[Data.S_BOULDER] : p == 3 ? field : slash;
+    }
+
+    /** Un pouvoir fusionne frappe 40 % plus fort. */
+    private float xm(int p) {
+        return xf[p] > 0 ? 1.4f : 1f;
+    }
+
+    /** Element du sort absorbe par le pouvoir p, ou -1 sans fusion. */
+    int xelem(int p) {
+        return xf[p] > 0 ? Data.SPELL_ELEM[Data.XFUSION[xf[p] - 1][2]] : -1;
+    }
+
+    /** Un pouvoir fusionne vient de toucher e : il relachera le sort absorbe a cet endroit (un jeton par relache). */
+    private void xhit(int p, Enemy e) {
+        if (xf[p] == 0 || xtok[p] < 1f || xq.size() >= 12) return;
+        xtok[p] -= 1f;
+        xq.add(new float[]{Data.XFUSION[xf[p] - 1][2], e.x, e.y});
+    }
+
+    /** Jetons : 1,4 par seconde et par pouvoir, 4 en reserve ; puis les sorts en attente partent, hors des boucles de degats. */
+    private void updateXfusion(float dt) {
+        for (int p = 0; p < 5; p++) if (xf[p] > 0) xtok[p] = Math.min(4f, xtok[p] + dt * 1.4f);
+        for (int i = 0; i < xq.size(); i++) {
+            float[] q = xq.get(i);
+            xproc((int) q[0], q[1], q[2], 30f * fs());
+        }
+        xq.clear();
+    }
+
+    /** Le sort absorbe, relache au point (x, y) : les memes effets que le sort, sans secousse d'ecran. */
+    private void xproc(int s, float x, float y, float d) {
+        xprocs++;
+        switch (s) {
+            case Data.S_FIREBALL:
+                explode(x, y, 95 * areaMul, d * 1.3f, Data.FEU, false);
+                zone(Z_BURN, Data.FEU, x, y, 70 * areaMul, 2f * durMul, d * 0.4f);
+                break;
+            case Data.S_METEOR:
+                strike(K_METEOR, s, x + rf(-30, 30), y + rf(-30, 30), 105 * areaMul, 0.45f, d * 2.6f).quiet = true;
+                break;
+            case Data.S_SHARDS:
+                for (int k = 0; k < 6; k++) {
+                    Shot sh = shot(2, s, k * Math.PI / 3 + x * 0.01, 480, d * 0.7f, 7, 0.55f);
+                    sh.x = x;
+                    sh.y = y - 14;
+                    sh.pierce = 2;
+                }
+                break;
+            case Data.S_NOVA: {
+                float r = 115 * areaMul;
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - x, dy = e.y - y, rr = r + e.r;
+                    if (dx * dx + dy * dy < rr * rr) {
+                        hurt(e, d * 0.8f, Data.GLACE);
+                        e.freeze = Math.max(e.freeze, e.boss ? 0.25f : 1f);
+                    }
+                }
+                fx(FX_NOVA, x, y, 0, 0, r, 0.4f, Pal.LIGHT + Data.GLACE);
+                break;
+            }
+            case Data.S_CHAIN:
+                chain(x, y - 10, 5, d * 0.8f, 230);
+                break;
+            case Data.S_STORM: {
+                Strike k = strike(K_BOLT, s, x, y, 85 * areaMul, 0.12f, d * 2.2f);
+                k.stun = 0.3f;
+                k.quiet = true;
+                break;
+            }
+            case Data.S_WAVE: {
+                float r = 125 * areaMul;
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - x, dy = e.y - y, dd = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+                    if (dd < r + e.r) {
+                        hurt(e, d * 0.9f, Data.EAU);
+                        if (!e.boss) {
+                            e.kx += dx / dd * 260;
+                            e.ky += dy / dd * 260;
+                        }
+                    }
+                }
+                fx(FX_RING, x, y, 0, 0, r, 0.4f, Pal.ELEM + Data.EAU);
+                elemBurst(x, y, r * 0.6f, Data.EAU, false);
+                break;
+            }
+            case Data.S_WHIRL:
+                zone(Z_WHIRL, Data.EAU, x, y, 95 * areaMul, 2.5f * durMul, d * 0.8f);
+                zones.get(zones.size() - 1).pull = 95;
+                break;
+            case Data.S_QUAKE: {
+                float r = 125 * areaMul;
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - x, dy = e.y - y, rr = r + e.r;
+                    if (dx * dx + dy * dy < rr * rr && !e.flying) {
+                        hurt(e, d * 1.2f, Data.TERRE);
+                        e.stun = Math.max(e.stun, e.boss ? 0.2f : 0.6f);
+                    }
+                }
+                fx(FX_RING, x, y, 0, 0, r, 0.4f, Pal.ELEM + Data.TERRE);
+                decal(D_CRACK, x, y, r * 0.8f, 6, Pal.INK);
+                burst(x, y, 8, r, r * 2.2f, 0.45f, 18, 7, Assets.CHIP, Pal.ELEM + Data.TERRE, false, 300, 1.5f);
+                break;
+            }
+            case Data.S_MIASMA:
+                zone(Z_MIASMA, Data.OMBRE, x, y, 95 * areaMul, 3f * durMul, d * 0.9f);
+                break;
+            case Data.S_BEAM:
+                strike(K_BEAM, s, x, y, 62 * areaMul, 0.25f, d * 2.4f).quiet = true;
+                break;
+            case Data.S_MISSILE:
+                for (int k = 0; k < 3; k++) {
+                    Shot sh = shot(0, s, k * 2.094 + y * 0.01, 520, d * 0.9f, 7, 1.2f);
+                    sh.x = x;
+                    sh.y = y - 14;
+                    sh.homing = true;
+                }
+                break;
+            case Data.S_SINGULARITY: {
+                zone(Z_SING, Data.ARCANE, x, y, 105 * areaMul, 1.8f * durMul, 5);
+                Zone z = zones.get(zones.size() - 1);
+                z.pull = 150;
+                z.implode = d * 1.6f;
+                z.quiet = true;
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     int starCount() {
@@ -2500,21 +2713,17 @@ final class Game {
         return starEvo == 3 && novaT > 3.9f ? Math.min(1f, (novaT - 3.9f) / 0.6f) : 0f;
     }
 
-    /** Les etoiles ne tournent plus : elles tiennent leur place, en arc au-dessus du mage. */
-    private double starAng(int k) {
-        int n = starCount();
-        float step = n <= 1 ? 0 : Math.min(44f, 250f / (n - 1));
-        return Math.toRadians(-90 + (k - (n - 1) / 2f) * step);
-    }
+    /** Les etoiles ne tournent plus : chacune tient sa place autour du mage (haut gauche, haut droite, gauche, droite, bas gauche, bas droite). */
+    private static final float[] STAR_SLOT = {-135, -45, 180, 0, 135, 45};
 
     float starX(int k) {
         if (starEvo == 1) return px;
-        return px + (float) Math.cos(starAng(k)) * 84 * (1 + novaOut() * 2.4f);
+        return px + (float) Math.cos(Math.toRadians(STAR_SLOT[k % 6])) * 66 * (1 + novaOut() * 2.4f);
     }
 
     float starY(int k) {
         if (starEvo == 1) return py - 118 + (float) Math.sin(starA * 2) * 5;
-        return py - 44 + (float) Math.sin(starAng(k)) * 66 * (1 + novaOut() * 2.4f);
+        return py - 36 + (float) Math.sin(Math.toRadians(STAR_SLOT[k % 6])) * 50 * (1 + novaOut() * 2.4f);
     }
 
     private void starShot(int k, Enemy e, float dmg, float spd, int pierce) {
@@ -2524,13 +2733,14 @@ final class Game {
         sh.y = sy;
         sh.pierce = pierce;
         sh.homing = pierce == 0;
+        sh.star = true;
     }
 
     private void updateStars(float dt) {
         if (star <= 0) return;
         starA += dt * 1.5f;
         int n = starCount();
-        float base = 6 + 2.2f * star;
+        float base = (6 + 2.2f * star) * xm(0);
         if (starEvo == 1) {
             // astre veilleur : rayon continu sur l'ennemi le plus proche
             starT -= dt;
@@ -2543,6 +2753,7 @@ final class Game {
                 if (starT <= 0) {
                     starT = 0.12f;
                     hurt(e, base * 0.8f, Data.LUMIERE);
+                    xhit(0, e);
                     burst(beamX, beamY, 1, 40, 140, 0.25f, 12, 4, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true, 0, 2f);
                 }
             }
@@ -2572,7 +2783,10 @@ final class Game {
                 for (int j = 0; j < enemies.size(); j++) {
                     Enemy e = enemies.get(j);
                     float dx = e.x - px, dy = e.y - py;
-                    if (dx * dx + dy * dy < r * r) hurt(e, base * 8f, Data.LUMIERE);
+                    if (dx * dx + dy * dy < r * r) {
+                        hurt(e, base * 8f, Data.LUMIERE);
+                        xhit(0, e);
+                    }
                 }
                 for (int k = 0; k < n; k++) burst(starX(k), starY(k), 10, 120, 420, 0.5f, 26, 5, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true, 0, 2.5f);
                 shake = Math.max(shake, 0.35f);
@@ -2821,6 +3035,7 @@ final class Game {
         updateRay(dt);
         updateField(dt);
         updateSlash(dt);
+        updateXfusion(dt);
         updateBlizzard(dt);
         updateFfx(dt);
         if (mp != null && !mp.host) guestEnemies(dt);

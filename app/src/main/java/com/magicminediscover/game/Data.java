@@ -220,9 +220,9 @@ final class Data {
             {"Le champ se charge et s'élargit.", "Chaque décharge frappe bien plus fort.", "Dégâts +80 % et taille +30 %", "Rythme inchangé"},
             {"Le champ engourdit ceux qui y restent.", "Au quatrième coup reçu, l'ennemi est étourdi.", "Étourdit · décharges 10 % plus rapides", "Dégâts inchangés"},
             {"Le champ ne frappe plus en continu.", "Il part de toi en une onde de feu qui s'étend.", "Dégâts ×5", "Trois fois plus de temps entre deux ondes"}}, {
-            {"Le cœur de l'éclat devient aveuglant.", "Les ennemis pris dans son axe sont foudroyés.", "Dégâts ×5 au centre · taille +30 %", "Les bords frappent comme avant"},
-            {"Les éclats jaillissent tout autour de toi.", "Ils couvrent une zone bien plus large.", "+5 éclats à chaque lancer", "Recharge deux fois plus longue"},
-            {"Les éclats tombent au hasard autour de toi, par trois.", "Chaque lancer en ajoute un, jusqu'au quatrième.", "Dégâts +33 %", "Éclats deux fois plus petits"}}};
+            {"Le cœur de l'éclat devient aveuglant.", "Les ennemis pris dans son axe sont foudroyés.", "Dégâts ×3 au centre · taille +30 %", "Les bords frappent comme avant"},
+            {"Les éclats partent sur un front bien plus large.", "Ils balaient tout ce qui se trouve devant toi.", "+5 éclats à chaque lancer", "Recharge deux fois plus longue"},
+            {"Les éclats naissent au hasard autour de toi, par trois.", "Chaque lancer en ajoute un, jusqu'au quatrième.", "Dégâts +33 %", "Éclats deux fois plus petits"}}};
     static final int[] EVO_COL = {0xFFFFE2A6, 0xFF53E6CF, 0xFFFF7FB0};
     static final String[][] EVO_ICO = {{"ui_sun", "ui_star", "sp1"}, {"sp4", "ray", "ui_clock"}, {"sp9", "sp8", "sp2"}, {"zone", "ui_clock", "sp0"}, {"ui_sun", "flash", "sp2"}};
 
@@ -232,6 +232,47 @@ final class Data {
         return "+1 étoile  ·  Dégâts +2";
     }
 
+    // ---- fusions d'eveil : un pouvoir eveille absorbe un sort de niveau 7 et le relache la ou il frappe
+    static final String[] POWER = {STAR, RAY, "Rochers gardiens", FIELD, SLASH};
+    static final String[] POWER_ICO = {"ui_star", "ray", "sp9", "zone", "flash"};
+    static final int[] POWER_ELEM = {LUMIERE, ARCANE, TERRE, FOUDRE, LUMIERE};
+    /** {pouvoir (0 etoiles, 1 rayon, 2 rochers, 3 champ, 4 eclat), eveil (1 a 3), sort absorbe}. Chaque eveil ouvre ses propres fusions. */
+    static final int[][] XFUSION = {
+            {0, 1, S_BEAM}, {0, 1, S_FIREBALL}, {0, 2, S_SHARDS}, {0, 3, S_METEOR}, {0, 3, S_SINGULARITY},
+            {1, 1, S_FIREBALL}, {1, 1, S_CHAIN}, {1, 2, S_SINGULARITY}, {1, 3, S_MIASMA}, {1, 3, S_BEAM},
+            {2, 1, S_WHIRL}, {2, 1, S_NOVA}, {2, 2, S_QUAKE}, {2, 3, S_STORM},
+            {3, 1, S_STORM}, {3, 1, S_WAVE}, {3, 2, S_NOVA}, {3, 3, S_FIREBALL},
+            {4, 1, S_BEAM}, {4, 1, S_MISSILE}, {4, 2, S_SHARDS}, {4, 3, S_MIASMA}};
+    static final String[] XFUSION_NAME = {
+            "Soleil de midi", "Astre ardent", "Constellation de givre", "Pluie d'astres", "Étoile effondrée",
+            "Prisme ardent", "Prisme d'orage", "Lance du néant", "Phare maudit", "Phare solaire",
+            "Ceinture des marées", "Ceinture de givre", "Titans", "Roches de foudre",
+            "Œil du cyclone", "Champ des marées", "Zéro absolu", "Brasier",
+            "Verdict", "Éclat chercheur", "Déluge de verre", "Griffes d'ombre"};
+    static final String[] XFUSION_DESC = {
+            "L'astre appelle des colonnes de lumière sur sa cible.",
+            "Le rayon de l'astre fait exploser sa cible en flammes.",
+            "Chaque tir d'étoile éclate en pics de glace.",
+            "Chaque supernova fait tomber des météores.",
+            "Chaque supernova ouvre des singularités qui aspirent.",
+            "Chaque laser fait exploser sa cible.",
+            "Chaque laser rebondit en éclairs d'ennemi en ennemi.",
+            "La lance ouvre une singularité là où elle frappe.",
+            "Le faisceau sème des nuages de miasme.",
+            "Le faisceau appelle des colonnes de lumière.",
+            "Les rochers ouvrent des tourbillons là où ils frappent.",
+            "Les rochers gèlent tout ce qu'ils touchent.",
+            "Chaque coup des colosses fait trembler le sol.",
+            "La foudre tombe là où frappent les rochers.",
+            "La foudre tombe sans cesse dans le champ.",
+            "Le champ repousse et trempe les ennemis.",
+            "Les ennemis pris dans le champ gèlent sur place.",
+            "Chaque onde fait exploser les ennemis touchés.",
+            "Des colonnes de lumière tombent sur les ennemis fauchés.",
+            "Chaque ennemi fauché libère des projectiles arcaniques.",
+            "Les éclats projettent des pics de glace.",
+            "Les griffes laissent des nuages de miasme."};
+
     static String fieldText(int lv) {
         if (lv <= 1) return "Un cercle d'éclairs t'entoure et frappe sans arrêt les ennemis proches.";
         if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
@@ -239,9 +280,9 @@ final class Data {
     }
 
     static String slashText(int lv) {
-        if (lv <= 1) return "Une gerbe de rayons blancs fauche tous les ennemis devant toi.";
+        if (lv <= 1) return "Un grand éclat de lumière traverse l'écran dans la direction où tu marches et fauche tout sur son passage.";
         if (lv >= STAR_MAX) return "Éveil : choisis un pouvoir parmi trois.";
-        return "Dégâts +5  ·  Gerbe plus longue" + (lv == 4 || lv == 6 ? "  ·  +1 éclat" : "");
+        return "Dégâts +6  ·  Recharge −0,3 s" + (lv == 4 || lv == 6 ? "  ·  +1 éclat" : "");
     }
 
     static String rayText(int lv) {

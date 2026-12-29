@@ -206,6 +206,7 @@ final class Render {
 
         rocksFx(c, g, t);
         fieldFx(c, g, t);
+        flashFx(c, g, t);
         fusionFx(c, g, t);
 
         // lasers rouges du rayon arcanique : un trait bien droit, coeur blanc, bord rouge net, halo doux.
@@ -221,31 +222,35 @@ final class Render {
             float pop = steady ? 1f : 1f + 0.5f * Math.max(0f, (f - 0.85f) / 0.15f);
             float w = l[5] * (0.25f + 0.75f * k) * pop, a = Math.min(1f, k * 1.4f);
             float ax = l[0], ay = l[1], bx = l[2], by = l[3];
+            // un rayon fusionne prend la couleur du sort absorbe (les lasers des coequipiers restent rouges)
+            int le = l[7] == 0 ? g.xelem(1) : -1;
+            int cMain = le >= 0 ? Data.ELEM_COL[le] : 0xFFFF2B3C, cGlow = le >= 0 ? cMain : 0xFFFF2030;
+            int cDark = le >= 0 ? (0xFF000000 | ((cMain >> 2) & 0x3F3F3F)) : 0xFF3A0508, lasPal = le >= 0 ? Pal.ELEM + le : Pal.RED;
             pl.setStrokeWidth(w * 3.4f);
-            pl.setColor(Pal.alpha(0xFFFF2030, 0.13f * a));
+            pl.setColor(Pal.alpha(cGlow, 0.13f * a));
             c.drawLine(ax, ay, bx, by, pl);
             pl.setStrokeWidth(w * 2.1f);
-            pl.setColor(Pal.alpha(0xFFFF2030, 0.28f * a));
+            pl.setColor(Pal.alpha(cGlow, 0.28f * a));
             c.drawLine(ax, ay, bx, by, pl);
             pl.setStrokeWidth(w * 1.25f + 3);
-            pl.setColor(Pal.alpha(0xFF3A0508, 0.85f * a));
+            pl.setColor(Pal.alpha(cDark, 0.85f * a));
             c.drawLine(ax, ay, bx, by, pl);
             pl.setStrokeWidth(w);
-            pl.setColor(Pal.alpha(0xFFFF2B3C, a));
+            pl.setColor(Pal.alpha(cMain, a));
             c.drawLine(ax, ay, bx, by, pl);
             pl.setStrokeWidth(Math.max(1.5f, w * 0.36f));
             pl.setColor(Pal.alpha(0xFFFFE8E0, a));
             c.drawLine(ax, ay, bx, by, pl);
             // depart, eclat qui file, et bout du trait
             float gs = l[5] * 4.2f * (0.5f + 0.5f * k);
-            tint(pa, Pal.RED, 0.9f * a);
+            tint(pa, lasPal, 0.9f * a);
             spr(c, as.glow, ax, ay, gs * 1.3f, gs * 1.3f, 0, pa);
             if (!steady) {
                 float u = Math.min(1f, (1f - f) * 2.2f);
                 tint(pa, Pal.WHITE, 0.9f * a * (1f - u * 0.6f));
                 spr(c, as.glow, ax + (bx - ax) * u, ay + (by - ay) * u, gs, gs, 0, pa);
             } else {
-                tint(pa, Pal.RED, 0.7f);
+                tint(pa, lasPal, 0.7f);
                 spr(c, as.glow, bx, by, gs, gs, 0, pa);
             }
         }
@@ -724,6 +729,10 @@ final class Render {
                 tint(pa, Pal.LIGHT + Data.GLACE, 0.6f);
                 spr(c, as.glow, ox, oy, 80 * rs, 80 * rs, 0, pa);
             }
+            if (!ice && g.xelem(2) >= 0) {
+                tint(pa, Pal.LIGHT + g.xelem(2), 0.75f);
+                spr(c, as.glow, ox, oy, 84 * rs, 84 * rs, 0, pa);
+            }
             tint(pb, Pal.INK, 1);
             spr(c, as.part[Assets.CHIP], ox, oy, 38 * rs, 38 * rs, k * 50 + t * 120, pb);
             tint(pb, ice ? Pal.LIGHT + Data.GLACE : Pal.ELEM + Data.TERRE, 1);
@@ -743,38 +752,78 @@ final class Render {
             if (g.starEvo == 1 && g.beamLife > 0) {
                 float sx = g.starX(0), sy = g.starY(0), dx = g.beamX - sx, dy = g.beamY - sy;
                 float len = (float) Math.sqrt(dx * dx + dy * dy), ang = (float) Math.toDegrees(Math.atan2(dy, dx));
-                tint(pa, Pal.ELEM + Data.LUMIERE, 0.8f);
+                tint(pa, Pal.ELEM + (g.xelem(0) >= 0 ? g.xelem(0) : Data.LUMIERE), 0.8f);
                 spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 26 + 6 * (float) Math.sin(t * 40), ang, pa);
                 tint(pa, Pal.WHITE, 0.9f);
                 spr(c, as.streak, sx + dx / 2, sy + dy / 2, len, 9, ang, pa);
                 spr(c, as.glow, g.beamX, g.beamY, 70, 70, 0, pa);
             }
+            int halo = g.xelem(0) >= 0 ? Pal.LIGHT + g.xelem(0) : Pal.LIGHT + Data.GLACE;
             for (int k = 0; k < ns; k++) {
-                // eclat blanc immobile : halo doux, croix fine, coeur vif ; seule la lumiere respire
-                float sx = g.starX(k), sy = g.starY(k), br = 0.8f + 0.2f * (float) Math.sin(t * 4 + k * 1.7f), s = 46 * big * br;
-                tint(pa, Pal.LIGHT + Data.GLACE, 0.5f);
-                spr(c, as.glow, sx, sy, s * 2.6f, s * 2.6f, 0, pa);
-                tint(pa, Pal.WHITE, 0.85f);
+                // petit eclat blanc immobile : halo doux, croix fine, coeur vif ; seule la lumiere respire
+                float sx = g.starX(k), sy = g.starY(k), br = 0.82f + 0.18f * (float) Math.sin(t * 4 + k * 1.7f), s = (g.starEvo == 1 ? 34 : 19) * br;
+                tint(pa, halo, 0.55f);
+                spr(c, as.glow, sx, sy, s * 2.8f, s * 2.8f, 0, pa);
+                tint(pa, Pal.WHITE, 0.9f);
                 spr(c, as.glow, sx, sy, s * 1.2f, s * 1.2f, 0, pa);
-                spr(c, as.streak, sx, sy, s * 2.2f, s * 0.16f, 0, pa);
-                spr(c, as.streak, sx, sy, s * 2.2f, s * 0.16f, 90, pa);
-                spr(c, as.streak, sx, sy, s * 1.3f, s * 0.12f, 45, pa);
-                spr(c, as.streak, sx, sy, s * 1.3f, s * 0.12f, 135, pa);
+                spr(c, as.streak, sx, sy, s * 2.6f, s * 0.2f, 0, pa);
+                spr(c, as.streak, sx, sy, s * 2.6f, s * 0.2f, 90, pa);
+                spr(c, as.streak, sx, sy, s * 1.4f, s * 0.14f, 45, pa);
+                spr(c, as.streak, sx, sy, s * 1.4f, s * 0.14f, 135, pa);
                 tint(pb, Pal.WHITE, 1);
-                spr(c, as.star, sx, sy, s * 0.7f, s * 0.7f, 0, pb);
-                spr(c, as.star, sx, sy, s * 0.5f, s * 0.5f, 45, pb);
+                spr(c, as.star, sx, sy, s * 0.8f, s * 0.8f, 0, pb);
             }
         }
+    }
+
+    /** Eclats fulgurants en vol : une tete brillante, et une gerbe de rayons fins qui s'ouvre vers l'arriere. */
+    private void flashFx(Canvas c, Game g, float t) {
+        if (g.flashes.isEmpty()) return;
+        int fe = g.xelem(4), col = fe >= 0 ? Data.ELEM_COL[fe] : 0xFFBFE0FF, pal = fe >= 0 ? Pal.LIGHT + fe : Pal.LIGHT + Data.GLACE;
+        pl.setStyle(Paint.Style.STROKE);
+        pl.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i < g.flashes.size(); i++) {
+            Game.Flash f = g.flashes.get(i);
+            float u = 1 - f.life / f.max, a = Math.min(1f, u * 7f) * Math.min(1f, f.life / 0.22f);
+            float len = 300 * f.size, hx = f.x + f.ux * len * 0.5f, hy = f.y + f.uy * len * 0.5f;
+            double ang = Math.atan2(f.uy, f.ux);
+            tint(pa, pal, 0.4f * a);
+            spr(c, as.glow, f.x, f.y, len * 1.5f, 270 * f.size, (float) Math.toDegrees(ang), pa);
+            for (int k = -6; k <= 6; k++) {
+                double h = Math.sin((k + 9) * 91.7 + i * 13.1) * 43758.5453;
+                float jit = (float) (h - Math.floor(h));
+                double b = ang + Math.PI + k * 0.055;
+                float ln = len * (k == 0 ? 1.2f : 0.5f + 0.55f * jit);
+                float ex = hx + (float) Math.cos(b) * ln, ey = hy + (float) Math.sin(b) * ln;
+                if (k == 0) {
+                    pl.setStrokeWidth(22 * f.size + 3);
+                    pl.setColor(Pal.alpha(col, 0.5f * a));
+                    c.drawLine(hx, hy, ex, ey, pl);
+                    pl.setStrokeWidth(9 * f.size + 1.5f);
+                    pl.setColor(Pal.alpha(0xFFFFFFFF, a));
+                } else {
+                    pl.setStrokeWidth(3f * f.size + 0.8f);
+                    pl.setColor(Pal.alpha((k & 1) == 0 ? 0xFFFFFFFF : col, a * (0.6f + 0.4f * jit)));
+                }
+                c.drawLine(hx, hy, ex, ey, pl);
+            }
+            tint(pa, Pal.WHITE, a);
+            spr(c, as.glow, hx, hy, 130 * f.size + 14, 130 * f.size + 14, 0, pa);
+            tint(pb, Pal.WHITE, a);
+            spr(c, as.star, hx, hy, 56 * f.size + 8, 56 * f.size + 8, 0, pb);
+        }
+        pl.setStrokeCap(Paint.Cap.BUTT);
     }
 
     /** Champ d'orage : anneau d'eclairs qui crepite autour du mage. */
     private void fieldFx(Canvas c, Game g, float t) {
         if (g.field <= 0 || g.fieldEvo == 3) return;
         float r = g.fieldR(), x = g.px, y = g.py, hot = g.fieldPulse > 0 ? 1f : 0f;
-        int pal = g.fieldEvo == 2 ? Pal.LIGHT + Data.GLACE : Pal.LIGHT + Data.FOUDRE;
+        int fe = g.xelem(3);
+        int pal = fe >= 0 ? Pal.LIGHT + fe : g.fieldEvo == 2 ? Pal.LIGHT + Data.GLACE : Pal.LIGHT + Data.FOUDRE;
         tint(pa, pal, 0.10f + 0.12f * hot);
         spr(c, as.glow, x, y, r * 2.5f, r * 2.0f, 0, pa);
-        int col = g.fieldEvo == 2 ? 0xFFBFEFFF : 0xFFFFF3A0, segs = 40;
+        int col = fe >= 0 ? Data.ELEM_COL[fe] : g.fieldEvo == 2 ? 0xFFBFEFFF : 0xFFFFF3A0, segs = 40;
         for (int layer = 0; layer < 2; layer++) {
             float amp = layer == 0 ? 7 : 14, rr = r * (layer == 0 ? 1f : 0.96f);
             int tick = (int) (t * (layer == 0 ? 16 : 11));

@@ -141,3 +141,10 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Étoiles gardiennes : éclats blancs immobiles, en arc au-dessus du mage (elles ne tournent plus).
 - Champ d'orage (foudre) : cercle d'éclairs autour du mage, niveau 7 max. Éveils : Surtension, Paralysie, Onde de braise.
 - Éclat fulgurant (lumière) : gerbe de rayons qui fauche un cône, niveau 7 max. Éveils : Cœur blanc, Déluge, Griffes.
+
+## Fusions d'éveil (2.36)
+
+- Chaque éveil (niveau 7 des étoiles, du rayon, des rochers, du champ et de l'éclat) ouvre ses propres fusions : le pouvoir éveillé absorbe un sort de niveau 7 et le relâche là où il frappe (22 fusions). L'écran d'éveil montre les fusions de chaque choix ; le livre des fusions a un onglet par pouvoir.
+- Éclat fulgurant refait : un éclat de lumière qui file dans la direction où marche le mage.
+- Étoiles gardiennes : petits éclats fixes autour du mage.
+- Le message « Royaume purifié » n'existe plus (un royaume se termine en tenant 12:00).

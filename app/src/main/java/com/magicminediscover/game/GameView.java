@@ -1286,7 +1286,7 @@ public class GameView extends View {
             ui.wrap("Des lasers rouges qui transpercent tout sur leur ligne. Au niveau 7, choisis un éveil : " + Data.EVO[1][0] + ", " + Data.EVO[1][1] + " ou " + Data.EVO[1][2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
             y += 214;
             String[] pn = {Data.FIELD, Data.SLASH}, pi = {"zone", "flash"}, pe = {"Foudre", "Lumière"};
-            String[] pd = {"Un cercle d'éclairs autour de toi, qui frappe sans arrêt.", "Une gerbe de rayons blancs qui fauche tout devant toi."};
+            String[] pd = {"Un cercle d'éclairs autour de toi, qui frappe sans arrêt.", "Un éclat de lumière qui file là où tu marches et fauche tout sur son passage."};
             for (int q = 0; q < 2; q++) {
                 int ec = Data.ELEM_COL[q == 0 ? Data.FOUDRE : Data.LUMIERE];
                 ui.panel(24, y, 672, 190, Ui.GOLD);
@@ -1312,6 +1312,22 @@ public class GameView extends View {
                 ui.wrap(Data.SPELL_DESC[f[0]].substring(12), 150, y + 136, 530, 21, Ui.GREY, Ui.BLUE, Ui.BODY);
                 ui.leave();
                 y += 194;
+            }
+            ui.text("Fusions d'éveil", 30, y + 40, 40, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+            ui.wrap("Un pouvoir éveillé au niveau 7 peut absorber un sort de niveau 7. Chaque éveil ouvre ses propres fusions.", 30, y + 76, 660, 22, Ui.PALE, Ui.BLUE, Ui.BODY);
+            y += 138;
+            for (int k = 0; k < Data.XFUSION.length; k++) {
+                int[] x = Data.XFUSION[k];
+                ui.enter(n++);
+                ui.panel(24, y, 672, 138, Ui.GOLD);
+                ui.icon(Data.POWER_ICO[x[0]], 84, y + 69, 84, Ui.GOLD);
+                ui.text(Data.XFUSION_NAME[k], 146, y + 44, ui.fit(Data.XFUSION_NAME[k], 32, 520, Ui.TITLE), Ui.GOLD, Ui.LEFT, Ui.TITLE);
+                ui.icon("sp" + x[2], 164, y + 76, 36, Data.ELEM_COL[Data.SPELL_ELEM[x[2]]]);
+                String how = Lang.tr(Data.EVO[x[0]][x[1] - 1]) + " (" + Lang.tr(Data.POWER[x[0]]) + ") + " + Lang.tr(Data.SPELL[x[2]]);
+                ui.text(Lang.RAW + how, 190, y + 84, ui.fit(Lang.RAW + how, 21, 480, Ui.BODY), Ui.PALE, Ui.LEFT, Ui.BODY);
+                ui.text(Data.XFUSION_DESC[k], 146, y + 118, ui.fit(Data.XFUSION_DESC[k], 21, 530, Ui.BODY), Ui.GREY, Ui.LEFT, Ui.BODY);
+                ui.leave();
+                y += 152;
             }
         } else if (wikiTab == 3) {
             for (int i = 0; i < Data.N_ENEMY + Data.N_BOSS; i++) {
@@ -1921,24 +1937,24 @@ public class GameView extends View {
             for (int k = 0; k < 4; k++) ui.icon(as.star, 70 + k * 84 + 10 * (float) Math.sin(time * 2 + k), y + 18 + 6 * (float) Math.cos(time * 3 + k * 2), 12 + 6 * (float) Math.sin(time * 5 + k), Ui.GOLD);
             int shown = Math.min(g.nFusion, 2);
             for (int k = 0; k < shown; k++) {
-                int[] f = Data.FUSION[g.fusion[k]];
+                int fid = g.fusion[k];
                 float cx = 680 - (shown - k) * 150 + 62, cy = y + rh / 2;
                 for (int j = 1; j <= 2; j++) {
                     double a = time * 2.2 + j * Math.PI;
                     float px = cx + (float) Math.cos(a) * 58, py = cy + (float) Math.sin(a) * 40;
-                    int ec = Data.ELEM_COL[Data.SPELL_ELEM[f[j]]];
+                    int ec = fuCol(fid, j);
                     for (int q = 0; q < 3; q++) {
                         float fl = (time * 1.4f + q / 3f) % 1f;
                         ui.circle(px + (cx - px) * fl, py + (cy - py) * fl, 4, Pal.alpha(ec, 0.9f - 0.6f * fl));
                     }
                     ui.blot(px, py, 46, Ui.INK);
-                    ui.icon("sp" + f[j], px, py, 28, ec);
+                    ui.icon(fuIco(fid, j), px, py, 28, ec);
                 }
                 ui.blot(cx, cy, 120 + 10 * beat, Pal.alpha(Ui.GOLD, 0.4f));
                 ui.blot(cx, cy, 96, Ui.INK);
                 ui.circle(cx, cy, 39, Ui.GOLD);
                 ui.circle(cx, cy, 34, 0xFF15181C);
-                ui.icon("sp" + f[0], cx, cy, 54 + 5 * beat, Ui.GOLD);
+                ui.icon(fuIco(fid, 0), cx, cy, 54 + 5 * beat, Ui.GOLD);
                 if (g.nFusion > 1 && ui.hit(cx - 75, y, 150, rh)) {
                     fuseSel = k;
                     stateT = time;
@@ -1967,48 +1983,120 @@ public class GameView extends View {
 
     /** Livre des fusions, consultable en pleine partie : chaque fusion, ses deux sorts et ou tu en es. */
     private void fusionBook() {
-        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.9f));
-        int n = Data.FUSION.length;
-        float rh = Math.max(112, Math.min(150, (VH - 300) / n)), y = Math.max(20, (VH - (150 + n * (rh + 10) + 90)) / 2);
-        ui.textO("Fusions", VW / 2, y + 66, 68, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-        ui.text("Monte les deux sorts au niveau 7 : la fusion les remplace.", VW / 2, y + 108, ui.fit("Monte les deux sorts au niveau 7 : la fusion les remplace.", 25, 660, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
-        y += 134;
-        for (int k = 0; k < n; k++) {
-            int[] f = Data.FUSION[k];
-            boolean have = g.sp[f[0]] > 0, ready = !have && g.sp[f[1]] >= Data.SPELL_MAX && g.sp[f[2]] >= Data.SPELL_MAX;
-            ui.enter(k);
-            if (have || ready) ui.panel(24, y, 672, rh, Ui.GOLD);
-            else ui.panel(24, y, 672, rh);
-            ui.icon("sp" + f[0], 84, y + rh / 2, Math.min(86, rh - 30), have || ready ? Ui.GOLD : Ui.GREY);
-            String name = Data.SPELL[f[0]];
-            ui.text(name, 144, y + 44, ui.fit(name, 34, 360, Ui.TITLE), have || ready ? Ui.GOLD : Ui.WHITE, Ui.LEFT, Ui.TITLE);
-            if (have) ui.text("Obtenue", 672, y + 42, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
-            else if (ready) ui.text("Prête", 672, y + 42, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
-            for (int j = 1; j <= 2; j++) {
-                float x = j == 1 ? 144 : 420;
-                int lv = g.sp[f[j]];
-                int col = lv >= Data.SPELL_MAX ? Ui.GREEN : lv > 0 ? Ui.WHITE : Ui.GREY;
-                ui.icon("sp" + f[j], x + 18, y + rh - 38, 40, lv > 0 ? Data.ELEM_COL[Data.SPELL_ELEM[f[j]]] : Ui.GREY);
-                String sn = Data.SPELL[f[j]];
-                ui.text(sn, x + 44, y + rh - 42, ui.fit(sn, 23, 200, Ui.BODY), col, Ui.LEFT, Ui.BODY);
-                ui.text(lv + "/" + Data.SPELL_MAX, x + 44, y + rh - 16, 22, col, Ui.LEFT, Ui.TITLE);
-            }
-            ui.text("+", 396, y + rh - 28, 30, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-            ui.leave();
-            y += rh + 10;
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.92f));
+        float y = Math.max(14, (VH - 1210) / 2);
+        ui.textO("Fusions", VW / 2, y + 62, 64, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        // onglets : les fusions de deux sorts, puis les cinq pouvoirs a eveil
+        for (int i = 0; i < 6; i++) {
+            float x = 66 + i * 117.6f;
+            boolean on = i == bookTab;
+            if (on) ui.blot(x, y + 128, 108, Pal.alpha(Ui.GOLD, 0.35f));
+            ui.icon(i == 0 ? "sp16" : Data.POWER_ICO[i - 1], x, y + 128, on ? 66 : 52, on ? Ui.GOLD : Ui.GREY);
+            if (on) ui.rule(x - 34, y + 168, 68, 5, Ui.GOLD);
+            if (ui.hit(x - 56, y + 84, 112, 92)) bookTab = i;
         }
-        if (ui.button("Retour", 210, Math.min(VH - 86, y + 8), 300, 70, Ui.BTN, 38)) {
+        float ly = y + 190;
+        if (bookTab == 0) {
+            String hint = "Monte les deux sorts au niveau 7 : la fusion les remplace.";
+            ui.text(hint, VW / 2, ly + 20, ui.fit(hint, 24, 660, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
+            ly += 44;
+            int n = Data.FUSION.length;
+            float rh = Math.max(104, Math.min(140, (VH - ly - 96) / n - 10));
+            for (int k = 0; k < n; k++) {
+                int[] f = Data.FUSION[k];
+                boolean have = g.sp[f[0]] > 0, ready = !have && g.sp[f[1]] >= Data.SPELL_MAX && g.sp[f[2]] >= Data.SPELL_MAX;
+                ui.enter(k);
+                if (have || ready) ui.panel(24, ly, 672, rh, Ui.GOLD);
+                else ui.panel(24, ly, 672, rh);
+                ui.icon("sp" + f[0], 84, ly + rh / 2, Math.min(86, rh - 30), have || ready ? Ui.GOLD : Ui.GREY);
+                String name = Data.SPELL[f[0]];
+                ui.text(name, 144, ly + 44, ui.fit(name, 34, 360, Ui.TITLE), have || ready ? Ui.GOLD : Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                if (have) ui.text("Obtenue", 672, ly + 42, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+                else if (ready) ui.text("Prête", 672, ly + 42, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+                for (int j = 1; j <= 2; j++) {
+                    float x = j == 1 ? 144 : 420;
+                    int lv = g.sp[f[j]];
+                    int col = lv >= Data.SPELL_MAX ? Ui.GREEN : lv > 0 ? Ui.WHITE : Ui.GREY;
+                    ui.icon("sp" + f[j], x + 18, ly + rh - 38, 40, lv > 0 ? Data.ELEM_COL[Data.SPELL_ELEM[f[j]]] : Ui.GREY);
+                    String sn = Data.SPELL[f[j]];
+                    ui.text(sn, x + 44, ly + rh - 42, ui.fit(sn, 23, 200, Ui.BODY), col, Ui.LEFT, Ui.BODY);
+                    ui.text(lv + "/" + Data.SPELL_MAX, x + 44, ly + rh - 16, 22, col, Ui.LEFT, Ui.TITLE);
+                }
+                ui.text("+", 396, ly + rh - 28, 30, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                ui.leave();
+                ly += rh + 10;
+            }
+        } else {
+            // fusions d'un pouvoir : chacune demande un eveil precis, puis un sort au niveau 7
+            int p = bookTab - 1, evo = g.evoOf(p), plv = g.powerLv(p);
+            ui.text(Data.POWER[p], 40, ly + 24, 34, Data.ELEM_COL[Data.POWER_ELEM[p]], Ui.LEFT, Ui.TITLE);
+            ui.text(Math.min(plv, Data.STAR_MAX) + "/" + Data.STAR_MAX, 680, ly + 24, 30, plv >= Data.STAR_MAX ? Ui.GREEN : Ui.GREY, Ui.RIGHT, Ui.TITLE);
+            String hint = "Éveille ce pouvoir au niveau 7, puis monte le sort au niveau 7.";
+            ui.text(hint, 40, ly + 58, ui.fit(hint, 23, 640, Ui.BODY), Ui.PALE, Ui.LEFT, Ui.BODY);
+            ly += 78;
+            int n = 0;
+            for (int[] x : Data.XFUSION) if (x[0] == p) n++;
+            float rh = Math.max(104, Math.min(140, (VH - ly - 96) / n - 10));
+            for (int k = 0; k < Data.XFUSION.length; k++) {
+                int[] x = Data.XFUSION[k];
+                if (x[0] != p) continue;
+                boolean have = g.xf[p] == k + 1, other = evo != 0 && evo != x[1] || (g.xf[p] != 0 && !have);
+                int lv = g.sp[x[2]];
+                boolean ready = !have && !other && evo == x[1] && lv >= Data.SPELL_MAX;
+                ui.enter(k);
+                if (have || ready) ui.panel(24, ly, 672, rh, Ui.GOLD);
+                else ui.panel(24, ly, 672, rh);
+                ui.icon(Data.POWER_ICO[p], 84, ly + rh / 2, Math.min(80, rh - 34), have || ready ? Ui.GOLD : other ? 0xFF4A4F55 : Ui.GREY);
+                String name = Data.XFUSION_NAME[k];
+                ui.text(name, 144, ly + 42, ui.fit(name, 32, 360, Ui.TITLE), have || ready ? Ui.GOLD : other ? Ui.GREY : Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                if (have) ui.text("Obtenue", 672, ly + 40, 25, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+                else if (ready) ui.text("Prête", 672, ly + 40, 25, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+                else if (other) ui.text("Autre éveil choisi", 672, ly + 40, 21, Ui.RED, Ui.RIGHT, Ui.BODY);
+                // l'eveil demande, puis le sort a absorber
+                int ecol = evo == x[1] ? Ui.GREEN : evo == 0 ? Ui.WHITE : Ui.GREY;
+                ui.icon(Data.EVO_ICO[p][x[1] - 1], 162, ly + rh - 38, 38, evo == x[1] ? Data.EVO_COL[x[1] - 1] : Ui.GREY);
+                String en = Data.EVO[p][x[1] - 1];
+                ui.text(en, 188, ly + rh - 42, ui.fit(en, 23, 190, Ui.BODY), ecol, Ui.LEFT, Ui.BODY);
+                ui.text(evo == x[1] ? "Éveil choisi" : "Éveil du niveau 7", 188, ly + rh - 16, 20, ecol, Ui.LEFT, Ui.BODY);
+                ui.text("+", 404, ly + rh - 28, 30, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                int scol = have || lv >= Data.SPELL_MAX ? Ui.GREEN : lv > 0 ? Ui.WHITE : Ui.GREY;
+                ui.icon("sp" + x[2], 446, ly + rh - 38, 40, have || lv > 0 ? Data.ELEM_COL[Data.SPELL_ELEM[x[2]]] : Ui.GREY);
+                String sn = Data.SPELL[x[2]];
+                ui.text(sn, 472, ly + rh - 42, ui.fit(sn, 23, 200, Ui.BODY), scol, Ui.LEFT, Ui.BODY);
+                ui.text(have ? "Absorbé" : lv + "/" + Data.SPELL_MAX, 472, ly + rh - 16, have ? 20 : 22, scol, Ui.LEFT, have ? Ui.BODY : Ui.TITLE);
+                ui.leave();
+                ly += rh + 10;
+            }
+        }
+        if (ui.button("Retour", 210, Math.min(VH - 86, ly + 8), 300, 70, Ui.BTN, 38)) {
             fusionBook = false;
             stateT = time;
         }
     }
 
     private float fuseFxT = -9;
-    private int fuseFxId;
+    private int fuseFxId, bookTab;
+
+    private String fuName(int id) {
+        return id >= 100 ? Data.XFUSION_NAME[id - 100] : Data.SPELL[Data.FUSION[id][0]];
+    }
+
+    /** Icone du resultat (j = 0) ou d'un des deux parents (j = 1, 2). Pour une fusion d'eveil : le pouvoir, puis le sort absorbe. */
+    private String fuIco(int id, int j) {
+        if (id < 100) return "sp" + Data.FUSION[id][j];
+        int[] x = Data.XFUSION[id - 100];
+        return j == 2 ? "sp" + x[2] : Data.POWER_ICO[x[0]];
+    }
+
+    private int fuCol(int id, int j) {
+        if (id < 100) return Data.ELEM_COL[Data.SPELL_ELEM[Data.FUSION[id][j]]];
+        int[] x = Data.XFUSION[id - 100];
+        return Data.ELEM_COL[j == 2 ? Data.SPELL_ELEM[x[2]] : Data.POWER_ELEM[x[0]]];
+    }
 
     /** Fusion choisie dans la rangee : les deux sorts tournent autour d'elle et s'y deversent ; puis le bouton pour la prendre. */
     private void fusionCard() {
-        int[] f = Data.FUSION[g.fusion[fuseSel]];
+        int fid = g.fusion[fuseSel];
         Canvas c = ui.c;
         float y = Math.max(20, VH / 2 - 470), cx = VW / 2, cy = y + 330;
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.6f));
@@ -2031,7 +2119,7 @@ public class GameView extends View {
         for (int j = 1; j <= 2; j++) {
             double a = time * 1.1 + j * Math.PI;
             float px = cx + (float) Math.cos(a) * 214, py = cy + (float) Math.sin(a) * 150;
-            int ec = Data.ELEM_COL[Data.SPELL_ELEM[f[j]]];
+            int ec = fuCol(fid, j);
             for (int q = 0; q < 7; q++) {
                 float u = (time * 0.9f + q / 7f) % 1f;
                 ui.circle(px + (cx - px) * u, py + (cy - py) * u, 9 * (1 - u) + 3, Pal.alpha(ec, 0.9f - 0.5f * u));
@@ -2039,31 +2127,41 @@ public class GameView extends View {
             ui.blot(px, py, 128, Ui.INK);
             ui.circle(px, py, 50, ec);
             ui.circle(px, py, 44, 0xFF15181C);
-            ui.icon("sp" + f[j], px, py, 62, ec);
+            ui.icon(fuIco(fid, j), px, py, 62, ec);
         }
         float pulse = 1f + 0.05f * (float) Math.sin(time * 4);
         ui.blot(cx, cy, 330 * pulse, Pal.alpha(Ui.GOLD, 0.4f));
         ui.blot(cx, cy, 250, Ui.INK);
         ui.circle(cx, cy, 104, Ui.GOLD);
         ui.circle(cx, cy, 95, 0xFF15181C);
-        ui.icon("sp" + f[0], cx, cy, 150 * pulse, Ui.GOLD);
+        ui.icon(fuIco(fid, 0), cx, cy, 150 * pulse, Ui.GOLD);
         for (int k = 0; k < 8; k++) {
             double a = -time * 0.8 + k * Math.PI / 4;
             ui.icon(as.star, cx + (float) Math.cos(a) * 128, cy + (float) Math.sin(a) * 128, 16 + 6 * (float) Math.sin(time * 5 + k), Ui.GOLD);
         }
         // textes
         ui.stroke(150, y + 14, 420, 70, Pal.alpha(Ui.INK, 0.92f));
-        ui.text("Fusion légendaire", cx, y + 62, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text(fid >= 100 ? "Fusion d'éveil" : "Fusion légendaire", cx, y + 62, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         float ty = cy + 250;
-        ui.textO(Data.SPELL[f[0]], cx, ty, ui.fit(Data.SPELL[f[0]], 74, 620, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.textO(fuName(fid), cx, ty, ui.fit(fuName(fid), 74, 620, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
         ui.rule(210, ty + 16, 300, 6, Ui.GOLD);
         ui.panel(40, ty + 36, 640, 218, Ui.GOLD);
-        float by = ui.wrap(Data.upgradeText(f[0], 1).substring(12), 70, ty + 82, 580, 27, Ui.PALE, Ui.BLUE, Ui.BODY);
-        String lose = Lang.tr("Remplace tes deux sorts :") + " " + Lang.tr(Data.SPELL[f[1]]) + " + " + Lang.tr(Data.SPELL[f[2]]);
+        String lose;
+        if (fid >= 100) {
+            // le pouvoir reste : il absorbe le sort et le relache la ou il frappe
+            int[] x = Data.XFUSION[fid - 100];
+            float by = ui.wrap(Data.XFUSION_DESC[fid - 100], 70, ty + 82, 580, 27, Ui.PALE, Ui.BLUE, Ui.BODY);
+            ui.text("Dégâts du pouvoir +40 %", 70, by + 40, 26, Ui.BLUE, Ui.LEFT, Ui.BOLD);
+            lose = Lang.tr("Absorbe ton sort :") + " " + Lang.tr(Data.SPELL[x[2]]);
+        } else {
+            int[] f = Data.FUSION[fid];
+            ui.wrap(Data.upgradeText(f[0], 1).substring(12), 70, ty + 82, 580, 27, Ui.PALE, Ui.BLUE, Ui.BODY);
+            lose = Lang.tr("Remplace tes deux sorts :") + " " + Lang.tr(Data.SPELL[f[1]]) + " + " + Lang.tr(Data.SPELL[f[2]]);
+        }
         ui.text(Lang.RAW + lose, cx, ty + 226, ui.fit(Lang.RAW + lose, 24, 590, Ui.BODY), Ui.GREY, Ui.CENTER, Ui.BODY);
         if (ui.button("Fusionner", 60, ty + 274, 360, 88, Ui.BTN, 46)) {
             fuseFxT = time;
-            fuseFxId = f[0];
+            fuseFxId = fid;
             g.fuse(fuseSel);
             fuseSel = -1;
             stateT = time;
@@ -2099,9 +2197,9 @@ public class GameView extends View {
         float s = 150 + 120 * (float) Math.sqrt(u);
         ui.blot(cx, cy, s * 1.9f, Pal.alpha(Ui.GOLD, 0.45f * a));
         ui.blot(cx, cy, s * 1.5f, Pal.alpha(Ui.INK, a));
-        ui.icon("sp" + fuseFxId, cx, cy, s, Pal.alpha(Ui.GOLD, a));
+        ui.icon(fuIco(fuseFxId, 0), cx, cy, s, Pal.alpha(Ui.GOLD, a));
         ui.textO("FUSION !", cx, cy - s - 120, 84, Pal.alpha(Ui.GOLD, a), Ui.CENTER, Ui.TITLE);
-        ui.textO(Data.SPELL[fuseFxId], cx, cy + s + 60, ui.fit(Data.SPELL[fuseFxId], 64, 660, Ui.TITLE), Pal.alpha(Ui.WHITE, a), Ui.CENTER, Ui.TITLE);
+        ui.textO(fuName(fuseFxId), cx, cy + s + 60, ui.fit(fuName(fuseFxId), 64, 660, Ui.TITLE), Pal.alpha(Ui.WHITE, a), Ui.CENTER, Ui.TITLE);
     }
 
     /** Eveil des etoiles (niveau 7) : trois anneaux a la craie ; on en touche un pour le lire, puis on l'apprend. */
@@ -2138,8 +2236,28 @@ public class GameView extends View {
             ui.text(d[1], VW / 2, ty + 104, ui.fit(d[1], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
             ui.text(d[2], VW / 2, ty + 152, 27, Ui.BLUE, Ui.CENTER, Ui.BOLD);
             ui.text(d[3], VW / 2, ty + 192, 27, Ui.RED, Ui.CENTER, Ui.BOLD);
+            // fusions que cet eveil rend possibles : le pouvoir absorbe un sort de niveau 7
+            float fy = ty + 238;
+            ui.text("Fusions possibles avec cet éveil", VW / 2, fy, 24, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            fy += 14;
+            for (int k = 0; k < Data.XFUSION.length; k++) {
+                int[] x = Data.XFUSION[k];
+                if (x[0] != w || x[1] != evoSel + 1) continue;
+                int lv = g.sp[x[2]];
+                boolean full = lv >= Data.SPELL_MAX;
+                if (full) ui.panel(40, fy, 640, 78, Ui.GOLD);
+                else ui.panel(40, fy, 640, 78);
+                ui.icon("sp" + x[2], 82, fy + 39, 52, Data.ELEM_COL[Data.SPELL_ELEM[x[2]]]);
+                String sn = Data.SPELL[x[2]], fn = Data.XFUSION_NAME[k], fd = Data.XFUSION_DESC[k];
+                float sz = ui.fit(sn, 23, 190, Ui.BODY);
+                ui.text(sn, 116, fy + 32, sz, Ui.WHITE, Ui.LEFT, Ui.BODY);
+                ui.text(lv + "/" + Data.SPELL_MAX, 122 + ui.width(sn, sz, Ui.BODY), fy + 32, 21, full ? Ui.GREEN : Ui.GREY, Ui.LEFT, Ui.TITLE);
+                ui.text(fn, 664, fy + 34, ui.fit(fn, 28, 290, Ui.TITLE), Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+                ui.text(fd, 116, fy + 62, ui.fit(fd, 20, 548, Ui.BODY), Ui.GREY, Ui.LEFT, Ui.BODY);
+                fy += 84;
+            }
         }
-        float by = Math.min(VH - 130, ty + 280);
+        float by = Math.min(VH - 108, ty + 430);
         ui.text("Apprendre", VW / 2, by + 52, 60, evoSel < 0 ? Ui.DIM : Ui.WHITE, Ui.CENTER, Ui.TITLE);
         if (evoSel >= 0) ui.rule(260, by + 70, 200, 5, Data.EVO_COL[evoSel]);
         if (ui.hit(180, by - 10, 360, 100) && evoSel >= 0) {
@@ -2245,22 +2363,22 @@ public class GameView extends View {
             x += step;
         }
         if (g.star > 0) {
-            ui.icon("ui_star", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.LUMIERE]);
+            ui.icon("ui_star", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), g.xf[0] > 0 ? Ui.GOLD : Data.ELEM_COL[Data.LUMIERE]);
             ui.text(String.valueOf(g.star), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             x += step;
         }
         if (g.ray > 0) {
-            ui.icon("ray", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), 0xFFFF5A5A);
+            ui.icon("ray", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), g.xf[1] > 0 ? Ui.GOLD : 0xFFFF5A5A);
             ui.text(String.valueOf(g.ray), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             x += step;
         }
         if (g.field > 0) {
-            ui.icon("zone", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.FOUDRE]);
+            ui.icon("zone", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), g.xf[3] > 0 ? Ui.GOLD : Data.ELEM_COL[Data.FOUDRE]);
             ui.text(String.valueOf(g.field), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             x += step;
         }
         if (g.slash > 0) {
-            ui.icon("flash", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), Data.ELEM_COL[Data.LUMIERE]);
+            ui.icon("flash", x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), g.xf[4] > 0 ? Ui.GOLD : Data.ELEM_COL[Data.LUMIERE]);
             ui.text(String.valueOf(g.slash), x + step / 2 + 20, ry + 92 * u, 20, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         }
         ry = next;
@@ -2309,9 +2427,9 @@ public class GameView extends View {
     private void over() {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.78f));
         float y = VH / 2 - 410;
-        int col = g.bossKilled || g.won ? Ui.GOLD : Ui.RED;
+        int col = g.won ? Ui.GOLD : Ui.RED;
         ui.panel(50, y, 620, 820, col);
-        String title = g.won ? "Victoire !" : g.bossKilled ? "Royaume purifié" : "Fin de partie";
+        String title = g.won ? "Victoire !" : "Fin de partie";
         ui.text(title, VW / 2, y + 104, ui.fit(title, 84, 540, Ui.TITLE), col, Ui.CENTER, Ui.TITLE);
         ui.rule(200, y + 126, 320, 6, col);
         ui.text(Data.REALM[g.realm], VW / 2, y + 172, 32, Ui.PALE, Ui.CENTER, Ui.TITLE);

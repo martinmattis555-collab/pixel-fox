@@ -917,16 +917,17 @@ public class Harness {
             // etoiles fixes, champ d'orage et eclat fulgurant : chaque eveil seul, degats sur 10 s et capture
             Game g = v.g;
             v.screen = GameView.PLAY;
-            String[] nm = {"etoiles niv 5", "champ niv 3", "champ Surtension", "champ Paralysie", "champ Onde de braise", "eclat niv 3", "eclat Coeur blanc", "eclat Deluge", "eclat Griffes"};
+            String[] nm = {"etoiles niv 4", "champ niv 3", "champ Surtension", "champ Paralysie", "champ Onde de braise", "eclat niv 3", "eclat Coeur blanc", "eclat Deluge", "eclat Griffes", "eclat niv 6"};
             for (int q = 0; q < nm.length; q++) {
                 g.endless = true;
                 g.start(0);
                 for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
                 g.star = g.ray = 0;
-                if (q == 0) g.star = 5;
+                if (q == 0) g.star = 4;
                 else if (q == 1) g.field = 3;
                 else if (q <= 4) { g.field = 7; g.fieldEvo = q - 1; }
                 else if (q == 5) g.slash = 3;
+                else if (q == 9) g.slash = 6;
                 else { g.slash = 7; g.slashEvo = q - 5; }
                 g.enemies.clear();
                 for (int i = 0; i < 30; i++) {
@@ -935,38 +936,125 @@ public class Harness {
                     e.hp = e.maxHp = 1000000;
                     e.spd = 0;
                 }
-                float sx0 = g.starX(0) - g.px, sy0 = g.starY(0) - g.py, drift = 0;
+                float hp0 = 0;
+                for (int i = 0; i < g.enemies.size(); i++) hp0 += g.enemies.get(i).hp;
+                float sx0 = g.starX(0) - g.px, sy0 = g.starY(0) - g.py, drift = 0, dirOk = 0, dirN = 0;
                 int stunned = 0, shots = 0;
                 for (int i = 0; i < 600; i++) {
                     g.inv = 1;
                     g.hp = g.maxHp;
-                    g.joyX = g.joyY = 0;
+                    // le mage marche en rond : l'eclat doit partir dans le sens de la marche
+                    g.joyX = (float) Math.cos(i * 0.012);
+                    g.joyY = (float) Math.sin(i * 0.012);
+                    int before = g.flashes.size();
                     g.update(0.0166f);
                     if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    if (g.flashes.size() > before && (q == 5 || q == 6 || q == 9)) {
+                        Game.Flash f = g.flashes.get(g.flashes.size() - 1);
+                        dirN++;
+                        if (f.ux * g.faceX + f.uy * g.faceY > 0.98f) dirOk++;
+                    }
                     if (q == 0) drift = Math.max(drift, Math.abs(g.starX(0) - g.px - sx0) + Math.abs(g.starY(0) - g.py - sy0));
                     for (int k = 0; k < g.enemies.size(); k++) if (g.enemies.get(k).stun > 0) { stunned++; break; }
-                    boolean want = q == 0 ? i == 200 : q <= 4 ? (q == 4 ? has(g, Game.FF_WAVE, 0.5f) : i == 200) : has(g, Game.FF_FLASH, 0.8f);
+                    boolean flying = false;
+                    for (int k = 0; k < g.flashes.size(); k++) if (g.flashes.get(k).life < 0.5f && g.flashes.get(k).life > 0.3f) flying = true;
+                    boolean want = q == 0 ? i == 200 : q <= 4 ? (q == 4 ? has(g, Game.FF_WAVE, 0.5f) : i == 200) : flying;
                     if (want && shots == 0) { shots++; frame(0.001f); shot("pw" + q); }
                 }
-                float lost = 0;
-                for (int i = 0; i < g.enemies.size(); i++) lost += 1000000 - g.enemies.get(i).hp;
-                System.out.println(nm[q] + " : degats en 10 s " + (int) lost + (q == 0 ? ", deplacement des etoiles " + drift : "") + (q == 3 ? ", images avec un ennemi etourdi " + stunned : "") + ", capture " + shots);
+                float hp1 = 0;
+                for (int i = 0; i < g.enemies.size(); i++) hp1 += g.enemies.get(i).hp;
+                System.out.println(nm[q] + " : degats en 10 s " + (int) (hp0 - hp1) + (q == 0 ? ", deplacement des etoiles " + drift : "") + (q == 3 ? ", images avec un ennemi etourdi " + stunned : "") + (dirN > 0 ? ", eclats partis dans le sens de la marche " + (int) dirOk + "/" + (int) dirN : "") + ", capture " + shots);
             }
-            // cartes, eveil et sauvegarde
+            System.exit(0);
+        }
+        if (mode.equals("xfus")) {
+            // chaque fusion d'eveil : proposee au bon moment, prise, sort absorbe jamais repropose, effets en jeu
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            int okAll = 0;
+            for (int q = 0; q < Data.XFUSION.length; q++) {
+                int[] x = Data.XFUSION[q];
+                g.endless = true;
+                g.start(0);
+                for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                g.star = g.ray = 0;
+                if (x[0] == 0) { g.star = 7; g.starEvo = x[1]; }
+                else if (x[0] == 1) { g.ray = 7; g.rayEvo = x[1]; }
+                else if (x[0] == 2) { g.sp[Data.S_BOULDER] = 7; g.rockEvo = x[1]; }
+                else if (x[0] == 3) { g.field = 7; g.fieldEvo = x[1]; }
+                else { g.slash = 7; g.slashEvo = x[1]; }
+                // sort a absorber au niveau 6 : pas encore de fusion ; au niveau 7 : fusion proposee
+                g.sp[x[2]] = 6;
+                g.pendingLv = 1; g.state = Game.LEVELUP; g.rollChoices();
+                boolean early = false;
+                for (int k = 0; k < g.nFusion; k++) if (g.fusion[k] == 100 + q) early = true;
+                g.sp[x[2]] = 7;
+                g.rollChoices();
+                int at = -1, wrong = 0;
+                for (int k = 0; k < g.nFusion; k++) { if (g.fusion[k] == 100 + q) at = k; else if (g.fusion[k] >= 100 && Data.XFUSION[g.fusion[k] - 100][1] != x[1]) wrong++; }
+                if (q == 7) { for (int i = 0; i < 8; i++) frame(0.05f); shot("xf_rang"); float y0 = (VH - 80 - (210 + g.nChoice * 222 + 232)) / 2, rowY = y0 + 210 + g.nChoice * 222; tap(360, rowY + 60); for (int i = 0; i < 20; i++) frame(0.05f); shot("xf_carte"); tap(360, VH + 9999); }
+                if (at >= 0) g.fuse(at);
+                boolean taken = g.xf[x[0]] == q + 1 && g.sp[x[2]] == 0 && g.fused(x[2]);
+                int again = 0;
+                g.pendingLv = 1; g.state = Game.LEVELUP;
+                for (int i = 0; i < 300; i++) { g.rollChoices(); for (int k = 0; k < g.nChoice; k++) if (g.choice[k] == x[2]) again++; for (int k = 0; k < g.nFusion; k++) if (g.fusion[k] == 100 + q) again++; }
+                g.state = Game.RUN; g.pendingLv = 0;
+                // en jeu : 12 s au milieu de monstres
+                g.enemies.clear();
+                for (int i = 0; i < 30; i++) {
+                    double an = i * 0.2094 * 2 + 0.3;
+                    Game.Enemy e = g.spawn(3, g.px + (float) Math.cos(an) * (110 + (i % 5) * 50), g.py + (float) Math.sin(an) * (110 + (i % 5) * 50), false);
+                    e.hp = e.maxHp = 1000000;
+                    e.spd = 0;
+                }
+                float hp0 = 0;
+                for (int i = 0; i < g.enemies.size(); i++) hp0 += g.enemies.get(i).hp;
+                int procs0 = g.xprocs, shook = 0, shots = 0;
+                for (int i = 0; i < 720; i++) {
+                    g.inv = 1;
+                    g.hp = g.maxHp;
+                    g.joyX = (float) Math.cos(i * 0.012);
+                    g.joyY = (float) Math.sin(i * 0.012);
+                    g.update(0.0166f);
+                    if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    if (g.shake > 0) shook++;
+                    if (i == 300 && (q == 1 || q == 4 || q == 6 || q == 7 || q == 9 || q == 11 || q == 14 || q == 18)) { shots++; frame(0.001f); shot("xf" + q); }
+                }
+                float hp1 = 0;
+                for (int i = 0; i < g.enemies.size(); i++) hp1 += g.enemies.get(i).hp;
+                String snap = g.snapshot();
+                g.start(0);
+                g.restore(snap);
+                boolean kept = g.xf[x[0]] == q + 1;
+                boolean ok = !early && at >= 0 && wrong == 0 && taken && again == 0 && g.xprocs - procs0 > 3 && kept;
+                if (ok) okAll++;
+                System.out.println((ok ? "OK  " : "ECHEC ") + Data.XFUSION_NAME[q] + " : proposee trop tot " + early + ", proposee au niveau 7 " + (at >= 0) + ", prise " + taken + ", reproposee " + again + ", sorts relaches en 12 s " + (g.xprocs - procs0) + ", degats " + (int) (hp0 - hp1) + ", ecran secoue " + (100 * shook / 720) + " %, gardee apres reprise " + kept);
+            }
+            System.out.println("fusions d'eveil correctes : " + okAll + "/" + Data.XFUSION.length);
+            // ecran d'eveil : toucher chaque anneau montre ses fusions
             g.start(0);
-            g.field = 6; g.slash = 6;
-            int seenF = 0, seenS = 0;
-            for (int i = 0; i < 400; i++) { g.rollChoices(); for (int k = 0; k < g.nChoice; k++) { if (g.choice[k] == Game.C_FIELD) seenF++; if (g.choice[k] == Game.C_SLASH) seenS++; } }
-            g.pendingLv = 1; g.state = Game.LEVELUP; g.nChoice = 1; g.choice[0] = Game.C_FIELD;
+            g.ray = 6; g.sp[Data.S_FIREBALL] = 7; g.sp[Data.S_SINGULARITY] = 3;
+            g.pendingLv = 1; g.state = Game.LEVELUP; g.nChoice = 1; g.choice[0] = Game.C_RAY;
             g.choose(0);
-            System.out.println("cartes proposees sur 400 tirages : champ " + seenF + ", eclat " + seenS + " ; niveau 7 du champ -> etat " + g.state + " (eveil = " + Game.EVOLVE + "), eveil numero " + g.evoWhich);
-            for (int i = 0; i < 8; i++) frame(0.05f);
-            shot("pw_eveil");
-            g.chooseEvo(1);
-            String snap = g.snapshot();
-            g.start(0);
-            g.restore(snap);
-            System.out.println("apres reprise : champ " + g.field + " eveil " + g.fieldEvo + ", eclat " + g.slash);
+            float top = Math.max(90, VH * 0.11f), cy = top + 250;
+            for (int i = 0; i < 3; i++) {
+                double ra = Math.toRadians(-90 + i * 120);
+                tap(360 + (float) Math.cos(ra) * 150 * 1.15f, cy + 30 + (float) Math.sin(ra) * 150);
+                for (int k = 0; k < 6; k++) frame(0.05f);
+                shot("xf_eveil" + i);
+            }
+            float ty = cy + 150 + 150, by = Math.min(VH - 108, ty + 430);
+            tap(360, by + 40);
+            for (int k = 0; k < 4; k++) frame(0.05f);
+            System.out.println("eveil appris par le bouton : eveil du rayon = " + g.rayEvo + " (3 attendu), etat " + g.state);
+            // livre des fusions : onglet du rayon
+            g.pendingLv = 1; g.state = Game.LEVELUP; g.rollChoices();
+            tap(360, VH - 48);
+            for (int k = 0; k < 6; k++) frame(0.05f);
+            shot("xf_livre0");
+            tap(66 + 2 * 117.6f, Math.max(14, (VH - 1210) / 2) + 128);
+            for (int k = 0; k < 6; k++) frame(0.05f);
+            shot("xf_livre2");
             System.exit(0);
         }
         if (mode.equals("multi")) {
