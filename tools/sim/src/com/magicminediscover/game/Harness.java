@@ -876,6 +876,45 @@ public class Harness {
             }
             System.exit(0);
         }
+        if (mode.equals("bossresume")) {
+            Game g = v.g;
+            float[] quit = {100, 250, 400, 185};
+            for (int q = 0; q < quit.length; q++) {
+                g.endless = true;
+                g.start(0);
+                int spawns = 0;
+                boolean had = false;
+                String log = "";
+                while (g.time < quit[q] || (q == 3 && g.boss == null && g.time < 181)) {
+                    g.inv = 1; g.hp = g.maxHp;
+                    g.update(0.0166f);
+                    if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    if (g.boss != null && !had) log += " boss a " + (int) g.time + " s,";
+                    had = g.boss != null;
+                    if (q == 3 && g.boss != null) break;
+                    if (g.boss != null) { g.boss.hp = 1; }
+                }
+                boolean inFight = g.boss != null;
+                String snap = g.snapshot();
+                float tq = g.time;
+                g.start(0);
+                boolean ok = g.restore(snap);
+                had = false;
+                String after = "";
+                float realT = 0;
+                while (g.time < tq + 200 && realT < 400) {
+                    g.inv = 1; g.hp = g.maxHp;
+                    g.update(0.0166f);
+                    realT += 0.0166f;
+                    if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    if (g.boss != null && !had) after += " boss a " + (int) g.time + " s,";
+                    had = g.boss != null;
+                    if (g.boss != null) g.boss.hp = 1;
+                }
+                System.out.println("quitte a " + (int) tq + " s" + (inFight ? " (en plein boss)" : "") + " | avant :" + log + " | apres reprise (" + ok + ") :" + after);
+            }
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";

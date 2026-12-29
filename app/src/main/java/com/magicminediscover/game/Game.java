@@ -2151,7 +2151,9 @@ final class Game {
     String snapshot() {
         StringBuilder b = new StringBuilder("1");
         float[] f = {realm, endless ? 1 : 0, cls, time, level, xp, hp, kills, runCoins, runGems, earned, revives, rerolls, bossCount,
-                bossKilled ? 1 : 0, cleared ? 1 : 0, star, starEvo, ray, rayEvo, rockEvo, artCount};
+                bossKilled ? 1 : 0, cleared ? 1 : 0, star, starEvo, ray, rayEvo, rockEvo, artCount,
+                // prochain boss : si on quitte en plein combat de boss, ce boss-la reviendra a la reprise
+                boss != null ? bossNext - Data.BOSS_TIME : bossNext};
         for (float v : f) b.append(';').append(v);
         b.append('|');
         for (int v : sp) b.append(v).append(',');
@@ -2205,6 +2207,9 @@ final class Game {
             rayEvo = Math.max(0, Math.min(3, (int) v[19]));
             rockEvo = Math.max(0, Math.min(3, (int) v[20]));
             artCount = (int) v[21];
+            // le prochain boss reste a son heure (3, 6, 9 min...) : jamais de boss en trop a la reprise
+            float nextB = ((int) (time / Data.BOSS_TIME) + 1) * Data.BOSS_TIME;
+            bossNext = v.length > 22 && v[22] >= Data.BOSS_TIME ? Math.min(v[22], nextB) : nextB;
             String[] a = part[1].split(","), p = part[2].split(",");
             for (int i = 0; i < sp.length; i++) sp[i] = i < a.length && a[i].length() > 0 ? Math.max(0, Math.min(Data.SPELL_MAX, Integer.parseInt(a[i]))) : 0;
             for (int i = 0; i < pas.length; i++) pas[i] = i < p.length && p[i].length() > 0 ? Math.max(0, Math.min(Data.MAX_LV, Integer.parseInt(p[i]))) : 0;
