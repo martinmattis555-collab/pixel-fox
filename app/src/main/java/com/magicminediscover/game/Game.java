@@ -111,6 +111,8 @@ final class Game {
     int evoWhich, ray, rayEvo, rockEvo, field, fieldEvo, slash, slashEvo, slashStack;
     /** Bac a sable : partie d'essai ou tout se regle a la main ; rien n'y est gagne ni enregistre. */
     boolean sandbox, sbGod, sbNoSpawn, sbCall;
+    /** Pouvoir choisi avant de jouer (0 a 19) et son niveau de carte, pris au depart de la partie. */
+    int pw, pwLv;
     float fieldT, slashT, fieldPulse;
     float sweepA;
     private float rayT, rockT;
@@ -270,10 +272,17 @@ final class Game {
         shieldUp = false;
         shieldCd = 0;
         sp[Data.S_MISSILE] = 1;
-        // le pouvoir de la classe : un niveau de depart de plus aux niveaux de carte 2 et 5
-        int cardLv = sv.clsLv[cls], startLv = (cls == 0 ? 2 : 1) + (cardLv >= 2 ? 1 : 0) + (cardLv >= 5 ? 1 : 0);
-        if (Data.CLASS_START[cls] < 0) star = Math.max(startLv, star);
-        else sp[Data.CLASS_START[cls]] = startLv;
+        if (Data.CLASS_START[cls] < 0) star = Math.max(1, star);
+        else sp[Data.CLASS_START[cls]] = cls == 0 ? 2 : 1;
+        // le pouvoir choisi avant de jouer s'ajoute au depart : un niveau, et un de plus aux niveaux de carte 2 et 5
+        pw = sv.power;
+        pwLv = sv.pwLv[pw];
+        int add = 1 + (pwLv >= 2 ? 1 : 0) + (pwLv >= 5 ? 1 : 0);
+        if (pw < Data.N_BASE) sp[pw] = Math.min(Data.SPELL_MAX - 1, sp[pw] + add);
+        else if (pw == 16) star = Math.min(Data.STAR_MAX - 1, star + add);
+        else if (pw == 17) ray = add;
+        else if (pw == 18) field = add;
+        else slash = add;
         if (sv.equipped(11)) sp[Data.S_SHIELD] = Math.max(1, sp[Data.S_SHIELD]);
         revives = sv.talent[Data.T_REVIVE] + (sv.equipped(13) ? 1 : 0);
         rerolls = 1 + sv.talent[Data.T_REROLL];
@@ -317,8 +326,8 @@ final class Game {
             critMul += 0.3f;
         }
         for (int e = 0; e < 8; e++) elemMul[e] = 1;
-        // une classe au niveau 5 donne +5 % a son element, pour tous les mages
-        for (int c = 0; c < Data.N_CLASS; c++) if (sv.clsLv[c] >= Data.CLASS_MAX) elemMul[Data.classElem(c)] += 0.05f;
+        // un pouvoir au niveau de carte 5 donne +5 % a son element, dans toutes les parties
+        for (int i = 0; i < Data.PW_N; i++) if (sv.pwLv[i] >= Data.PW_MAX) elemMul[Data.pwElem(i)] += 0.05f;
         for (int e : Data.CLASS_ELEM[cls]) elemMul[e] += cls == 5 || cls == 11 ? 0.20f : 0.25f;
         relicTear = false;
         lifeSteal = cls == 4;
@@ -1076,7 +1085,7 @@ final class Game {
             if (lv <= 0 || s == Data.S_BOULDER || s == Data.S_SHIELD || s == Data.F_BLIZZARD || s == Data.F_AVALANCHE) continue;
             cd[s] -= dt;
             if (cd[s] > 0) continue;
-            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul * (s == Data.CLASS_START[cls] && sv.clsLv[cls] >= 4 ? 0.85f : 1f);
+            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul * pwCd(s);
             else cd[s] = 0.25f;
         }
         if (sp[Data.S_SHIELD] > 0 && !shieldUp) {
@@ -1089,7 +1098,7 @@ final class Game {
     }
 
     private boolean castSpell(int s, int lv) {
-        float dmg = Data.dmg(s, lv) * clsDmg(s), area = Data.area(s, lv) * areaMul, dur = Data.dur(s, lv) * durMul;
+        float dmg = Data.dmg(s, lv) * pwDmg(s), area = Data.area(s, lv) * areaMul, dur = Data.dur(s, lv) * durMul;
         int n = Data.cnt(s, lv);
         int el = Data.SPELL_ELEM[s];
         switch (s) {
@@ -1486,7 +1495,7 @@ final class Game {
         orbitA += dt * 2.4f * (rockEvo == 1 ? 1.5f : 1f) * (ava ? 1.25f : 1f);
         int n = rockN();
         float rad = rockRad();
-        float dmg = Data.dmg(Data.S_BOULDER, lv) * clsDmg(Data.S_BOULDER) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : xm(2));
+        float dmg = Data.dmg(Data.S_BOULDER, lv) * pwDmg(Data.S_BOULDER) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : xm(2));
         float reach = 15 * rockSize(), push = rockEvo == 2 ? 320 : 140;
         rockT -= dt;
         boolean hurl = rockEvo == 3 && rockT <= 0 && !ava;
@@ -2380,7 +2389,7 @@ final class Game {
     // ---- rochers gardiens : nombre, rayon du cercle et taille dependent de l'eveil
     int rockN() {
         if (sp[Data.F_AVALANCHE] > 0 && sp[Data.S_BOULDER] <= 0) return 5 + (projBonus > 0 ? 1 : 0);
-        int n = Data.cnt(Data.S_BOULDER, sp[Data.S_BOULDER]) + (projBonus > 0 ? 1 : 0) + (cls == 8 && sv.clsLv[cls] >= 4 ? 1 : 0);
+        int n = Data.cnt(Data.S_BOULDER, sp[Data.S_BOULDER]) + (projBonus > 0 ? 1 : 0) + (pw == Data.S_BOULDER && pwLv >= 4 ? 1 : 0);
         return rockEvo == 1 ? n * 2 : rockEvo == 2 ? 3 : n;
     }
 
@@ -2416,7 +2425,7 @@ final class Game {
     private void updateRay(float dt) {
         for (int i = lasers.size() - 1; i >= 0; i--) if ((lasers.get(i)[4] -= dt) <= 0) lasers.remove(i);
         if (ray <= 0) return;
-        float base = (10 + 3f * ray) * xm(1), ox = px, oy = py - 30;
+        float base = (10 + 3f * ray) * xm(1) * pwDmg(17), ox = px, oy = py - 30;
         if (rayEvo == 3) {
             // phare : un laser permanent qui tourne
             sweepA += dt * 2.3f;
@@ -2433,7 +2442,7 @@ final class Game {
             rayT = 0.15f;
             return;
         }
-        float cool = Math.max(0.5f, 1.8f - 0.1f * ray) * cdMul;
+        float cool = Math.max(0.5f, 1.8f - 0.1f * ray) * cdMul * pwCd(17);
         if (rayEvo == 2) {
             laser(ox, oy, Math.atan2(first.y - first.r - oy, first.x - ox), 760, 40, base * 3.5f, 0.75f);
             shake = Math.max(shake, 0.25f);
@@ -2471,8 +2480,8 @@ final class Game {
         fieldPulse = Math.max(0, fieldPulse - dt);
         fieldT -= dt;
         if (fieldT > 0) return;
-        float r = fieldR(), dmg = (5 + 2f * field) * (fieldEvo == 1 ? 1.8f : fieldEvo == 3 ? 5f : 1f) * xm(3);
-        fieldT = 0.6f * Math.max(0.6f, cdMul) * (fieldEvo == 2 ? 0.9f : fieldEvo == 3 ? 3f : 1f);
+        float r = fieldR(), dmg = (5 + 2f * field) * (fieldEvo == 1 ? 1.8f : fieldEvo == 3 ? 5f : 1f) * xm(3) * pwDmg(18);
+        fieldT = 0.6f * Math.max(0.6f, cdMul) * (fieldEvo == 2 ? 0.9f : fieldEvo == 3 ? 3f : 1f) * pwCd(18);
         if (fieldEvo == 3) r *= 1.5f;
         int hit = 0;
         for (int j = enemies.size() - 1; j >= 0; j--) {
@@ -2542,12 +2551,12 @@ final class Game {
             return;
         }
         float size = areaMul * (1 + 0.05f * slash) * (slashEvo == 1 ? 1.3f : slashEvo == 3 ? 0.5f : 1f);
-        float dmg = (16 + 6f * slash) * (slashEvo == 3 ? 1.33f : 1f) * xm(4);
+        float dmg = (16 + 6f * slash) * (slashEvo == 3 ? 1.33f : 1f) * xm(4) * pwDmg(19);
         // la direction est celle de la marche (la derniere quand le mage est a l'arret)
         double aim = Math.atan2(faceY, faceX);
         float ca = (float) Math.cos(aim), sa = (float) Math.sin(aim), ox = px, oy = py - 30;
         int n = 1 + (slash >= 4 ? 1 : 0) + (slash >= 6 ? 1 : 0) + Math.min(1, projBonus);
-        slashT = Math.max(2f, 4.2f - 0.3f * slash) * cdMul * (slashEvo == 2 ? 2f : 1f);
+        slashT = Math.max(2f, 4.2f - 0.3f * slash) * cdMul * (slashEvo == 2 ? 2f : 1f) * pwCd(19);
         if (slashEvo == 2) {
             // deluge : cinq eclats de plus, sur un large front
             n += 5;
@@ -2577,9 +2586,14 @@ final class Game {
         au.play(Audio.LIGHT, 0.45f);
     }
 
-    /** Niveau 3 de la carte de classe : +20 % de degats pour le sort de la classe. */
-    private float clsDmg(int s) {
-        return s == Data.CLASS_START[cls] && sv.clsLv[cls] >= 3 ? 1.2f : 1f;
+    /** Niveau de carte 3 : +20 % de degats pour le pouvoir choisi (p : 0 a 15 un sort, 16 etoiles, 17 rayon, 18 champ, 19 eclat). */
+    private float pwDmg(int p) {
+        return p == pw && pwLv >= 3 ? 1.2f : 1f;
+    }
+
+    /** Niveau de carte 4 : recharge 15 % plus courte pour le pouvoir choisi. */
+    private float pwCd(int p) {
+        return p == pw && pwLv >= 4 ? 0.85f : 1f;
     }
 
     // ---- bac a sable : tout se regle a la main
@@ -2886,7 +2900,7 @@ final class Game {
         if (star <= 0) return;
         starA += dt * 1.5f;
         int n = starCount();
-        float base = (6 + 2.2f * star) * xm(0) * (cls == 11 && sv.clsLv[cls] >= 3 ? 1.2f : 1f);
+        float base = (6 + 2.2f * star) * xm(0) * pwDmg(16);
         if (starEvo == 1) {
             // astre veilleur : rayon continu sur l'ennemi le plus proche
             starT -= dt;
@@ -2952,7 +2966,7 @@ final class Game {
                 continue;
             }
             starShot(k, e, base, 480, 0);
-            starCd[k] = (2.2f + k * 0.13f) * cdMul * (cls == 11 && sv.clsLv[cls] >= 4 ? 0.85f : 1f);
+            starCd[k] = (2.2f + k * 0.13f) * cdMul * pwCd(16);
             au.play(Audio.LIGHT, 0.22f);
         }
     }

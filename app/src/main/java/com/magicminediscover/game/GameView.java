@@ -13,7 +13,7 @@ import java.util.Arrays;
 
 /** Magic MineDiscover : boucle du jeu, commandes tactiles et tous les ecrans. */
 public class GameView extends View {
-    static final int HOME = 0, REALMS = 1, SHOP = 2, LAB = 3, CHARS = 4, WIKI = 5, OPTS = 6, PLAY = 7, MULTI = 8;
+    static final int HOME = 0, REALMS = 1, SHOP = 2, LAB = 3, CHARS = 4, WIKI = 5, OPTS = 6, PLAY = 7, MULTI = 8, PICK = 9;
     static final float VW = 720f;
     private static final String[] WIKI_TAB = {"Guide", "Sorts", "Fusions", "Bestiaire", "Reliques", "Artefacts"};
     private static final String[] QUALITY = {"Auto", "Haute", "Basse"};
@@ -34,6 +34,7 @@ public class GameView extends View {
     private boolean relicView;
     /** Vrai quand l'ecran des classes a ete ouvert par JOUER : un bouton mene ensuite aux royaumes. */
     private boolean playPick;
+    private int viewPw;
     /** Cartes de classe qui viennent d'etre ouvertes : classe, resultat (0 nouvelle, 1 carte, 2 niveau), niveau et jauge apres. */
     private final int[] drawCls = new int[10], drawKind = new int[10], drawLv = new int[10], drawCards = new int[10];
     private int drawN;
@@ -439,6 +440,7 @@ public class GameView extends View {
             case WIKI: wiki(); break;
             case OPTS: opts(); break;
             case MULTI: multi(dt); break;
+            case PICK: pick(); break;
             default: play(canvas); break;
         }
         ui.a = 1f;
@@ -600,7 +602,7 @@ public class GameView extends View {
                 resumeAsk = true;
                 stateT = time;
             } else {
-                pickClass();
+                pickPower();
             }
             return;
         }
@@ -608,7 +610,7 @@ public class GameView extends View {
             go(MULTI);
             return;
         }
-        String[] lab = {"Boutique", "ADN", "Classes", "Wiki"};
+        String[] lab = {"Boutique", "ADN", "Persos", "Wiki"};
         String[] ic = {"ui_shop", "ui_dna", "ui_hat", "ui_book"};
         int[] target = {SHOP, LAB, CHARS, WIKI};
         float rowY = VH - 196;
@@ -648,7 +650,7 @@ public class GameView extends View {
             } else {
                 sv.run = "";
                 sv.save();
-                pickClass();
+                pickPower();
             }
             return;
         }
@@ -656,15 +658,80 @@ public class GameView extends View {
             resumeAsk = false;
             sv.run = "";
             sv.save();
-            pickClass();
+            pickPower();
         }
     }
 
-    /** JOUER : on choisit d'abord la classe de pouvoir avec laquelle on commence, puis le royaume. */
-    private void pickClass() {
-        go(CHARS);
+    /** JOUER : on choisit d'abord le pouvoir avec lequel on commence, puis le royaume. Le personnage, lui, se choisit sur son propre ecran. */
+    private void pickPower() {
+        go(PICK);
         playPick = true;
-        viewCls = sv.cls;
+        viewPw = sv.power;
+    }
+
+    /** Choix du pouvoir de depart : vingt pouvoirs en grille ; ceux qu'on n'a pas encore s'obtiennent dans les cartes de la boutique. */
+    private void pick() {
+        header(playPick ? "Choisis ton pouvoir" : "Pouvoirs");
+        float gy = 138, cw = 136, chh = 124;
+        for (int k = 0; k < Data.PW_N; k++) {
+            int i = Data.PW_ORDER[k], lv = sv.pwLv[i];
+            float x = 20 + (k % 5) * cw, y = gy + (k / 5) * chh;
+            boolean own = lv > 0;
+            if (i == viewPw) ui.panel(x + 4, y + 4, cw - 8, chh - 8, Ui.TEAL);
+            else if (i == sv.power) ui.panel(x + 4, y + 4, cw - 8, chh - 8, Ui.GOLD);
+            else ui.panel(x + 4, y + 4, cw - 8, chh - 8);
+            ui.icon(Data.pwIco(i), x + cw / 2, y + 56, 78, own ? Data.ELEM_COL[Data.pwElem(i)] : 0xFF6A7078);
+            if (!own) ui.icon("ui_lock", x + cw - 32, y + chh - 34, 34);
+            else ui.textO(String.valueOf(lv), x + cw - 28, y + chh - 20, 28, lv >= Data.PW_MAX ? Ui.GOLD : Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(x, y, cw, chh)) {
+                viewPw = i;
+                // toucher un pouvoir possede le choisit tout de suite
+                if (own && sv.power != i) {
+                    sv.power = i;
+                    sv.save();
+                }
+            }
+        }
+        // le pouvoir regarde : niveau de carte, jauge vers le niveau suivant, cinq bonus (allumes une fois atteints)
+        int p = viewPw, cv = sv.pwLv[p], need = Data.cardNeed(Math.max(1, cv)), ec = Data.ELEM_COL[Data.pwElem(p)];
+        float py = gy + 4 * chh + 12;
+        ui.panel(24, py, 672, 418, cv >= Data.PW_MAX ? Ui.GOLD : cv > 0 ? Ui.TEAL : 0xFF3A4352);
+        ui.blot(92, py + 72, 150, 0xFF39414C);
+        ui.icon(Data.pwIco(p), 92, py + 72, 96, cv > 0 ? ec : Ui.GREY);
+        ui.text(Data.pwName(p), 170, py + 58, ui.fit(Data.pwName(p), 42, 350, Ui.TITLE), cv > 0 ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.TITLE);
+        ui.text(Data.ELEM[Data.pwElem(p)], 672, py + 54, 26, ec, Ui.RIGHT, Ui.TITLE);
+        ui.text(Lang.RAW + Lang.tr("Niveau") + " " + cv + "/" + Data.PW_MAX, 170, py + 100, 28, cv >= Data.PW_MAX ? Ui.GOLD : cv > 0 ? Ui.TEAL : Ui.GREY, Ui.LEFT, Ui.TITLE);
+        if (cv >= Data.PW_MAX) {
+            ui.text("Niveau max", 672, py + 100, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+        } else if (cv > 0) {
+            ui.bar(360, py + 84, 220, 14, sv.pwCards[p] / (float) need, Ui.TEAL);
+            ui.text(sv.pwCards[p] + "/" + need, 672, py + 100, 26, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
+        } else {
+            ui.text("S'obtient dans une carte", 672, py + 100, 22, Ui.GREY, Ui.RIGHT, Ui.BODY);
+        }
+        for (int k = 1; k <= Data.PW_MAX; k++) {
+            boolean on = cv >= k;
+            float ly = py + 118 + k * 44;
+            ui.circle(60, ly - 9, 15, on ? Ui.TEAL : 0xFF2A2F3A);
+            ui.text(String.valueOf(k), 60, ly, 22, on ? Ui.INK : Ui.GREY, Ui.CENTER, Ui.TITLE);
+            String b = Data.pwBonus(p, k);
+            ui.text(b, 88, ly, ui.fit(b, 23, 584, Ui.BODY), on ? Ui.WHITE : Ui.DIM, Ui.LEFT, Ui.BODY);
+            if (k == Data.PW_MAX) {
+                String b2 = Data.pwBonusAll(p);
+                ui.text(b2, 88, ly + 34, ui.fit(b2, 23, 584, Ui.BODY), on ? Ui.GOLD : Ui.DIM, Ui.LEFT, Ui.BODY);
+            }
+        }
+        float by = Math.min(VH - 96, py + 418 + Math.max(16, (VH - py - 418 - 80) / 2));
+        if (playPick) {
+            String go = Lang.tr("Jouer avec") + " " + Lang.tr(Data.pwName(sv.power));
+            if (ui.button(Lang.RAW + go, 60, by, 380, 80, Ui.BTN, ui.fit(Lang.RAW + go, 36, 340, Ui.TITLE))) {
+                go(REALMS);
+                return;
+            }
+            if (ui.dark("Boutique", 470, by + 8, 200, 64, Ui.TEAL, 30)) go(SHOP);
+        } else if (ui.button("Boutique", 210, by, 300, 80, Ui.BTN, 40)) {
+            go(SHOP);
+        }
     }
 
     /** Royaumes : un seul a l'ecran. Nom entre deux fleches, image de la carte, barre des 12:00, description, deux boutons. */
@@ -773,28 +840,28 @@ public class GameView extends View {
             {-72, 44, 38, -36, 48, 40, 0, 50, 40, 36, 48, 40, 72, 44, 38, -56, 18, 40, -18, 22, 42, 18, 22, 42, 56, 18, 40, -38, -8, 42, 0, -6, 44, 38, -8, 42,
                     -20, -36, 42, 20, -36, 42, 0, -64, 46}};
 
-    /** Ouvre n cartes de classe : chacune tombe au hasard sur une classe qui n'est pas encore au niveau maximum. */
+    /** Ouvre n cartes de pouvoir : chacune tombe au hasard sur un pouvoir qui n'est pas encore au niveau maximum. */
     private void openCards(int n) {
         drawN = 0;
         for (int k = 0; k < n && sv.cardsLeft(); k++) {
             int left = 0;
-            for (int c = 0; c < Data.N_CLASS; c++) if (sv.clsLv[c] < Data.CLASS_MAX) left++;
+            for (int c = 0; c < Data.PW_N; c++) if (sv.pwLv[c] < Data.PW_MAX) left++;
             int pick = (int) (Math.random() * left), cls = 0;
-            for (int c = 0; c < Data.N_CLASS; c++) {
-                if (sv.clsLv[c] >= Data.CLASS_MAX) continue;
+            for (int c = 0; c < Data.PW_N; c++) {
+                if (sv.pwLv[c] >= Data.PW_MAX) continue;
                 if (pick-- == 0) cls = c;
             }
             drawCls[drawN] = cls;
             drawKind[drawN] = sv.addCard(cls);
-            drawLv[drawN] = sv.clsLv[cls];
-            drawCards[drawN] = sv.clsCards[cls];
+            drawLv[drawN] = sv.pwLv[cls];
+            drawCards[drawN] = sv.pwCards[cls];
             drawN++;
         }
         drawT = time;
         sv.save();
     }
 
-    /** Dos d'une carte de classe : encre sombre, sceau qui tourne, etoile. */
+    /** Dos d'une carte de pouvoir : encre sombre, sceau qui tourne, etoile. */
     private void cardBack(float x, float y, float w, float h, int n) {
         Canvas c = ui.c;
         for (int k = n - 1; k >= 0; k--) {
@@ -817,9 +884,13 @@ public class GameView extends View {
             return;
         }
         float y = 140;
-        // cartes de classe : une classe au hasard par carte ; les doublons la font monter de niveau
-        ui.text("Cartes de classe", 30, y + 42, 44, Ui.TEAL, Ui.LEFT, Ui.TITLE);
-        ui.text("Une classe au hasard par carte", VW - 30, y + 40, 23, Ui.GREY, Ui.RIGHT, Ui.BODY);
+        // cartes de pouvoir : un pouvoir de depart au hasard par carte ; les doublons le font monter de niveau
+        ui.text("Cartes de pouvoir", 30, y + 42, 44, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        if (ui.dark("Voir mes pouvoirs", VW - 270, y + 2, 250, 52, Ui.TEAL, 25)) {
+            go(PICK);
+            viewPw = sv.power;
+            return;
+        }
         y += 62;
         boolean left = sv.cardsLeft();
         for (int i = 0; i < 2; i++) {
@@ -835,7 +906,7 @@ public class GameView extends View {
             if (left && ui.hit(x, y, 330, 318) && pay(-price)) openCards(n);
         }
         y += 332;
-        ui.wrap("Les doublons remplissent la jauge de la classe : 3, 6, 9 puis 12 cartes pour atteindre le niveau 5.", 30, y + 22, 660, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+        ui.wrap("Un pouvoir de départ au hasard par carte. Les doublons le font monter : 3, 6, 9 puis 12 cartes jusqu'au niveau 5.", 30, y + 22, 660, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
         y += 78;
         // pieces contre gemmes : trois sacs cote a cote
         ui.text("Pièces", 30, y + 42, 44, Ui.GOLD, Ui.LEFT, Ui.TITLE);
@@ -865,9 +936,9 @@ public class GameView extends View {
 
     /** Texte du resultat d'une carte ouverte. */
     private String cardLabel(int k, boolean small) {
-        if (drawKind[k] == 0) return small ? "Nouveau" : "Nouvelle classe !";
+        if (drawKind[k] == 0) return small ? "Nouveau" : "Nouveau pouvoir !";
         if (drawKind[k] == 2) return Lang.RAW + Lang.tr("Niveau") + " " + drawLv[k] + (small ? "" : " !");
-        if (drawLv[k] >= Data.CLASS_MAX) return "Niveau max";
+        if (drawLv[k] >= Data.PW_MAX) return "Niveau max";
         return Lang.RAW + (small ? "" : Lang.tr("Carte") + " ") + drawCards[k] + "/" + Data.cardNeed(drawLv[k]);
     }
 
@@ -876,22 +947,22 @@ public class GameView extends View {
         ui.fill(0, 124, VW, VH - 124, Pal.alpha(Ui.INK, 0.96f));
         float t = time - drawT;
         boolean one = drawN == 1, done = t > (one ? 0.7f : 0.25f + drawN * 0.16f + 0.4f);
-        ui.textO(one ? "Classe obtenue" : "Cartes ouvertes", VW / 2, 226, 60, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        ui.textO(one ? "Pouvoir obtenu" : "Cartes ouvertes", VW / 2, 226, 60, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         if (one) {
-            int c = drawCls[0], col = Data.CLASS_COL[c];
+            int c = drawCls[0], col = Data.ELEM_COL[Data.pwElem(c)];
             float sc0 = Math.min(1f, t / 0.35f), w = 380 * sc0, h = 560 * sc0, cx = VW / 2, cy = Math.max(600, VH / 2 + 10);
             if (drawKind[0] != 1) ui.blot(cx, cy, 700 + 30 * (float) Math.sin(time * 4), Pal.alpha(Ui.GOLD, 0.22f));
             ui.stroke(cx - w / 2, cy - h / 2, w, h, 0xFF0C0E12);
             ui.panel(cx - w / 2 + 6, cy - h / 2 + 6, w - 12, h - 12, col);
             if (sc0 >= 1f) {
-                ui.blot(cx, cy - 90, 300, 0xFF39414C);
-                ui.image(as.get("spr/p" + c), cx, cy - 96, 300, 1f);
-                ui.text(Data.CLASS[c], cx, cy + 110, ui.fit(Data.CLASS[c], 46, 340, Ui.TITLE), col, Ui.CENTER, Ui.TITLE);
+                ui.blot(cx, cy - 96, 280, 0xFF39414C);
+                ui.icon(Data.pwIco(c), cx, cy - 96, 200 + 8 * (float) Math.sin(time * 3), col);
+                ui.text(Data.pwName(c), cx, cy + 96, ui.fit(Data.pwName(c), 44, 340, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
                 String lab = cardLabel(0, false);
-                ui.text(lab, cx, cy + 162, 34, drawKind[0] == 1 ? Ui.TEAL : Ui.GOLD, Ui.CENTER, Ui.TITLE);
-                if (drawLv[0] < Data.CLASS_MAX) ui.bar(cx - 130, cy + 184, 260, 14, drawCards[0] / (float) Data.cardNeed(drawLv[0]), Ui.TEAL);
-                String b = Data.classBonus(c, drawLv[0]);
-                if (drawKind[0] != 1) ui.wrap(b, cx - 160, cy + 232, 320, 21, Ui.PALE, Ui.BLUE, Ui.BODY);
+                ui.text(lab, cx, cy + 148, 34, drawKind[0] == 1 ? Ui.TEAL : Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                if (drawLv[0] < Data.PW_MAX) ui.bar(cx - 130, cy + 170, 260, 14, drawCards[0] / (float) Data.cardNeed(drawLv[0]), Ui.TEAL);
+                String bo = Data.pwBonus(c, drawLv[0]);
+                if (drawKind[0] != 1) ui.text(bo, cx, cy + 226, ui.fit(bo, 22, 330, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
             }
         } else {
             float cw = 136, chh = 240, gx = (VW - 5 * cw) / 2, gy = Math.max(280, VH / 2 - chh - 20);
@@ -900,7 +971,7 @@ public class GameView extends View {
                 for (int k = 0; k < drawN; k++) {
                     float a = Math.max(0f, Math.min(1f, (t - 0.25f - k * 0.16f) / 0.22f));
                     float x = gx + (k % 5) * cw, y = gy + (k / 5) * (chh + 14);
-                    int c = drawCls[k], col = Data.CLASS_COL[c];
+                    int c = drawCls[k], col = Data.ELEM_COL[Data.pwElem(c)];
                     if (pass == 0) {
                         if (a <= 0) {
                             cardBack(x + 10, y + 10, cw - 20, chh - 20, 1);
@@ -911,8 +982,8 @@ public class GameView extends View {
                             ui.panel(x + 12, y + 12, cw - 24, chh - 24, drawKind[k] == 1 ? 0xFF3A4352 : Ui.GOLD);
                         }
                     } else if (a >= 1f) {
-                        frame0(as.mage[c], x + cw / 2, y + 132, 112, Data.ANCHOR, 1f);
-                        ui.text(Data.CLASS[c], x + cw / 2, y + 170, ui.fit(Data.CLASS[c], 20, cw - 36, Ui.BODY), col, Ui.CENTER, Ui.BODY);
+                        ui.icon(Data.pwIco(c), x + cw / 2, y + 86, 78, col);
+                        ui.text(Data.pwName(c), x + cw / 2, y + 170, ui.fit(Data.pwName(c), 20, cw - 36, Ui.BODY), Ui.WHITE, Ui.CENTER, Ui.BODY);
                         String lab = cardLabel(k, true);
                         ui.text(lab, x + cw / 2, y + 206, ui.fit(lab, 25, cw - 36, Ui.TITLE), drawKind[k] == 1 ? Ui.TEAL : Ui.GOLD, Ui.CENTER, Ui.TITLE);
                     }
@@ -1276,8 +1347,8 @@ public class GameView extends View {
     }
 
     private void chars() {
-        header(playPick ? "Choisis ta classe" : "Classes");
-        // les douze classes, sur deux rangs de six ; en bas a droite de chaque vignette, son niveau de carte
+        header("Personnages");
+        // les douze mages, sur deux rangs de six
         for (int i = 0; i < Data.N_CLASS; i++) {
             float x = 18 + (i % 6) * 116, ty0 = 140 + (i / 6) * 118;
             boolean own = sv.hasClass(i);
@@ -1287,27 +1358,11 @@ public class GameView extends View {
             ui.blot(x + 52, ty0 + 54, 92, 0xFF7C827A);
             frame0(as.mage[i], x + 52, ty0 + 98, 104, Data.ANCHOR, own ? 1f : 0.45f);
             if (!own) ui.icon("ui_lock", x + 80, ty0 + 84, 38);
-            else ui.textO(String.valueOf(sv.clsLv[i]), x + 86, ty0 + 98, 28, sv.clsLv[i] >= Data.CLASS_MAX ? Ui.GOLD : Ui.WHITE, Ui.CENTER, Ui.TITLE);
-            if (ui.hit(x, ty0 - 4, 108, 116)) {
-                viewCls = i;
-                // avant de jouer : toucher une classe possedee la choisit tout de suite
-                if (playPick && own && sv.cls != i) {
-                    sv.cls = i;
-                    sv.save();
-                }
-            }
+            if (ui.hit(x, ty0 - 4, 108, 116)) viewCls = i;
         }
         int cl = viewCls;
         boolean own = sv.hasClass(cl);
-        float y0 = 386, foot = playPick ? 112 : 0, vh = VH - y0 - foot;
-        if (playPick) {
-            // barre du bas : on part vers les royaumes avec la classe choisie
-            String go = Lang.tr("Jouer avec") + " " + Lang.tr(Data.CLASS[sv.cls]);
-            if (ui.button(Lang.RAW + go, 60, VH - 98, 600, 80, Ui.BTN, ui.fit(Lang.RAW + go, 40, 540, Ui.TITLE))) {
-                go(REALMS);
-                return;
-            }
-        }
+        float y0 = 386, vh = VH - y0;
         ui.scrollBegin(y0, vh, VW, scroll);
         float y = y0 + 16;
         ui.panel(24, y, 672, 388);
@@ -1325,48 +1380,24 @@ public class GameView extends View {
         String sn0 = st < 0 ? Data.STAR : Data.SPELL[st];
         ui.text(sn0, 402, ty + 50, ui.fit(sn0, 28, 280, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
         if (cl == sv.cls) {
-            ui.text("Classe actuelle", 505, y + 366, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.text("Mage actuel", 505, y + 366, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         } else if (own) {
             if (ui.button("Choisir", 400, y + 318, 210, 56, Ui.BTN, 32)) {
                 sv.cls = cl;
                 sv.save();
             }
         } else {
-            // plus d'achat direct : une classe s'obtient en ouvrant des cartes a la boutique
-            ui.text("S'obtient dans une carte", 505, y + 322, 22, Ui.GREY, Ui.CENTER, Ui.BODY);
-            if (ui.dark("Boutique", 400, y + 332, 210, 50, Ui.TEAL, 30)) {
-                go(SHOP);
-                return;
+            int p = Data.CLASS_PRICE[cl];
+            ui.text("Débloquer", 470, y + 357, 28, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
+            tag(p, 580, y + 346, 180);
+            if (ui.hit(340, y + 312, 340, 70) && pay(p)) {
+                sv.classes |= 1 << cl;
+                sv.cls = cl;
+                sv.save();
+                say(Data.CLASS[cl] + " débloqué !");
             }
         }
-        y += 404;
-        // niveau de carte : jauge vers le niveau suivant, puis les cinq bonus (allumes une fois atteints)
-        int cv = sv.clsLv[cl], need = Data.cardNeed(Math.max(1, cv));
-        ui.panel(24, y, 672, 332, cv >= Data.CLASS_MAX ? Ui.GOLD : Ui.TEAL);
-        ui.text("Niveau de classe", 48, y + 46, 30, Ui.WHITE, Ui.LEFT, Ui.TITLE);
-        ui.text(cv + "/" + Data.CLASS_MAX, 300, y + 46, 30, cv >= Data.CLASS_MAX ? Ui.GOLD : Ui.TEAL, Ui.LEFT, Ui.TITLE);
-        if (cv >= Data.CLASS_MAX) {
-            ui.text("Niveau max", 672, y + 46, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
-        } else if (cv > 0) {
-            ui.bar(400, y + 30, 190, 14, sv.clsCards[cl] / (float) need, Ui.TEAL);
-            ui.text(sv.clsCards[cl] + "/" + need, 672, y + 46, 26, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
-        } else {
-            ui.text("0/1", 672, y + 46, 26, Ui.GREY, Ui.RIGHT, Ui.TITLE);
-        }
-        for (int k = 1; k <= Data.CLASS_MAX; k++) {
-            boolean on = cv >= k;
-            float ly = y + 50 + k * 44;
-            ui.circle(60, ly - 9, 15, on ? Ui.TEAL : 0xFF2A2F3A);
-            ui.text(String.valueOf(k), 60, ly, 22, on ? Ui.INK : Ui.GREY, Ui.CENTER, Ui.TITLE);
-            String b = Data.classBonus(cl, k);
-            ui.text(b, 88, ly, ui.fit(b, 22, 584, Ui.BODY), on ? Ui.WHITE : Ui.DIM, Ui.LEFT, Ui.BODY);
-            if (k == Data.CLASS_MAX) {
-                // le niveau 5 a un second bonus, qui vaut pour tous les mages
-                String b2 = Data.classBonusAll(cl);
-                ui.text(b2, 88, ly + 34, ui.fit(b2, 22, 584, Ui.BODY), on ? Ui.GOLD : Ui.DIM, Ui.LEFT, Ui.BODY);
-            }
-        }
-        y += 346;
+        y += 418;
         // statistiques du mage affiche
         int keep = g.cls;
         g.cls = cl;
@@ -1458,7 +1489,7 @@ public class GameView extends View {
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
                     "Boss et royaumes", "Un boss arrive toutes les 3 minutes et donne une relique unique. Tiens 12:00 dans un royaume pour ouvrir le suivant.",
                     "Événements", "Hordes, élites, coffres, sanctuaires (reste dans le cercle pour une bénédiction) et pluies de météores. La nuit, les monstres sont plus rapides mais donnent plus d'expérience. Sous la pluie, ils sont trempés.",
-                    "Progression", "Les pièces servent aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux : à la Boutique, elles ouvrent des cartes de classe ou s'échangent contre des pièces. Chaque carte donne une classe au hasard ; les doublons la font monter jusqu'au niveau 5. Avant chaque partie, tu choisis la classe avec laquelle tu commences."};
+                    "Progression", "Les pièces servent aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux : elles achètent les personnages et, à la Boutique, ouvrent des cartes de pouvoir ou s'échangent contre des pièces. Chaque carte donne un pouvoir de départ au hasard ; les doublons le font monter jusqu'au niveau 5. Avant chaque partie, tu choisis le pouvoir avec lequel tu commences."};
             float top = y;
             ui.panel(24, top, 672, guideH);
             y += 16;

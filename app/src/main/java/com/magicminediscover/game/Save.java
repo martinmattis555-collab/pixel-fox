@@ -4,14 +4,15 @@ import android.content.SharedPreferences;
 
 /** Sauvegarde : monnaies, talents, reliques, classes, records, reglages. */
 final class Save {
-    private final SharedPreferences p;
+    final SharedPreferences p;
 
     int coins, gems, adn, potions, cls, realm, realmsOpen, runs, totalKills, relics, classes, quality;
     final int[] talent = new int[Data.N_TALENT];
     final int[] equip = new int[Data.RELIC_SLOTS];
     final int[] clsXp = new int[Data.N_CLASS];
-    /** Niveau de carte de chaque classe (0 = pas encore obtenue, 1 a 5) et cartes en reserve vers le niveau suivant. */
-    final int[] clsLv = new int[Data.N_CLASS], clsCards = new int[Data.N_CLASS];
+    /** Pouvoir choisi pour commencer la partie, niveau de carte de chaque pouvoir (0 = pas encore obtenu, 1 a 5) et cartes en reserve vers le niveau suivant. */
+    int power;
+    final int[] pwLv = new int[Data.PW_N], pwCards = new int[Data.PW_N];
     final int[] best = new int[Data.N_REALM];
     final int[] bossKills = new int[Data.N_REALM];
     final int[] seen = new int[Data.N_ENEMY + Data.N_BOSS];
@@ -88,15 +89,28 @@ final class Save {
         arr("talent", talent, 0);
         arr("equip", equip, -1);
         arr("clsXp", clsXp, 0);
-        arr("clsLv", clsLv, 0);
-        arr("clsCards", clsCards, 0);
-        // anciennes sauvegardes : un mage deja possede devient une classe de niveau 1 ; l'Archimage est toujours la
         boolean moved = false;
-        for (int c = 0; c < Data.N_CLASS; c++) {
-            if (clsLv[c] == 0 && (c == 0 || (classes & (1 << c)) != 0)) clsLv[c] = 1;
-            clsLv[c] = Math.max(0, Math.min(Data.CLASS_MAX, clsLv[c]));
-            if (clsLv[c] > 0) classes |= 1 << c;
+        if (p.getString("pwLv", "").length() == 0) {
+            // version 2.39 : les cartes etaient rangees par personnage ; elles passent au pouvoir de ce personnage, rien n'est perdu
+            int[] oldLv = new int[Data.N_CLASS], oldCards = new int[Data.N_CLASS];
+            java.util.Arrays.fill(pwLv, 0);
+            java.util.Arrays.fill(pwCards, 0);
+            arr("clsLv", oldLv, 0);
+            arr("clsCards", oldCards, 0);
+            for (int c = 0; c < Data.N_CLASS; c++) {
+                int pw = Data.CLASS_START[c] < 0 ? 16 : Data.CLASS_START[c];
+                pwLv[pw] = Math.max(pwLv[pw], oldLv[c]);
+                pwCards[pw] = Math.max(pwCards[pw], oldCards[c]);
+            }
+            moved = true;
+        } else {
+            arr("pwLv", pwLv, 0);
+            arr("pwCards", pwCards, 0);
         }
+        // le Projectile arcane est toujours disponible ; le pouvoir choisi doit etre possede
+        for (int i = 0; i < Data.PW_N; i++) pwLv[i] = Math.max(i == Data.S_MISSILE ? 1 : 0, Math.min(Data.PW_MAX, pwLv[i]));
+        power = p.getInt("power", Data.S_MISSILE);
+        if (power < 0 || power >= Data.PW_N || pwLv[power] == 0) power = Data.S_MISSILE;
         // la branche « Pouvoirs » de l'ADN n'existe plus : ses talents sont retires et leurs points rendus
         for (int i = 0; i < Data.N_TALENT; i++) {
             if (!Data.talentGone(i) || talent[i] <= 0) continue;
@@ -117,7 +131,7 @@ final class Save {
                 .putInt("relics", relics).putInt("classes", classes).putInt("quality", quality)
                 .putInt("musicVol", musicVol).putInt("soundVol", soundVol).putInt("adnBought", adnBought).putInt("stick2", stick ? 1 : 0)
                 .putInt("numbers", numbers ? 1 : 0).putInt("shake2", shake ? 1 : 0)
-                .putString("talent", str(talent)).putString("equip", str(equip)).putString("clsXp", str(clsXp)).putString("clsLv", str(clsLv)).putString("clsCards", str(clsCards))
+                .putString("talent", str(talent)).putString("equip", str(equip)).putString("clsXp", str(clsXp)).putString("pwLv", str(pwLv)).putString("pwCards", str(pwCards)).putInt("power", power)
                 .putInt("lang", lang).putInt("mateFx", mateFx ? 1 : 0).putInt("mateAura", mateAura ? 1 : 0).putInt("sandbox", 0).putString("run", run).putString("pseudo", pseudo).putInt("mpDiff", mpDiff)
                 .putString("bestT", str(best)).putString("bossKills", str(bossKills)).putString("seen", str(seen))
                 .apply();
@@ -138,31 +152,30 @@ final class Save {
     }
 
     boolean hasClass(int c) {
-        return clsLv[c] > 0;
+        return (classes & (1 << c)) != 0;
     }
 
-    /** Une carte de la classe c : elle la debloque, ou remplit sa jauge et la fait monter. Renvoie 0 nouvelle classe, 1 carte en plus, 2 niveau gagne. */
-    int addCard(int c) {
-        if (clsLv[c] == 0) {
-            clsLv[c] = 1;
-            clsCards[c] = 0;
-            classes |= 1 << c;
+    /** Une carte du pouvoir pw : elle le debloque, ou remplit sa jauge et le fait monter. Renvoie 0 nouveau pouvoir, 1 carte en plus, 2 niveau gagne. */
+    int addCard(int pw) {
+        if (pwLv[pw] == 0) {
+            pwLv[pw] = 1;
+            pwCards[pw] = 0;
             return 0;
         }
-        if (clsLv[c] >= Data.CLASS_MAX) return 1;
-        clsCards[c]++;
-        if (clsCards[c] >= Data.cardNeed(clsLv[c])) {
-            clsCards[c] -= Data.cardNeed(clsLv[c]);
-            clsLv[c]++;
-            if (clsLv[c] >= Data.CLASS_MAX) clsCards[c] = 0;
+        if (pwLv[pw] >= Data.PW_MAX) return 1;
+        pwCards[pw]++;
+        if (pwCards[pw] >= Data.cardNeed(pwLv[pw])) {
+            pwCards[pw] -= Data.cardNeed(pwLv[pw]);
+            pwLv[pw]++;
+            if (pwLv[pw] >= Data.PW_MAX) pwCards[pw] = 0;
             return 2;
         }
         return 1;
     }
 
-    /** Vrai tant qu'il reste une classe a obtenir ou a faire monter. */
+    /** Vrai tant qu'il reste un pouvoir a obtenir ou a faire monter. */
     boolean cardsLeft() {
-        for (int c = 0; c < Data.N_CLASS; c++) if (clsLv[c] < Data.CLASS_MAX) return true;
+        for (int i = 0; i < Data.PW_N; i++) if (pwLv[i] < Data.PW_MAX) return true;
         return false;
     }
 }

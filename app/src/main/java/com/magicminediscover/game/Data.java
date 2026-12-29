@@ -340,45 +340,55 @@ final class Data {
     static final int[][] CLASS_ELEM = {{}, {FEU, TERRE}, {GLACE, EAU}, {FOUDRE, LUMIERE}, {OMBRE, ARCANE}, {TERRE, EAU},
             {}, {}, {TERRE}, {LUMIERE}, {}, {LUMIERE, ARCANE}};
 
-    // ---- classes a cartes : chaque mage est une classe de pouvoir, de niveau 1 a 5 ; les cartes s'ouvrent a la boutique contre des gemmes
-    static final int CLASS_MAX = 5, CARD_GEMS_1 = 20, CARD_GEMS_10 = 180;
+    /** Prix des personnages en gemmes (negatif = gemmes) : une partie classique rapporte environ 25 gemmes. */
+    static final int[] CLASS_PRICE = {0, -30, -30, -60, -40, -80, -100, -120, -150, -180, -220, -260};
+
+    // ---- pouvoirs a cartes : avant de jouer, on choisit le pouvoir avec lequel on commence ; ses cartes s'ouvrent a la boutique contre des gemmes.
+    // Vingt pouvoirs : les seize sorts, puis les etoiles (16), le rayon (17), le champ (18) et l'eclat (19). Rien a voir avec le personnage.
+    static final int PW_N = 20, PW_MAX = 5, CARD_GEMS_1 = 20, CARD_GEMS_10 = 180;
     static final String[] ELEM_DMG = {"dégâts de feu", "dégâts de glace", "dégâts de foudre", "dégâts d'eau", "dégâts de terre", "dégâts d'ombre",
             "dégâts de lumière", "dégâts arcaniques"};
+
+    /** Ordre d'affichage : le Projectile arcane (toujours possede) d'abord, puis les autres sorts, puis les quatre pouvoirs a eveil. */
+    static final int[] PW_ORDER = {S_MISSILE, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19};
 
     /** Cartes a reunir pour passer du niveau lv (1 a 4) au suivant : 3, 6, 9, 12. */
     static int cardNeed(int lv) {
         return 3 * lv;
     }
 
-    /** Le pouvoir de la classe : son sort de depart. */
-    static String classSpell(int c) {
-        return CLASS_START[c] < 0 ? STAR : SPELL[CLASS_START[c]];
+    static String pwName(int p) {
+        return p < N_BASE ? SPELL[p] : p == 16 ? STAR : p == 17 ? RAY : p == 18 ? FIELD : SLASH;
     }
 
-    static int classElem(int c) {
-        return CLASS_START[c] < 0 ? LUMIERE : SPELL_ELEM[CLASS_START[c]];
+    static String pwIco(int p) {
+        return p < N_BASE ? "sp" + p : p == 16 ? "ui_star" : p == 17 ? "ray" : p == 18 ? "zone" : "flash";
     }
 
-    /** Bonus du niveau lv (1 a 5) de la classe c, deja traduit. */
-    static String classBonus(int c, int lv) {
-        String sp = Lang.tr(classSpell(c));
+    static int pwElem(int p) {
+        return p < N_BASE ? SPELL_ELEM[p] : p == 17 ? ARCANE : p == 18 ? FOUDRE : LUMIERE;
+    }
+
+    /** Bonus du niveau lv (1 a 5) du pouvoir p, deja traduit. */
+    static String pwBonus(int p, int lv) {
+        String sp = Lang.tr(pwName(p));
         switch (lv) {
             case 1:
-                return Lang.RAW + Lang.tr("Commence avec") + " " + sp + (c == 0 ? " " + Lang.tr("au niveau 2") : "");
+                return Lang.RAW + (p == S_MISSILE ? sp + " : " + Lang.tr("un niveau de plus au départ") : Lang.tr("Commence avec") + " " + sp);
             case 2:
                 return Lang.RAW + sp + " : " + Lang.tr("commence un niveau plus haut");
             case 3:
                 return Lang.RAW + sp + " : " + Lang.tr("dégâts +20 %");
             case 4:
-                return Lang.RAW + sp + " : " + Lang.tr(c == 8 ? "un rocher de plus" : c == 11 ? "tirs 15 % plus rapides" : "recharge −15 %");
+                return Lang.RAW + sp + " : " + Lang.tr(p == S_BOULDER ? "un rocher de plus" : p == 16 ? "tirs 15 % plus rapides" : p == 18 ? "décharges 15 % plus rapides" : "recharge −15 %");
             default:
                 return Lang.RAW + sp + " : " + Lang.tr("encore un niveau de départ");
         }
     }
 
-    /** Second bonus du niveau 5 : il vaut pour tous les mages. */
-    static String classBonusAll(int c) {
-        return Lang.RAW + Lang.tr("Tous les mages :") + " " + Lang.tr(ELEM_DMG[classElem(c)]) + " +5 %";
+    /** Second bonus du niveau 5 : il vaut dans toutes les parties, quel que soit le pouvoir choisi. */
+    static String pwBonusAll(int p) {
+        return Lang.RAW + Lang.tr("Toutes les parties :") + " " + Lang.tr(ELEM_DMG[pwElem(p)]) + " +5 %";
     }
 
     static int classLevel(int xp) { return Math.min(20, (int) Math.sqrt(xp / 60f)); }

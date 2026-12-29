@@ -155,9 +155,11 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Partie d'essai dans le dernier royaume joué, avec un panneau pour régler à la main chaque sort, pouvoir, éveil, fusion et passif, et des outils : invincibilité, monstres coupés, cibles d'entraînement, boss, niveau, temps, coffre.
 - Rien n'y est gagné ni enregistré : ni pièces, ni gemmes, ni record, ni royaume, ni relique, ni bestiaire. Les compteurs de pièces et de gemmes restent à zéro pendant la partie d'essai.
 
-## Classes à cartes (2.39)
+## Pouvoirs à cartes (2.40)
 
-- Les douze mages sont des classes de pouvoir : chacune a son sort de départ et cinq niveaux de carte (départ plus haut, dégâts +20 %, recharge −15 %, puis un bonus d'élément pour tous les mages au niveau 5).
-- Les cartes s'ouvrent à la Boutique contre des gemmes (20 la carte, 180 les dix). Une carte donne une classe au hasard ; les doublons remplissent sa jauge : 3, 6, 9 puis 12 cartes jusqu'au niveau 5. Plus d'achat direct d'un mage.
-- JOUER ouvre d'abord le choix de la classe, puis les royaumes.
-- ADN : la branche « Pouvoirs » (Gaz, Satellite, maîtrises d'élément) est retirée ; les points qui y étaient dépensés sont rendus. Les mages déjà possédés deviennent des classes de niveau 1.
+- Le personnage se choisit sur l'écran des personnages, comme avant (achat en gemmes).
+- JOUER ouvre d'abord « Choisis ton pouvoir » : vingt pouvoirs de départ (les seize sorts, les étoiles, le rayon, le champ et l'éclat). Le pouvoir choisi s'ajoute au départ de la partie, quel que soit le personnage.
+- Les pouvoirs s'obtiennent et montent avec des cartes ouvertes à la Boutique contre des gemmes (20 la carte, 180 les dix). Une carte donne un pouvoir au hasard ; les doublons remplissent sa jauge : 3, 6, 9 puis 12 cartes jusqu'au niveau 5.
+- Niveaux d'un pouvoir : 1 commence avec lui, 2 un niveau de départ de plus, 3 dégâts +20 %, 4 recharge −15 %, 5 encore un niveau de départ et +5 % de dégâts de son élément dans toutes les parties.
+- ADN : la branche « Pouvoirs » (Gaz, Satellite, maîtrises d'élément) est retirée ; les points qui y étaient dépensés sont rendus.
+- La version 2.39 rangeait ces cartes par personnage : à la mise à jour, elles passent au pouvoir de ce personnage.

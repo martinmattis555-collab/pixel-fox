@@ -20,6 +20,12 @@ public class Harness {
     static boolean noUpdate;
     static int arenaFrames;
 
+    /** Bouton « Jouer avec ... » de l'ecran du choix du pouvoir. */
+    static void tapPlayWith() {
+        float vh = v.VH, py = 138 + 4 * 124 + 12, by = Math.min(vh - 96, py + 418 + Math.max(16, (vh - py - 418 - 80) / 2));
+        tap(250, by + 40);
+    }
+
     static boolean has(Game g, int kind, float minLeft) {
         for (int k = 0; k < g.ffx.size(); k++) if ((int) g.ffx.get(k)[0] == kind && g.ffx.get(k)[4] < g.ffx.get(k)[5] * minLeft) return true;
         return false;
@@ -459,7 +465,7 @@ public class Harness {
             // royaumes
             tap(360, VH - 370);
             for (int qq = 0; qq < 30; qq++) frame(0.016f);
-            tap(360, VH - 58);
+            tapPlayWith();
             shot("n_royaume0");
             float arrowY = 190;
             tap(630, arrowY);
@@ -667,7 +673,7 @@ public class Harness {
             for (int i = 0; i < 5; i++) frame(0.016f);
             tap(360, VH - 370);
             for (int qq = 0; qq < 30; qq++) frame(0.016f);
-            tap(360, VH - 58);
+            tapPlayWith();
             for (int i = 0; i < 30; i++) frame(0.016f);
             shot("s_reprendre");
             tap(360, VH / 2 - 250 + 334);
@@ -688,7 +694,7 @@ public class Harness {
             v.screen = GameView.HOME;
             for (int i = 0; i < 5; i++) frame(0.016f);
             tap(360, VH - 370);
-            System.out.println("JOUER sans partie gardee : ecran " + v.screen + " (4 = choix de la classe)");
+            System.out.println("JOUER sans partie gardee : ecran " + v.screen + " (9 = choix du pouvoir)");
             System.exit(0);
         }
         if (mode.equals("arena")) {
@@ -812,102 +818,165 @@ public class Harness {
             System.exit(0);
         }
         if (mode.equals("heroes")) {
-            // classes a cartes : choix avant de jouer, ouverture de cartes, niveaux, bonus en jeu, retrait de la branche Pouvoirs de l'ADN
             Game g = v.g;
-            for (int c = 0; c < Data.N_CLASS; c++) { v.sv.clsLv[c] = c == 0 ? 1 : 0; v.sv.clsCards[c] = 0; }
-            v.sv.classes = 1; v.sv.cls = 0; v.sv.gems = 1000; v.sv.run = "";
+            v.sv.gems = 130;
+            v.sv.classes = 1 | 2 | 8;
+            v.sv.cls = 0;
+            v.screen = GameView.CHARS;
+            for (int i = 0; i < 20; i++) frame(0.05f);
+            shot("h_salle");
+            // mage 7 (Alchimiste) : deuxieme rang, deuxieme case
+            tap(18 + 116 + 52, 140 + 118 + 54);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("h_alchimiste");
+            System.out.println("mage regarde : prix " + (-Data.CLASS_PRICE[7]) + " gemmes, gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7));
+            tap(510, 386 + 16 + 347);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            System.out.println("apres achat : gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7) + ", mage actuel " + Data.CLASS[v.sv.cls]);
+            tap(18 + 5 * 116 + 52, 140 + 118 + 54);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            tap(510, 386 + 16 + 347);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            shot("h_trop_cher");
+            System.out.println("achat sans assez de gemmes (" + Data.CLASS[11] + ") : gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(11));
+            // chaque mage demarre et joue 20 s
+            for (int cl = 0; cl < Data.N_CLASS; cl++) {
+                v.sv.cls = cl;
+                g.start(0);
+                for (int i = 0; i < 1200; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+                String sp0 = "";
+                for (int k = 0; k < Data.N_SPELL; k++) if (g.sp[k] > 0) sp0 += Data.SPELL[k] + " " + g.sp[k] + ", ";
+                System.out.println(Data.CLASS[cl] + " : vie " + (int) g.maxHp + " recharge " + g.cdMul + " zone " + g.areaMul + " crit " + g.crit + " xp " + g.xpMul + " armure " + g.armor + " etoiles " + g.star + " | " + sp0);
+            }
+            // fusion : les deux sorts consommes ne reviennent jamais
+            v.sv.cls = 0;
+            g.start(0);
+            for (int k = 0; k < Data.N_SPELL; k++) g.sp[k] = 0;
+            int[] f = Data.FUSION[0];
+            g.sp[f[1]] = g.sp[f[2]] = Data.SPELL_MAX;
+            g.pendingLv = 1;
+            g.state = Game.LEVELUP;
+            g.rollChoices();
+            g.fuse(0);
+            int bad = 0, rolls = 0;
+            for (int i = 0; i < 2000; i++) {
+                g.rollChoices();
+                rolls++;
+                for (int k = 0; k < g.nChoice; k++) if (g.choice[k] == f[1] || g.choice[k] == f[2]) bad++;
+            }
+            System.out.println("apres " + Data.SPELL[f[0]] + " : " + rolls + " tirages, " + Data.SPELL[f[1]] + " ou " + Data.SPELL[f[2]] + " reproposes " + bad + " fois");
+            System.exit(0);
+        }
+        if (mode.equals("pouvoirs")) {
+            // pouvoirs a cartes : choix avant de jouer, ouverture de cartes, niveaux, bonus en jeu, reprise d'une sauvegarde 2.39
+            Game g = v.g;
+            int MIS = Data.S_MISSILE, FB = Data.S_FIREBALL;
+            for (int c = 0; c < Data.PW_N; c++) { v.sv.pwLv[c] = c == MIS ? 1 : 0; v.sv.pwCards[c] = 0; }
+            v.sv.power = MIS; v.sv.cls = 0; v.sv.gems = 1000; v.sv.run = "";
             v.screen = GameView.HOME;
             for (int i = 0; i < 20; i++) frame(0.05f);
             tap(200, VH - 430 + 60);
             for (int i = 0; i < 12; i++) frame(0.05f);
-            System.out.println("JOUER : ecran " + v.screen + " (" + GameView.CHARS + " = choix de la classe)");
-            shot("c_choix");
-            tap(360, VH - 58);
+            System.out.println("JOUER : ecran " + v.screen + " (" + GameView.PICK + " = choix du pouvoir), personnage inchange : " + Data.CLASS[v.sv.cls]);
+            shot("p_choix");
+            // un pouvoir pas encore obtenu : on peut le regarder, pas le choisir
+            tap(20 + 2 * 136 + 68, 138 + 62);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("p_verrou");
+            System.out.println("pouvoir verrouille touche : pouvoir choisi = " + Data.pwName(v.sv.power));
+            float py = 138 + 4 * 124 + 12, by = Math.min(VH - 96, py + 418 + Math.max(16, (VH - py - 418 - 80) / 2));
+            tap(250, by + 40);
             for (int i = 0; i < 12; i++) frame(0.05f);
             System.out.println("bouton Jouer avec : ecran " + v.screen + " (" + GameView.REALMS + " = royaumes)");
             // boutique : une carte, puis dix
             v.screen = GameView.SHOP;
             for (int i = 0; i < 20; i++) frame(0.05f);
-            shot("c_boutique");
+            shot("p_boutique");
             tap(24 + 165, 140 + 62 + 150);
-            shotNow("c_carte1", 70);
+            shotNow("p_carte1", 70);
             int sum1 = 0;
-            for (int c = 0; c < Data.N_CLASS; c++) sum1 += v.sv.clsLv[c] + v.sv.clsCards[c];
-            System.out.println("1 carte : gemmes " + v.sv.gems + " (980 attendu), classes et cartes en tout " + sum1 + " (2 attendu)");
+            for (int c = 0; c < Data.PW_N; c++) sum1 += v.sv.pwLv[c] + v.sv.pwCards[c];
+            System.out.println("1 carte : gemmes " + v.sv.gems + " (980 attendu), pouvoirs et cartes en tout " + sum1 + " (2 attendu), personnages possedes " + Integer.bitCount(v.sv.classes));
             tap(360, 700);
             for (int i = 0; i < 8; i++) frame(0.05f);
             tap(24 + 342 + 165, 140 + 62 + 150);
-            shotNow("c_carte10", 200);
+            shotNow("p_carte10", 200);
             String lv = "";
             int owned = 0;
-            for (int c = 0; c < Data.N_CLASS; c++) { lv += v.sv.clsLv[c] + ":" + v.sv.clsCards[c] + " "; if (v.sv.clsLv[c] > 0) owned++; }
-            System.out.println("10 cartes : gemmes " + v.sv.gems + " (800 attendu), classes obtenues " + owned + ", niveau:jauge par classe = " + lv);
+            for (int c = 0; c < Data.PW_N; c++) { lv += v.sv.pwLv[c] + ":" + v.sv.pwCards[c] + " "; if (v.sv.pwLv[c] > 0) owned++; }
+            System.out.println("10 cartes : gemmes " + v.sv.gems + " (800 attendu), pouvoirs obtenus " + owned + ", niveau:jauge = " + lv);
             tap(360, 700);
             for (int i = 0; i < 8; i++) frame(0.05f);
-            System.out.println("retour a la boutique apres un appui : " + (v.screen == GameView.SHOP));
+            tap(720 - 145, 140 + 28);
+            for (int i = 0; i < 10; i++) frame(0.05f);
+            System.out.println("Voir mes pouvoirs : ecran " + v.screen + " (" + GameView.PICK + ")");
+            // un pouvoir possede se choisit d'un appui
+            int firstOwned = -1;
+            for (int k = 1; k < Data.PW_N && firstOwned < 0; k++) if (v.sv.pwLv[Data.PW_ORDER[k]] > 0) firstOwned = k;
+            tap(20 + (firstOwned % 5) * 136 + 68, 138 + (firstOwned / 5) * 124 + 62);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("p_mes_pouvoirs");
+            System.out.println("pouvoir possede touche : choisi = " + Data.pwName(v.sv.power) + " (attendu " + Data.pwName(Data.PW_ORDER[firstOwned]) + ")");
             // seuils : 1 carte debloque, puis 3, 6, 9 et 12 cartes
-            for (int c = 0; c < Data.N_CLASS; c++) { v.sv.clsLv[c] = c == 0 ? 1 : 0; v.sv.clsCards[c] = 0; }
+            for (int c = 0; c < Data.PW_N; c++) { v.sv.pwLv[c] = c == MIS ? 1 : 0; v.sv.pwCards[c] = 0; }
             String steps = "";
-            for (int k = 1; k <= 33; k++) { v.sv.addCard(1); if (k == 1 || k == 4 || k == 10 || k == 19 || k == 31 || k == 33) steps += k + " cartes -> niveau " + v.sv.clsLv[1] + "  "; }
+            for (int k = 1; k <= 33; k++) { v.sv.addCard(FB); if (k == 1 || k == 4 || k == 10 || k == 19 || k == 31 || k == 33) steps += k + " cartes -> niveau " + v.sv.pwLv[FB] + "  "; }
             System.out.println("seuils : " + steps);
-            // bonus en jeu du Pyromancien selon son niveau de carte
+            // bonus en jeu : Boule de feu choisie, personnage Archimage
             for (int cardLv = 1; cardLv <= 5; cardLv++) {
-                v.sv.clsLv[1] = cardLv;
-                v.sv.cls = 1;
+                v.sv.pwLv[FB] = cardLv;
+                v.sv.power = FB;
+                v.sv.cls = 0;
                 g.endless = true;
                 g.start(0);
                 g.enemies.clear();
                 Game.Enemy e = g.spawn(3, g.px + 200, g.py, false);
                 e.hp = e.maxHp = 1000000; e.spd = 0;
-                g.sp[Data.S_MISSILE] = 0;
-                int lv0 = g.sp[Data.S_FIREBALL];
-                g.sp[Data.S_FIREBALL] = 3;
-                float hp0 = e.hp;
-                int casts = 0;
-                float lastCd = 0;
-                for (int i = 0; i < 1800; i++) { g.inv = 1; g.sbNoSpawn = true; g.sandbox = true; float c0 = g.cd[Data.S_FIREBALL]; g.update(0.0166f); if (g.cd[Data.S_FIREBALL] > c0 + 0.3f) { casts++; lastCd = g.cd[Data.S_FIREBALL]; } if (g.state != Game.RUN) bot(g, 0.0166f, true); }
-                v.sv.cls = 0;
+                int lv0 = g.sp[FB], mis0 = g.sp[MIS];
+                g.sp[MIS] = 0;
+                g.sp[FB] = 3;
+                float hp0 = e.hp, lastCd = 0;
+                for (int i = 0; i < 1800; i++) { g.inv = 1; g.sbNoSpawn = true; g.sandbox = true; float c0 = g.cd[FB]; g.update(0.0166f); if (g.cd[FB] > c0 + 0.3f) lastCd = g.cd[FB]; if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+                v.sv.power = MIS;
                 g.start(0);
-                System.out.println("Pyromancien carte niveau " + cardLv + " : Boule de feu au depart " + lv0 + ", degats en 30 s (niveau 3) " + (int) (hp0 - e.hp) + ", recharge " + lastCd + " s, feu pour l'Archimage x" + g.elemMul[Data.FEU]);
+                System.out.println("Boule de feu carte niveau " + cardLv + " : au depart Boule de feu " + lv0 + " et Projectile arcane " + mis0 + ", degats en 30 s (niveau 3) " + (int) (hp0 - e.hp) + ", recharge " + lastCd + " s ; feu dans une partie sans ce pouvoir x" + g.elemMul[Data.FEU]);
             }
-            // toutes les classes au maximum : la boutique ne vend plus de cartes
-            for (int c = 0; c < Data.N_CLASS; c++) { v.sv.clsLv[c] = 5; v.sv.clsCards[c] = 0; }
+            // niveaux de depart des autres familles
+            String st = "";
+            for (int cardLv : new int[]{1, 2, 5}) {
+                for (int c = 0; c < Data.PW_N; c++) v.sv.pwLv[c] = cardLv;
+                v.sv.cls = 0; v.sv.power = MIS; g.start(0); st += " carte " + cardLv + " : Projectile arcane (Archimage) " + g.sp[MIS];
+                v.sv.power = 16; g.start(0); st += ", etoiles " + g.star;
+                v.sv.power = 17; g.start(0); st += ", rayon " + g.ray;
+                v.sv.power = 18; g.start(0); st += ", champ " + g.field;
+                v.sv.power = 19; g.start(0); st += ", eclat " + g.slash;
+                v.sv.cls = 11; v.sv.power = 16; g.start(0); st += ", etoiles avec l'Astromancienne " + g.star + " |";
+            }
+            System.out.println("niveaux de depart :" + st);
+            // 15 s de jeu avec chacun des vingt pouvoirs au niveau 5, personnage Pyromancien
+            int okRun = 0;
+            v.sv.cls = 1;
+            for (int pw = 0; pw < Data.PW_N; pw++) {
+                v.sv.power = pw;
+                g.endless = true;
+                g.start(0);
+                for (int i = 0; i < 900; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+                okRun++;
+            }
+            System.out.println("15 s de jeu avec chacun des pouvoirs au niveau 5 : " + okRun + "/" + Data.PW_N + " sans erreur");
+            // tout au maximum : la boutique ne vend plus de cartes
             v.sv.gems = 500;
             v.screen = GameView.SHOP;
             for (int i = 0; i < 10; i++) frame(0.05f);
             tap(24 + 165, 140 + 62 + 150);
             for (int i = 0; i < 6; i++) frame(0.05f);
             System.out.println("tout au maximum : gemmes " + v.sv.gems + " (500 attendu, rien n'est vendu)");
-            // chaque classe demarre et joue 15 s
-            int okRun = 0;
-            for (int cl = 0; cl < Data.N_CLASS; cl++) {
-                v.sv.cls = cl;
-                g.endless = true;
-                g.start(0);
-                for (int i = 0; i < 900; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
-                okRun++;
-            }
-            System.out.println("15 s de jeu avec chacune des classes au niveau 5 : " + okRun + "/" + Data.N_CLASS + " sans erreur");
-            // ADN : anciens talents de la branche Pouvoirs rendus en points
-            for (int c = 0; c < Data.N_CLASS; c++) { v.sv.clsLv[c] = c < 3 ? c + 1 : 0; v.sv.clsCards[c] = c; }
-            v.sv.cls = 0;
-            v.sv.adn = 5;
-            v.sv.talent[Data.T_GAS] = 2; v.sv.talent[Data.T_SAT] = 1; v.sv.talent[Data.T_ELEM] = 3; v.sv.talent[Data.T_POWER] = 2;
-            int want = 5 + Data.talentCost(Data.T_GAS, 0) + Data.talentCost(Data.T_GAS, 1) + Data.talentCost(Data.T_SAT, 0) + Data.talentCost(Data.T_ELEM, 0) + Data.talentCost(Data.T_ELEM, 1) + Data.talentCost(Data.T_ELEM, 2);
+            // sauvegarde de la 2.39 : les niveaux ranges par personnage passent au pouvoir de ce personnage
+            v.sv.cls = 0; v.sv.power = MIS; v.sv.classes = 1 | 2 | 16 | 2048;
             v.sv.save();
+            v.sv.p.edit().putString("pwLv", "").putString("pwCards", "").putString("clsLv", "1,3,0,0,2,0,0,0,0,0,0,1").putString("clsCards", "0,2,0,0,1,0,0,0,0,0,0,0").apply();
             v.sv.load();
-            System.out.println("ADN apres mise a jour : points " + v.sv.adn + " (" + want + " attendu), Gaz " + v.sv.talent[Data.T_GAS] + ", Satellite " + v.sv.talent[Data.T_SAT] + ", Maitrise du feu " + v.sv.talent[Data.T_ELEM] + ", Puissance garde " + v.sv.talent[Data.T_POWER] + ", classes gardees " + v.sv.clsLv[1] + "/" + v.sv.clsLv[2] + " cartes " + v.sv.clsCards[2]);
-            v.screen = GameView.LAB;
-            for (int i = 0; i < 30; i++) frame(0.05f);
-            shot("c_adn");
-            v.screen = GameView.CHARS;
-            for (int i = 0; i < 20; i++) frame(0.05f);
-            tap(18 + 2 * 116 + 52, 140 + 54);
-            for (int i = 0; i < 10; i++) frame(0.05f);
-            shot("c_classes");
-            tap(18 + 4 * 116 + 52, 140 + 54);
-            for (int i = 0; i < 10; i++) frame(0.05f);
-            shot("c_verrou");
+            System.out.println("reprise 2.39 : Projectile arcane " + v.sv.pwLv[MIS] + ", Boule de feu " + v.sv.pwLv[FB] + " (jauge " + v.sv.pwCards[FB] + "), Portail d'ombre " + v.sv.pwLv[Data.S_PORTAL] + " (jauge " + v.sv.pwCards[Data.S_PORTAL] + "), etoiles " + v.sv.pwLv[16] + ", Pics de glace " + v.sv.pwLv[Data.S_SHARDS] + ", personnages gardes " + Integer.toBinaryString(v.sv.classes));
             System.exit(0);
         }
         if (mode.equals("shake")) {
@@ -1340,7 +1409,7 @@ public class Harness {
             v.updateAvailable = false;
             tap(360, VH - 370);
             for (int qq = 0; qq < 30; qq++) frame(0.016f);
-            tap(360, VH - 58);
+            tapPlayWith();
             float arrowY = 190;
             shot("r0_royaume");
             tap(630, arrowY);
@@ -1446,8 +1515,8 @@ public class Harness {
             shot("ui_lab");
             System.out.println("adn=" + v.sv.adn + " talents=" + java.util.Arrays.toString(v.sv.talent));
             tap(54, 58);
-            // classes : voir, choisir, equiper puis retirer une relique
-            for (int c = 0; c < Data.N_CLASS; c++) v.sv.clsLv[c] = Math.max(1, v.sv.clsLv[c]);
+            // personnages : voir, choisir, equiper puis retirer une relique
+            v.sv.classes = 4095;
             v.sv.relics = 7;
             tap(440, VH - 110);
             for (int c = 0; c < 6; c++) {
@@ -1457,17 +1526,14 @@ public class Harness {
             tap(16 + 2 * 116 + 50, 180);
             tap(505, 402 + 318 + 28);
             shot("ui_chars");
-            System.out.println("classe choisie d'un appui sur Choisir : cls=" + v.sv.cls + " (2 attendu), equip=" + java.util.Arrays.toString(v.sv.equip));
-            // premier emplacement de relique, puis la liste (apres avoir fait defiler de 400)
-            tap(130, 1450);
-            drag(360, 1300, 900);
+            System.out.println("personnage choisi d'un appui sur Choisir : cls=" + v.sv.cls + " (2 attendu), equip=" + java.util.Arrays.toString(v.sv.equip));
+            // premier emplacement de relique (titre a 970, cases de 1032 a 1208), puis la premiere relique de la liste (a partir de 1288)
+            tap(130, 1120);
             shot("ui_pick");
-            tap(360, 1270);
+            tap(360, 1340);
             System.out.println("apres choix : equip=" + java.util.Arrays.toString(v.sv.equip));
-            drag(360, 700, 1500);
-            tap(130, 1450);
-            drag(360, 1300, 900);
-            tap(360, 1248);
+            tap(130, 1120);
+            tap(360, 1316);
             System.out.println("apres retrait : equip=" + java.util.Arrays.toString(v.sv.equip));
             shot("ui_pick2");
             System.out.println("equip=" + java.util.Arrays.toString(v.sv.equip));
@@ -1499,7 +1565,7 @@ public class Harness {
             v.onBack();
             tap(360, VH - 370);
             for (int qq = 0; qq < 30; qq++) frame(0.016f);
-            tap(360, VH - 58);
+            tapPlayWith();
             tap(520, VH - 105);
             System.out.println("ecran=" + v.screen + " etat=" + v.g.state);
             for (int i = 0; i < 120; i++) frame(0.016f);
@@ -1514,7 +1580,7 @@ public class Harness {
             // ecran de niveau : Relancer, Repos, puis choix d'une carte, avec de vrais appuis
             tap(360, VH - 370);
             for (int qq = 0; qq < 30; qq++) frame(0.016f);
-            tap(360, VH - 58);
+            tapPlayWith();
             tap(520, VH - 105);
             Game g = v.g;
             for (int round = 0; round < 3; round++) {
@@ -1567,7 +1633,7 @@ public class Harness {
         v.sv.clsXp[0] = 800;
         tap(360, VH - 370);
         for (int qq = 0; qq < 30; qq++) frame(0.016f);
-        tap(360, VH - 58);
+        tapPlayWith();
         shot("realms");
         tap(54, 58);
         tap(100, VH - 110);
@@ -1609,7 +1675,7 @@ public class Harness {
         v.sv.realmsOpen = 5;
         tap(360, VH - 370);
         for (int qq = 0; qq < 30; qq++) frame(0.016f);
-        tap(360, VH - 58);
+        tapPlayWith();
         v.g.start(realm);
         v.screen = GameView.PLAY;
         sim(12, true);
