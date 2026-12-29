@@ -41,8 +41,8 @@ final class Data {
             "LÉGENDAIRE. Un blizzard permanent t'entoure et gèle les ennemis.",
             "LÉGENDAIRE. Un trou noir géant dévore tout puis implose.",
             "LÉGENDAIRE. Huit rayons s'abattent et se propagent en éclairs.",
-            "LÉGENDAIRE. Tes boules de feu libèrent des chaînes d'éclairs.",
-            "LÉGENDAIRE. Tes rochers tirent des pics de glace."};
+            "LÉGENDAIRE. Des lances de plasma transpercent, explosent et libèrent des chaînes d'éclairs.",
+            "LÉGENDAIRE. Des blocs de glace tournent autour de toi et tirent des salves de pics."};
     /** Par sort : degats, +degats/niv, recharge, -recharge/niv, zone, +zone/niv, duree, +duree/niv. */
     static final float[][] ST = {
             {20, 7, 2.2f, 0.15f, 62, 7, 0, 0},
@@ -65,8 +65,8 @@ final class Data {
             {20, 0, 3.0f, 0, 170, 0, 0.8f, 0},
             {220, 0, 9.0f, 0, 200, 0, 3.5f, 0},
             {100, 0, 5.0f, 0, 50, 0, 0, 0},
-            {0, 0, 0, 0, 0, 0, 0, 0},
-            {12, 0, 1.2f, 0, 0, 0, 0, 0}};
+            {80, 0, 1.3f, 0, 84, 0, 0, 0},
+            {70, 0, 3.0f, 0, 0, 0, 0, 0}};
     /** Nombre de projectiles / frappes par niveau (1..5). */
     static final int[][] CNT = {
             {1, 1, 1, 1, 2}, {1, 1, 2, 2, 3}, {3, 4, 5, 6, 7}, {1, 1, 1, 1, 1}, {3, 4, 5, 6, 7}, {2, 3, 4, 5, 6}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 2},

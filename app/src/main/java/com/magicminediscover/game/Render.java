@@ -205,6 +205,7 @@ final class Render {
         if (g.arena > 0) arena(c, g, t);
 
         rocksFx(c, g, t);
+        fusionFx(c, g, t);
 
         // lasers rouges du rayon arcanique : un trait bien droit, coeur blanc, bord rouge net, halo doux.
         // Il reste a l'ecran puis s'affine jusqu'a disparaitre ; un eclat court le long du trait.
@@ -269,6 +270,20 @@ final class Render {
                     tint(pb, Pal.LIGHT + Data.FEU, 1);
                     spr(c, as.dot, s.x - 2, s.y - 2, 12, 12, 0, pb);
                     break;
+                case 4: {
+                    // lance plasma : trainee de feu, coeur d'eclair, tete blanche, arcs qui crepitent
+                    float ux = (float) Math.cos(Math.toRadians(ang)), uy = (float) Math.sin(Math.toRadians(ang));
+                    tint(pa, Pal.ELEM + Data.FEU, 0.85f);
+                    spr(c, as.streak, s.x - ux * 46, s.y - uy * 46, 150, 30, ang, pa);
+                    tint(pa, Pal.LIGHT + Data.FOUDRE, 0.95f);
+                    spr(c, as.streak, s.x - ux * 30, s.y - uy * 30, 110, 12, ang, pa);
+                    tint(pa, Pal.WHITE, 1f);
+                    spr(c, as.glow, s.x, s.y, 54, 54, 0, pa);
+                    spr(c, as.star, s.x, s.y, 26, 26, t * 500, pa);
+                    zig(c, s.x, s.y, s.x - ux * 90 - uy * 18, s.y - uy * 90 + ux * 18, 5, 12, 0xFFBFEFFF, 3, i * 7 + 1, t);
+                    zig(c, s.x, s.y, s.x - ux * 90 + uy * 18, s.y - uy * 90 - ux * 18, 5, 12, 0xFFFFE9A0, 3, i * 7 + 2, t);
+                    break;
+                }
                 case 2:
                     tint(pb, Pal.INK, 1);
                     spr(c, as.shard, s.x, s.y, 44, 16, ang, pb);
@@ -354,9 +369,36 @@ final class Render {
                     tint(pb, Pal.LIGHT + Data.FEU, a * 0.6f);
                     spr(c, as.blot, z.x, z.y, z.r * 1.3f, z.r * 1.0f, i * 70 + 40, pb);
                     break;
-                case Game.Z_SING:
                 case Game.Z_HOLE: {
-                    int col = z.kind == Game.Z_HOLE ? Pal.ELEM + Data.OMBRE : Pal.ELEM + Data.ARCANE;
+                    // trou noir : brume violette, trois spirales en sens inverse, matiere qui tombe en spirale, coeur noir cercle de blanc
+                    float rr = z.r, core = rr * (0.36f + 0.05f * (float) Math.sin(t * 9));
+                    tint(pb, Pal.ELEM + Data.OMBRE, a * 0.32f);
+                    spr(c, as.blot, z.x, z.y, rr * 3.2f, rr * 2.6f, i * 50 + t * 20, pb);
+                    c.save();
+                    c.scale(1f, 0.8f, z.x, z.y);
+                    tint(pb, Pal.ELEM + Data.OMBRE, a * 0.7f);
+                    spr(c, as.swirl, z.x, z.y, rr * 3.0f, rr * 3.0f, t * 300, pb);
+                    tint(pb, Pal.ELEM + Data.ARCANE, a * 0.75f);
+                    spr(c, as.swirl, z.x, z.y, rr * 2.2f, rr * 2.2f, -t * 460, pb);
+                    tint(pb, Pal.LIGHT + Data.ARCANE, a * 0.5f);
+                    spr(c, as.swirl, z.x, z.y, rr * 1.5f, rr * 1.5f, t * 720, pb);
+                    c.restore();
+                    for (int k = 0; k < 14; k++) {
+                        float u = (t * 0.55f + k / 14f) % 1f, rad = rr * 1.35f * (1 - u);
+                        double an = k * 2.4 + t * 3.2 + u * 5;
+                        tint(pb, (k & 1) == 0 ? Pal.LIGHT + Data.OMBRE : Pal.WHITE, a * (0.3f + 0.7f * u));
+                        spr(c, as.dot, z.x + (float) Math.cos(an) * rad, z.y - 6 + (float) Math.sin(an) * rad * 0.8f, 12 - 6 * u, 12 - 6 * u, 0, pb);
+                    }
+                    tint(pa, Pal.ELEM + Data.OMBRE, a * 0.8f);
+                    spr(c, as.glow, z.x, z.y - 6, core * 4.6f, core * 4.6f, 0, pa);
+                    tint(pb, Pal.WHITE, a * 0.9f);
+                    spr(c, as.ring[0], z.x, z.y - 6, core * 2.9f, core * 2.9f, -t * 200, pb);
+                    tint(pb, Pal.INK, a);
+                    spr(c, as.dot, z.x, z.y - 6, core * 2.3f, core * 2.3f, 0, pb);
+                    break;
+                }
+                case Game.Z_SING: {
+                    int col = Pal.ELEM + Data.ARCANE;
                     tint(pb, col, a * 0.7f);
                     c.save();
                     c.scale(1f, 0.8f, z.x, z.y);
@@ -432,8 +474,23 @@ final class Render {
                 tint(pb, Pal.ELEM + Data.TERRE, 1);
                 spr(c, as.part[Assets.CHIP], mx, my, 34, 34, 30, pb);
             } else if (s.kind == Game.K_GEYSER) {
+                // le sol se fend et rougeoie avant l'eruption
                 tint(pb, Pal.ELEM + Data.FEU, 0.7f - 0.5f * f);
                 spr(c, as.blot, s.x, s.y, s.r * 1.6f * (1.2f - f), s.r * 1.3f * (1.2f - f), i * 40, pb);
+                tint(pb, Pal.INK, 0.9f);
+                spr(c, as.crack, s.x, s.y, s.r * 2.2f, s.r * 1.8f, i * 70, pb);
+                tint(pa, Pal.LIGHT + Data.FEU, 0.8f * (1 - f));
+                spr(c, as.crack, s.x, s.y, s.r * 2.0f, s.r * 1.6f, i * 70, pa);
+                spr(c, as.glow, s.x, s.y, s.r * 2.2f * (1 - f), s.r * 1.6f * (1 - f), 0, pa);
+            } else if (s.kind == Game.K_BEAM && s.spell == Data.F_JUDGMENT) {
+                // jugement : un sceau dore se trace au sol, puis la colonne tombe
+                c.save();
+                c.scale(1f, 0.8f, s.x, s.y);
+                tint(pb, Pal.GOLD, 0.9f * (1 - f * 0.6f));
+                spr(c, as.circle, s.x, s.y, s.r * 2.8f, s.r * 2.8f, t * 140 + i * 30, pb);
+                c.restore();
+                tint(pa, Pal.LIGHT + Data.LUMIERE, 0.6f * (1 - f));
+                spr(c, as.beam, s.x, s.y - 400, 10 + 20 * (1 - f), 800, 0, pa);
             } else if (s.kind == Game.K_BEAM) {
                 tint(pa, Pal.LIGHT + Data.LUMIERE, 0.5f * (1 - f));
                 spr(c, as.beam, s.x, s.y - 400, 14, 800, 0, pa);
@@ -604,18 +661,35 @@ final class Render {
     }
 
     private void rocksFx(Canvas c, Game g, float t) {
-        // rochers gardiens
-        int lv = g.sp[Data.S_BOULDER];
-        if (lv > 0) {
-            int n = g.rockN();
-            float rad = g.rockRad(), rs = g.rockSize();
-            for (int k = 0; k < n; k++) {
-                double a = g.orbitA + k * Math.PI * 2 / n;
-                float ox = g.px + (float) Math.cos(a) * rad, oy = g.py - 20 + (float) Math.sin(a) * rad * 0.8f;
-                tint(pb, Pal.INK, 1);
-                spr(c, as.part[Assets.CHIP], ox, oy, 38 * rs, 38 * rs, k * 50 + t * 120, pb);
-                tint(pb, Pal.ELEM + Data.TERRE, 1);
-                spr(c, as.part[Assets.CHIP], ox, oy, 29 * rs, 29 * rs, k * 50 + t * 120, pb);
+        // rochers gardiens, ou blocs de glace de l'avalanche (plus gros, lumineux, avec une trainee de givre)
+        int lv = g.rockLv();
+        if (lv <= 0) return;
+        boolean ice = g.sp[Data.F_AVALANCHE] > 0;
+        int n = g.rockN();
+        float rad = g.rockRad(), rs = g.rockSize();
+        if (ice) {
+            tint(pb, Pal.LIGHT + Data.GLACE, 0.22f);
+            spr(c, as.ring[0], g.px, g.py - 20, rad * 2, rad * 1.6f, t * 60, pb);
+        }
+        for (int k = 0; k < n; k++) {
+            double a = g.orbitA + k * Math.PI * 2 / n;
+            float ox = g.px + (float) Math.cos(a) * rad, oy = g.py - 20 + (float) Math.sin(a) * rad * 0.8f;
+            if (ice) {
+                for (int j = 3; j >= 1; j--) {
+                    double b = a - j * 0.13;
+                    tint(pb, Pal.LIGHT + Data.GLACE, 0.5f - j * 0.13f);
+                    spr(c, as.dot, g.px + (float) Math.cos(b) * rad, g.py - 20 + (float) Math.sin(b) * rad * 0.8f, (30 - j * 5) * rs, (30 - j * 5) * rs, 0, pb);
+                }
+                tint(pa, Pal.LIGHT + Data.GLACE, 0.6f);
+                spr(c, as.glow, ox, oy, 80 * rs, 80 * rs, 0, pa);
+            }
+            tint(pb, Pal.INK, 1);
+            spr(c, as.part[Assets.CHIP], ox, oy, 38 * rs, 38 * rs, k * 50 + t * 120, pb);
+            tint(pb, ice ? Pal.LIGHT + Data.GLACE : Pal.ELEM + Data.TERRE, 1);
+            spr(c, as.part[Assets.CHIP], ox, oy, 29 * rs, 29 * rs, k * 50 + t * 120, pb);
+            if (ice) {
+                tint(pb, Pal.WHITE, 1);
+                spr(c, as.part[Assets.CHIP], ox - 2 * rs, oy - 2 * rs, 14 * rs, 14 * rs, k * 50 + t * 120, pb);
             }
         }
     }
@@ -648,24 +722,178 @@ final class Render {
         }
     }
 
+    /** Tempete glaciale : anneaux de givre en sens inverse, eclats de glace en orbite, neige en spirale, souffle qui s'etend. */
     private void blizFx(Canvas c, Game g, float t) {
-        if (g.sp[Data.F_BLIZZARD] > 0) {
-            float r = Data.ST[Data.F_BLIZZARD][4] * g.areaMul;
-            tint(pb, Pal.LIGHT + Data.GLACE, 0.35f);
-            spr(c, as.ring[0], g.px, g.py, r * 2, r * 1.6f, t * 30, pb);
+        if (g.sp[Data.F_BLIZZARD] <= 0) return;
+        float r = Data.ST[Data.F_BLIZZARD][4] * g.areaMul, x = g.px, y = g.py;
+        tint(pb, Pal.LIGHT + Data.GLACE, 0.16f);
+        spr(c, as.frost, x, y, r * 2.2f, r * 1.8f, t * 12, pb);
+        tint(pb, Pal.LIGHT + Data.GLACE, 0.65f);
+        spr(c, as.ring[0], x, y, r * 2, r * 1.6f, t * 30, pb);
+        tint(pa, Pal.LIGHT + Data.GLACE, 0.22f);
+        spr(c, as.glow, x, y, r * 2.6f, r * 2.1f, 0, pa);
+        tint(pb, Pal.WHITE, 0.5f);
+        spr(c, as.ring[1], x, y, r * 1.45f, r * 1.16f, -t * 55, pb);
+        tint(pb, Pal.ELEM + Data.GLACE, 0.5f);
+        spr(c, as.swirl, x, y, r * 1.9f, r * 1.5f, t * 90, pb);
+        float pulse = (t * 0.5f) % 1f;
+        tint(pb, Pal.WHITE, 0.5f * (1 - pulse));
+        spr(c, as.ring[0], x, y, r * 2 * pulse, r * 1.6f * pulse, t * 40, pb);
+        for (int k = 0; k < 16; k++) {
+            float u = (t * 0.45f + k / 16f) % 1f, rad = r * u;
+            double an = k * 0.8 + u * 5 + t * 0.6;
+            tint(pb, Pal.WHITE, 0.9f * (1 - u));
+            spr(c, as.dot, x + (float) Math.cos(an) * rad, y + (float) Math.sin(an) * rad * 0.8f, 9, 9, 0, pb);
+        }
+        for (int k = 0; k < 12; k++) {
+            float rad = r * (0.5f + 0.045f * ((k * 7) % 10));
+            double an = t * 1.7 * ((k & 1) == 0 ? 1 : -0.7) + k * 0.524;
+            float sx = x + (float) Math.cos(an) * rad, sy = y - 14 + (float) Math.sin(an) * rad * 0.8f;
+            float rot = (float) Math.toDegrees(an) + 90;
+            tint(pb, Pal.INK, 1);
+            spr(c, as.shard, sx, sy, 58, 22, rot, pb);
+            tint(pb, Pal.LIGHT + Data.GLACE, 1);
+            spr(c, as.shard, sx, sy, 48, 15, rot, pb);
+            tint(pb, Pal.WHITE, 1);
+            spr(c, as.shard, sx, sy, 26, 6, rot, pb);
+        }
+    }
+
+    /** Eclair en zigzag entre deux points, qui change plusieurs fois par seconde. */
+    private void zig(Canvas c, float x0, float y0, float x1, float y1, int segs, float amp, int col, float w, int seed, float t) {
+        float dx = x1 - x0, dy = y1 - y0, len = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f, nx = -dy / len, ny = dx / len;
+        int tick = (int) (t * 22);
+        pl.setStyle(Paint.Style.STROKE);
+        pl.setStrokeCap(Paint.Cap.ROUND);
+        pl.setStrokeWidth(w);
+        pl.setColor(col);
+        float px = x0, py = y0;
+        for (int k = 1; k <= segs; k++) {
+            float u = k / (float) segs;
+            double h = Math.sin((seed * 12.9898 + k * 78.233 + tick * 37.719)) * 43758.5453;
+            float off = k == segs ? 0 : (float) (h - Math.floor(h) - 0.5) * 2 * amp;
+            float qx = x0 + dx * u + nx * off, qy = y0 + dy * u + ny * off;
+            c.drawLine(px, py, qx, qy, pl);
+            px = qx;
+            py = qy;
+        }
+    }
+
+    /** Grands effets des fusions, par-dessus tout le reste. */
+    private void fusionFx(Canvas c, Game g, float t) {
+        for (int i = 0; i < g.ffx.size(); i++) {
+            float[] f = g.ffx.get(i);
+            int kind = (int) f[0], seed = (int) f[6];
+            float x = f[1], y = f[2], r = f[3], u = 1 - f[4] / f[5], fade = 1 - u;
+            if (kind == Game.FF_ERUPT) {
+                // colonne de lave qui jaillit puis retombe, onde de choc, bombes de lave
+                float h = 560 * Math.min(1f, u * 5f) * (u > 0.55f ? 1 - (u - 0.55f) / 0.45f : 1f);
+                tint(pa, Pal.ELEM + Data.FEU, 0.9f * fade);
+                spr(c, as.glow, x, y, r * 3f, r * 2.2f, 0, pa);
+                tint(pb, Pal.ELEM + Data.FEU, fade);
+                spr(c, as.ring[0], x, y, r * 2 * (0.6f + 1.8f * u), r * 1.6f * (0.6f + 1.8f * u), seed * 30, pb);
+                tint(pb, Pal.INK, 0.9f * fade);
+                spr(c, as.streak, x, y - h / 2, h * 1.1f, r * 1.25f, 90, pb);
+                tint(pa, Pal.ELEM + Data.FEU, 0.95f);
+                spr(c, as.streak, x, y - h / 2, h * 1.1f, r * 1.05f, 90, pa);
+                tint(pa, Pal.LIGHT + Data.FEU, 0.95f);
+                spr(c, as.streak, x, y - h / 2, h, r * 0.6f, 90, pa);
+                tint(pa, Pal.WHITE, 0.9f);
+                spr(c, as.streak, x, y - h / 2, h * 0.9f, r * 0.24f, 90, pa);
+                tint(pb, Pal.LIGHT + Data.FEU, fade);
+                spr(c, as.flame[seed & 1], x, y - h, r * 1.3f, r * 1.6f, 0, pb);
+                for (int k = 0; k < 8; k++) {
+                    double an = seed + k * 0.785;
+                    float bx = x + (float) Math.cos(an) * r * 1.9f * u, by = y - 20 + (float) Math.sin(an) * r * 0.6f * u - (520 * u - 560 * u * u);
+                    tint(pb, Pal.INK, fade);
+                    spr(c, as.dot, bx, by, 28, 28, 0, pb);
+                    tint(pb, (k & 1) == 0 ? Pal.LIGHT + Data.FEU : Pal.ELEM + Data.FEU, fade);
+                    spr(c, as.dot, bx, by, 20, 20, 0, pb);
+                    tint(pa, Pal.LIGHT + Data.FEU, 0.6f * fade);
+                    spr(c, as.glow, bx, by, 46, 46, 0, pa);
+                }
+            } else if (kind == Game.FF_JUDGE) {
+                // colonne de lumiere doree, sceau au sol, eclairs qui tombent le long de la colonne
+                c.save();
+                c.scale(1f, 0.8f, x, y);
+                tint(pb, Pal.GOLD, fade);
+                spr(c, as.circle, x, y, r * 3.0f * (1 + 0.3f * u), r * 3.0f * (1 + 0.3f * u), t * 160, pb);
+                c.restore();
+                tint(pa, Pal.GOLD, 0.8f * fade);
+                spr(c, as.glow, x, y, r * 3f, r * 2f, 0, pa);
+                float w = r * 1.5f * (1 - u * 0.75f);
+                tint(pa, Pal.ELEM + Data.LUMIERE, 0.8f * fade);
+                spr(c, as.beam, x, y - 460, w, 920, 0, pa);
+                tint(pa, Pal.LIGHT + Data.LUMIERE, 0.95f * fade);
+                spr(c, as.beam, x, y - 460, w * 0.55f, 920, 0, pa);
+                tint(pa, Pal.WHITE, fade);
+                spr(c, as.beam, x, y - 460, w * 0.22f, 920, 0, pa);
+                if (u < 0.7f) {
+                    int a8 = (int) (255 * (1 - u / 0.7f));
+                    for (int k = 0; k < 3; k++) zig(c, x + (k - 1) * r * 0.9f, y - 620, x + (k - 1) * r * 0.25f, y, 8, 26, (a8 << 24) | (k == 1 ? 0xFFFFFF : 0xFFE680), k == 1 ? 5 : 3, seed + k, t);
+                }
+            } else if (kind == Game.FF_HOLE) {
+                // le trou noir se referme puis eclate : onde violette, rayons, eclair blanc
+                tint(pb, Pal.ELEM + Data.OMBRE, fade);
+                spr(c, as.ring[1], x, y, r * 2 * (0.3f + 2.4f * u), r * 1.6f * (0.3f + 2.4f * u), seed * 20, pb);
+                tint(pb, Pal.LIGHT + Data.ARCANE, 0.7f * fade);
+                spr(c, as.ring[0], x, y, r * 2 * (0.2f + 1.7f * u), r * 1.6f * (0.2f + 1.7f * u), -seed * 20, pb);
+                for (int k = 0; k < 12; k++) {
+                    float len = r * (0.7f + 1.6f * u), an = k * 30 + seed * 9;
+                    double ar = Math.toRadians(an);
+                    tint(pa, (k & 1) == 0 ? Pal.LIGHT + Data.OMBRE : Pal.WHITE, 0.8f * fade);
+                    spr(c, as.streak, x + (float) Math.cos(ar) * len * 0.6f, y + (float) Math.sin(ar) * len * 0.6f, len, 12, an, pa);
+                }
+                tint(pa, Pal.WHITE, fade * fade);
+                spr(c, as.glow, x, y, r * 3.4f, r * 3.4f, 0, pa);
+                if (u < 0.3f) {
+                    tint(pb, Pal.INK, 1);
+                    spr(c, as.dot, x, y, r * 1.2f * (1 - u / 0.3f), r * 1.2f * (1 - u / 0.3f), 0, pb);
+                }
+            } else if (kind == Game.FF_PLASMA) {
+                // eclat de plasma : etoile blanche, anneau de feu, arcs electriques
+                tint(pb, Pal.ELEM + Data.FEU, fade);
+                spr(c, as.ring[0], x, y, r * 2 * (0.5f + 1.2f * u), r * 1.6f * (0.5f + 1.2f * u), seed * 40, pb);
+                for (int k = 0; k < 8; k++) {
+                    float len = r * (0.6f + 1.1f * u), an = k * 45 + seed * 11;
+                    double ar = Math.toRadians(an);
+                    tint(pa, (k & 1) == 0 ? Pal.LIGHT + Data.FOUDRE : Pal.LIGHT + Data.FEU, 0.9f * fade);
+                    spr(c, as.streak, x + (float) Math.cos(ar) * len * 0.55f, y + (float) Math.sin(ar) * len * 0.55f, len, 11, an, pa);
+                }
+                tint(pa, Pal.WHITE, fade);
+                spr(c, as.glow, x, y, r * 2.4f, r * 2.4f, 0, pa);
+                int a8 = (int) (255 * fade);
+                for (int k = 0; k < 4; k++) {
+                    double ar = seed + k * 1.57 + u;
+                    zig(c, x, y, x + (float) Math.cos(ar) * r * 1.5f, y + (float) Math.sin(ar) * r * 1.2f, 6, 18, (a8 << 24) | 0xBFEFFF, 3, seed + k, t);
+                }
+            } else if (kind == Game.FF_SNOW) {
+                // salve de l'avalanche : souffle de neige et eclats qui partent en cercle
+                tint(pb, Pal.WHITE, 0.8f * fade);
+                spr(c, as.ring[0], x, y, r * 2 * (0.9f + 0.7f * u), r * 1.6f * (0.9f + 0.7f * u), seed * 30, pb);
+                tint(pa, Pal.LIGHT + Data.GLACE, 0.5f * fade);
+                spr(c, as.glow, x, y, r * 3f, r * 2.4f, 0, pa);
+                for (int k = 0; k < 16; k++) {
+                    double ar = seed + k * 0.3927;
+                    float rad = r * (1f + 0.5f * u);
+                    tint(pb, Pal.WHITE, fade);
+                    spr(c, as.part[Assets.PUFF], x + (float) Math.cos(ar) * rad, y + (float) Math.sin(ar) * rad * 0.8f, 34 + 20 * u, 34 + 20 * u, k * 40, pb);
+                }
+            }
         }
     }
 
     /** Ce qui tourne autour des equipiers (rochers, etoiles, bouclier, tempete) : dessine comme pour soi, a leur place. */
     private void mateAuras(Canvas c, Game g, float t) {
         float px = g.px, py = g.py, area = g.areaMul, beam = g.beamLife, nova = g.novaT;
-        int rock = g.sp[Data.S_BOULDER], rockEvo = g.rockEvo, star = g.star, starEvo = g.starEvo, bliz = g.sp[Data.F_BLIZZARD], proj = g.projBonus;
+        int rock = g.sp[Data.S_BOULDER], rockEvo = g.rockEvo, star = g.star, starEvo = g.starEvo, bliz = g.sp[Data.F_BLIZZARD], proj = g.projBonus, ava = g.sp[Data.F_AVALANCHE];
         for (Mp.Mate m : g.mp.mates) {
             if (!m.on || !m.alive) continue;
             g.px = m.x;
             g.py = m.y;
             g.areaMul = m.area;
-            g.sp[Data.S_BOULDER] = m.rockLv;
+            g.sp[Data.S_BOULDER] = m.ice ? 0 : m.rockLv;
+            g.sp[Data.F_AVALANCHE] = m.ice ? 1 : 0;
             g.rockEvo = m.rockEvo;
             g.projBonus = m.extraRock ? 1 : 0;
             g.star = m.star;
@@ -689,6 +917,7 @@ final class Render {
         g.beamLife = beam;
         g.novaT = nova;
         g.sp[Data.S_BOULDER] = rock;
+        g.sp[Data.F_AVALANCHE] = ava;
         g.rockEvo = rockEvo;
         g.star = star;
         g.starEvo = starEvo;

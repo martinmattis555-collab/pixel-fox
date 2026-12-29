@@ -105,6 +105,9 @@ final class Game {
     private float rayT, rockT;
     /** Lasers a dessiner : x1, y1, x2, y2, duree restante, largeur. */
     final ArrayList<float[]> lasers = new ArrayList<>();
+    /** Grands effets des fusions a dessiner par-dessus tout : {type, x, y, rayon, vie, vie de depart, graine}. */
+    final ArrayList<float[]> ffx = new ArrayList<>();
+    static final int FF_ERUPT = 1, FF_JUDGE = 2, FF_HOLE = 3, FF_PLASMA = 4, FF_SNOW = 5;
     private final float[] starCd = new float[6];
     final int[] sp = new int[Data.N_SPELL];
     final int[] pas = new int[Data.N_PASSIVE];
@@ -213,6 +216,7 @@ final class Game {
         star = starEvo = starTurn = ray = rayEvo = rockEvo = 0;
         rayT = rockT = sweepA = 0;
         lasers.clear();
+        ffx.clear();
         starA = starT = novaT = beamLife = 0;
         chestTier = 0;
         Arrays.fill(cd, 0.4f);
@@ -354,6 +358,10 @@ final class Game {
         banner = s;
         bannerT = 2.6f;
         bannerCol = color;
+    }
+
+    void ffx(int kind, float x, float y, float r, float life) {
+        if (ffx.size() < 40) ffx.add(new float[]{kind, x, y, r, life, life, rnd.nextFloat() * 100});
     }
 
     private float fs() {
@@ -1015,7 +1023,7 @@ final class Game {
     private void cast(float dt) {
         for (int s = 0; s < Data.N_SPELL; s++) {
             int lv = sp[s];
-            if (lv <= 0 || s == Data.S_BOULDER || s == Data.S_SHIELD || s == Data.F_PLASMA || s == Data.F_BLIZZARD || s == Data.F_AVALANCHE) continue;
+            if (lv <= 0 || s == Data.S_BOULDER || s == Data.S_SHIELD || s == Data.F_BLIZZARD || s == Data.F_AVALANCHE) continue;
             cd[s] -= dt;
             if (cd[s] > 0) continue;
             if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul;
@@ -1205,9 +1213,19 @@ final class Game {
                 au.play(Audio.ARCANE, 0.7f);
                 return true;
             }
+            case Data.F_PLASMA: {
+                // deux lances de plasma (feu et foudre) : elles explosent au premier contact et l'eclair saute d'ennemi en ennemi
+                Enemy e = nearest(px, py, 560, 0);
+                if (e == null) return false;
+                int lances = 2 + Math.min(2, projBonus);
+                double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
+                for (int j = 0; j < lances; j++) shot(4, s, a + (j - (lances - 1) / 2f) * 0.2, 640, dmg * fs(), 13, 1.3f).explode = area;
+                au.play(Audio.FIRE, 0.8f);
+                return true;
+            }
             case Data.F_ERUPTION: {
                 if (enemies.isEmpty()) return false;
-                for (int j = 0; j < 5; j++) {
+                for (int j = 0; j < 6; j++) {
                     Enemy e = randomEnemy(460);
                     if (e == null) break;
                     strike(K_GEYSER, s, e.x + rf(-30, 30), e.y + rf(-30, 30), area, 0.5f + j * 0.12f, dmg * fs());
@@ -1277,7 +1295,11 @@ final class Game {
                         explode(s.x, s.y, s.explode, s.dmg, s.elem, true);
                         if (s.spell == Data.S_FIREBALL) {
                             if (sp[Data.S_FIREBALL] >= 3) zone(Z_BURN, Data.FEU, s.x, s.y, s.explode * 0.75f, 2.5f * durMul, s.dmg * 0.3f);
-                            if (sp[Data.F_PLASMA] > 0) chain(s.x, s.y, 4, s.dmg * 0.6f * fs(), 200);
+                        }
+                        if (s.spell == Data.F_PLASMA) {
+                            chain(s.x, s.y, 5, s.dmg * 0.6f, 230);
+                            ffx(FF_PLASMA, s.x, s.y, s.explode, 0.45f);
+                            shake = Math.max(shake, 0.15f);
                         }
                         dead = true;
                     } else {
@@ -1354,6 +1376,10 @@ final class Game {
             }
             if (z.life <= 0) {
                 if (z.implode > 0) explode(z.x, z.y, z.r * 0.9f, z.implode, z.elem, true);
+                if (z.kind == Z_HOLE) {
+                    ffx(FF_HOLE, z.x, z.y, z.r, 0.7f);
+                    shake = Math.max(shake, 0.35f);
+                }
                 zones.remove(i);
             }
         }
@@ -1380,26 +1406,46 @@ final class Game {
                     if (dx * dx + dy * dy < rr * rr && !e.boss) e.stun = Math.max(e.stun, s.stun);
                 }
             }
-            if (s.kind == K_GEYSER) zone(Z_LAVA, Data.FEU, s.x, s.y, s.r * 0.75f, 4f * durMul, 30 * fs());
+            if (s.kind == K_GEYSER) {
+                zone(Z_LAVA, Data.FEU, s.x, s.y, s.r * 0.75f, 4f * durMul, 30 * fs());
+                ffx(FF_ERUPT, s.x, s.y, s.r, 0.9f);
+                shake = Math.max(shake, 0.25f);
+                // le sol tremble : les monstres touches sont etourdis un instant
+                for (int j = 0; j < enemies.size(); j++) {
+                    Enemy e = enemies.get(j);
+                    float dx = e.x - s.x, dy = e.y - s.y, rr = s.r + e.r;
+                    if (dx * dx + dy * dy < rr * rr && !e.boss) e.stun = Math.max(e.stun, 0.6f);
+                }
+            }
+            if (s.spell == Data.F_JUDGMENT) ffx(FF_JUDGE, s.x, s.y, s.r, 0.6f);
             if (s.spell == Data.F_JUDGMENT) chain(s.x, s.y, 3, s.dmg * 0.4f, 190);
         }
     }
 
+    /** Niveau des rochers en orbite : celui des Rochers gardiens, ou le maximum quand c'est l'Avalanche qui les porte. */
+    int rockLv() {
+        return Math.max(sp[Data.S_BOULDER], sp[Data.F_AVALANCHE] > 0 ? Data.SPELL_MAX : 0);
+    }
+
     private void updateOrbit(float dt) {
-        int lv = sp[Data.S_BOULDER];
+        int lv = rockLv();
         if (lv <= 0) return;
-        orbitA += dt * 2.4f * (rockEvo == 1 ? 1.5f : 1f);
+        boolean ava = sp[Data.F_AVALANCHE] > 0;
+        orbitA += dt * 2.4f * (rockEvo == 1 ? 1.5f : 1f) * (ava ? 1.25f : 1f);
         int n = rockN();
         float rad = rockRad();
-        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]) * (rockEvo == 2 ? 3f : 1f);
+        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : 1f);
         float reach = 15 * rockSize(), push = rockEvo == 2 ? 320 : 140;
         rockT -= dt;
-        boolean hurl = rockEvo == 3 && rockT <= 0;
+        boolean hurl = rockEvo == 3 && rockT <= 0 && !ava;
         if (hurl) rockT = 2.5f * cdMul;
-        boolean ava = sp[Data.F_AVALANCHE] > 0;
         avaT -= dt;
-        boolean fire = ava && avaT <= 0;
-        if (fire) avaT = Data.ST[Data.F_AVALANCHE][2];
+        boolean fire = ava && avaT <= 0 && !enemies.isEmpty();
+        if (fire) {
+            avaT = Data.ST[Data.F_AVALANCHE][2] * cdMul;
+            ffx(FF_SNOW, px, py - 20, rad, 0.6f);
+            au.play(Audio.ICE, 0.7f);
+        }
         for (int k = 0; k < n; k++) {
             double a = orbitA + k * Math.PI * 2 / n;
             float ox = px + (float) Math.cos(a) * rad, oy = py - 20 + (float) Math.sin(a) * rad * 0.8f;
@@ -1407,7 +1453,8 @@ final class Game {
                 Enemy e = enemies.get(j);
                 float dx = e.x - ox, dy = e.y - e.r * 0.6f - oy, rr = e.r + reach;
                 if (e.hitCd <= 0 && dx * dx + dy * dy < rr * rr) {
-                    hurt(e, dmg, Data.TERRE);
+                    hurt(e, dmg, ava ? Data.GLACE : Data.TERRE);
+                    if (ava) e.slow = Math.max(e.slow, 1.5f);
                     e.hitCd = 0.5f;
                     if (!e.boss) {
                         float d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
@@ -1425,11 +1472,11 @@ final class Game {
                 s.pierce = 3;
             }
             if (fire) {
-                for (int q = 0; q < 2; q++) {
-                    Shot s = shot(2, Data.S_SHARDS, a + (q == 0 ? 0 : Math.PI / 5), 460, Data.ST[Data.F_AVALANCHE][0] * fs(), 6, 0.8f);
+                for (int q = -1; q <= 1; q++) {
+                    Shot s = shot(2, Data.S_SHARDS, a + q * 0.28, 520, Data.ST[Data.F_AVALANCHE][0] * fs(), 7, 0.9f);
                     s.x = ox;
                     s.y = oy;
-                    s.pierce = 2;
+                    s.pierce = 3;
                 }
             }
         }
@@ -1549,6 +1596,8 @@ final class Game {
         sv.seen[e.type]++;
         float[] d = Data.EN[e.type];
         float xpv = d[4] * (e.elite ? 5 : 1) * (night > 0.5f ? 1.2f : 1f);
+        // chaque monstre tue donne tout de suite la moitie d'un cristal bleu, cristal ou pas
+        gainXp(xpv * 0.5f);
         // cristaux rares : un jaune vaut le double d'un bleu, un blanc le triple
         int roll = rnd.nextInt(1000), tier = roll < 25 ? 2 : roll < 95 ? 1 : 0;
         // un monstre ordinaire ne laisse un cristal qu'environ une fois sur trois ; elites et boss toujours
@@ -2223,16 +2272,17 @@ final class Game {
 
     // ---- rochers gardiens : nombre, rayon du cercle et taille dependent de l'eveil
     int rockN() {
+        if (sp[Data.F_AVALANCHE] > 0 && sp[Data.S_BOULDER] <= 0) return 5 + (projBonus > 0 ? 1 : 0);
         int n = Data.cnt(Data.S_BOULDER, sp[Data.S_BOULDER]) + (projBonus > 0 ? 1 : 0);
         return rockEvo == 1 ? n * 2 : rockEvo == 2 ? 3 : n;
     }
 
     float rockRad() {
-        return Data.area(Data.S_BOULDER, sp[Data.S_BOULDER]) * areaMul * (rockEvo == 1 ? 1.35f : 1f);
+        return Data.area(Data.S_BOULDER, rockLv()) * areaMul * (rockEvo == 1 ? 1.35f : 1f) * (sp[Data.F_AVALANCHE] > 0 ? 1.2f : 1f);
     }
 
     float rockSize() {
-        return rockEvo == 2 ? 2f : 1f;
+        return (rockEvo == 2 ? 2f : 1f) * (sp[Data.F_AVALANCHE] > 0 ? 1.45f : 1f);
     }
 
     // ---- rayon arcanique
@@ -2613,6 +2663,7 @@ final class Game {
         updateStars(dt);
         updateRay(dt);
         updateBlizzard(dt);
+        updateFfx(dt);
         if (mp != null && !mp.host) guestEnemies(dt);
         else updateEnemies(dt);
         if (state != RUN) return;
@@ -2630,6 +2681,14 @@ final class Game {
         if (frozen) return;
         if (pendingLv > 0) rollChoices();
         else if (chestQueue > 0 && state == RUN) rollArtifacts();
+    }
+
+    private void updateFfx(float dt) {
+        for (int i = ffx.size() - 1; i >= 0; i--) {
+            float[] f = ffx.get(i);
+            f[4] -= dt;
+            if (f[4] <= 0) ffx.remove(i);
+        }
     }
 
     /** Fin de partie : calcule et enregistre les gains. */

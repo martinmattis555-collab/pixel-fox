@@ -498,7 +498,7 @@ public class Harness {
             float rhh = Math.max(112, Math.min(150, (VH - 300) / rows)), yb = Math.max(20, (VH - (150 + rows * (rhh + 10) + 90)) / 2) + 134 + rows * (rhh + 10);
             tap(360, Math.min(VH - 86, yb + 8) + 35);
             for (int i = 0; i < 30; i++) frame(0.016f);
-            float y0 = (VH - 80 - (210 + g.nChoice * 222 + 196)) / 2, rowY = y0 + 210 + g.nChoice * 222;
+            float y0 = (VH - 80 - (210 + g.nChoice * 222 + 232)) / 2, rowY = y0 + 210 + g.nChoice * 222;
             System.out.println("deux sorts au max : fusions pretes=" + g.nFusion + ", cartes=" + g.nChoice + ", pouvoirs=" + g.powers());
             tap(668 - 92 + 44, rowY + 48);
             for (int i = 0; i < 40; i++) frame(0.016f);
@@ -743,6 +743,57 @@ public class Harness {
             int most = 0;
             for (int i = 0; i < 120; i++) { g.inv = 1; g.joyX = g.joyY = 0; g.update(0.0166f); most = Math.max(most, g.eshots.size()); }
             System.out.println("cultiste : boules tirees d'un coup = " + most);
+            System.exit(0);
+        }
+        if (mode.equals("ffx")) {
+            // chaque fusion seule, avec des monstres autour, capturee au moment de son effet
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            int[] fus = {Data.F_ERUPTION, Data.F_BLIZZARD, Data.F_BLACKHOLE, Data.F_JUDGMENT, Data.F_PLASMA, Data.F_AVALANCHE};
+            int[] want = {Game.FF_ERUPT, 0, Game.FF_HOLE, Game.FF_JUDGE, Game.FF_PLASMA, Game.FF_SNOW};
+            for (int q = 0; q < fus.length; q++) {
+                g.endless = true;
+                g.start(0);
+                for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                g.star = g.ray = 0;
+                g.sp[fus[q]] = 1;
+                g.enemies.clear();
+                for (int i = 0; i < 26; i++) {
+                    double an = i * 0.2417 * 2 + 0.3;
+                    Game.Enemy e = g.spawn(3, g.px + (float) Math.cos(an) * (150 + (i % 5) * 45), g.py + (float) Math.sin(an) * (150 + (i % 5) * 45), false);
+                    e.hp = e.maxHp = 100000;
+                    e.spd = 0;
+                }
+                int kills0 = g.kills, seen = 0, hit = 0;
+                boolean shotDone = false;
+                float dmg0 = 0;
+                for (int i = 0; i < 420; i++) {
+                    g.inv = 1;
+                    g.hp = g.maxHp;
+                    g.joyX = g.joyY = 0;
+                    g.update(0.0166f);
+                    if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    boolean now = want[q] == 0 ? i == 120 : false;
+                    for (int k = 0; k < g.ffx.size(); k++) if ((int) g.ffx.get(k)[0] == want[q] && g.ffx.get(k)[4] < g.ffx.get(k)[5] * 0.75f) now = true;
+                    if (q == 2 && i == 90 && !shotDone) { frame(0.001f); shot("ffx" + q + "a"); }
+                    if (q == 4 && !g.shots.isEmpty() && seen == 0) { seen = 1; frame(0.001f); shot("ffx" + q + "a"); }
+                    if (now && !shotDone) { shotDone = true; frame(0.001f); shot("ffx" + q); }
+                }
+                float lost = 0;
+                for (int i = 0; i < g.enemies.size(); i++) lost += 100000 - g.enemies.get(i).hp;
+                System.out.println(Data.SPELL[fus[q]] + " : effet vu " + shotDone + ", degats infliges en 7 s " + (int) lost + ", sans autre sort");
+            }
+            System.exit(0);
+        }
+        if (mode.equals("killxp")) {
+            Game g = v.g;
+            g.start(0);
+            g.enemies.clear();
+            g.picks.clear();
+            Game.Enemy e = g.spawn(3, g.px + 600, g.py, false);
+            float before = g.xp, blue = Data.EN[3][4];
+            g.netKill(e);
+            System.out.println("XP d'un bleu pour ce monstre " + blue + ", XP gagnee au kill " + (g.xp - before) + ", multiplicateur d'XP " + g.xpMul);
             System.exit(0);
         }
         if (mode.equals("multi")) {

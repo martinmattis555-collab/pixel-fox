@@ -21,7 +21,7 @@ final class Mp {
         final java.util.ArrayList<Game.Zone> zones = new java.util.ArrayList<Game.Zone>();
         // ce qui tourne autour de lui : niveau des rochers et leur eveil, etoiles et leur eveil, bouclier, tempete, zone
         int rockLv, rockEvo, star, starEvo;
-        boolean shield, blizzard, extraRock;
+        boolean shield, blizzard, extraRock, ice;
         float area = 1f;
         float fxAge = 9f;
         byte[] fx;
@@ -172,8 +172,8 @@ final class Mp {
         }
         fxb.put(at, (byte) nl);
         // effets autour du mage
-        fxb.put((byte) g.sp[Data.S_BOULDER]).put((byte) g.rockEvo).put((byte) g.star).put((byte) g.starEvo)
-                .put((byte) ((g.sp[Data.S_SHIELD] > 0 && g.shieldUp ? 1 : 0) | (g.sp[Data.F_BLIZZARD] > 0 ? 2 : 0) | (g.projBonus > 0 ? 4 : 0)))
+        fxb.put((byte) g.rockLv()).put((byte) g.rockEvo).put((byte) g.star).put((byte) g.starEvo)
+                .put((byte) ((g.sp[Data.S_SHIELD] > 0 && g.shieldUp ? 1 : 0) | (g.sp[Data.F_BLIZZARD] > 0 ? 2 : 0) | (g.projBonus > 0 ? 4 : 0) | (g.sp[Data.F_AVALANCHE] > 0 ? 8 : 0)))
                 .put((byte) Math.max(0, Math.min(255, (int) (g.areaMul * 40))));
         return fxb.position();
     }
@@ -227,6 +227,7 @@ final class Mp {
             m.shield = (f & 1) != 0;
             m.blizzard = (f & 2) != 0;
             m.extraRock = (f & 4) != 0;
+            m.ice = (f & 8) != 0;
             m.area = Math.max(0.5f, Math.min(4f, (in.get() & 255) / 40f));
         }
         m.fxAge = 0;

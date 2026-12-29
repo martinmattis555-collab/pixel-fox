@@ -122,3 +122,10 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Artefacts d'élément +20 % (au lieu de +35 %), Couronne du néant +25 % / +15 %, Pendule −12 %.
 - Multijoueur : ce qui tourne autour de chaque joueur (rochers, étoiles, bouclier, tempête) est envoyé aux autres
   (réglage « Effets des coéquipiers »).
+
+## Sorts de fusion (2.29)
+
+- Chaque fusion a maintenant son propre spectacle : colonne de lave et bombes (Éruption), tempête d'éclats de glace en orbite (Tempête glaciale), disque en spirale qui éclate à la fin (Trou noir), colonne dorée avec sceau et éclairs (Jugement céleste), lances de feu et d'éclair qui explosent en chaînes (Lance plasma), blocs de glace lumineux qui tirent des salves (Avalanche).
+- Lance plasma et Avalanche fonctionnent seules : elles ne dépendent plus des deux sorts consommés par la fusion.
+- Écran de niveau : la rangée « FUSION PRÊTE » est un bandeau doré animé, avec les deux sorts qui tournent autour de la fusion.
+- Chaque monstre tué donne tout de suite la moitié de l'XP d'un cristal bleu, même s'il ne laisse pas de cristal.

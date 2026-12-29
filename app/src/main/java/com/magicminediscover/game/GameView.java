@@ -1750,7 +1750,7 @@ public class GameView extends View {
             fusionCard();
             return;
         }
-        float head = 210, gap = 26, foot = g.nFusion > 0 ? 196 : 90, ch = 196;
+        float head = 210, gap = 26, foot = g.nFusion > 0 ? 232 : 90, ch = 196;
         // 80 unites restent libres en bas pour le bouton des fusions
         if (head + n * (ch + gap) + foot > VH - 104) {
             head = 168;
@@ -1862,21 +1862,47 @@ public class GameView extends View {
             y += ch + gap;
         }
         if (g.nFusion > 0) {
-            // petite rangee doree : les fusions pretes ; on en touche une pour la voir puis la prendre
+            // rangee des fusions : bandeau dore qui pulse, eclat qui le balaie, et pour chaque fusion ses deux sorts qui tournent autour d'elle
             ui.enter(n);
-            ui.panel(40, y, 640, 96, Ui.GOLD);
-            ui.text("Fusion prête", 62, y + 60, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
-            for (int k = 0; k < g.nFusion; k++) {
-                float x = 668 - (g.nFusion - k) * 92;
-                ui.blot(x + 42, y + 48, 84, Ui.INK);
-                ui.icon("sp" + Data.FUSION[g.fusion[k]][0], x + 42, y + 48, 66 + 4 * (float) Math.sin(time * 5 + k), Ui.GOLD);
-                if (ui.hit(x, y, 88, 96)) {
+            float rh = 132, beat = 0.5f + 0.5f * (float) Math.sin(time * 4);
+            ui.stroke(26, y - 8, 668, rh + 16, Pal.alpha(Ui.GOLD, 0.18f + 0.14f * beat));
+            ui.panel(40, y, 640, rh, Ui.GOLD);
+            float sweep = (time * 0.55f) % 1.4f;
+            if (sweep < 1f) ui.stroke(50 + sweep * 520, y + 10, 110, rh - 20, 0x24FFFFFF);
+            ui.textO("FUSION PRÊTE", 64, y + 62, ui.fit("FUSION PRÊTE", 44, 330, Ui.TITLE), Ui.GOLD, Ui.LEFT, Ui.TITLE);
+            ui.text("Touche pour fusionner", 64, y + 98, 23, Ui.PALE, Ui.LEFT, Ui.BODY);
+            for (int k = 0; k < 4; k++) ui.icon(as.star, 70 + k * 84 + 10 * (float) Math.sin(time * 2 + k), y + 18 + 6 * (float) Math.cos(time * 3 + k * 2), 12 + 6 * (float) Math.sin(time * 5 + k), Ui.GOLD);
+            int shown = Math.min(g.nFusion, 2);
+            for (int k = 0; k < shown; k++) {
+                int[] f = Data.FUSION[g.fusion[k]];
+                float cx = 680 - (shown - k) * 150 + 62, cy = y + rh / 2;
+                for (int j = 1; j <= 2; j++) {
+                    double a = time * 2.2 + j * Math.PI;
+                    float px = cx + (float) Math.cos(a) * 58, py = cy + (float) Math.sin(a) * 40;
+                    int ec = Data.ELEM_COL[Data.SPELL_ELEM[f[j]]];
+                    for (int q = 0; q < 3; q++) {
+                        float fl = (time * 1.4f + q / 3f) % 1f;
+                        ui.circle(px + (cx - px) * fl, py + (cy - py) * fl, 4, Pal.alpha(ec, 0.9f - 0.6f * fl));
+                    }
+                    ui.blot(px, py, 46, Ui.INK);
+                    ui.icon("sp" + f[j], px, py, 28, ec);
+                }
+                ui.blot(cx, cy, 120 + 10 * beat, Pal.alpha(Ui.GOLD, 0.4f));
+                ui.blot(cx, cy, 96, Ui.INK);
+                ui.circle(cx, cy, 39, Ui.GOLD);
+                ui.circle(cx, cy, 34, 0xFF15181C);
+                ui.icon("sp" + f[0], cx, cy, 54 + 5 * beat, Ui.GOLD);
+                if (g.nFusion > 1 && ui.hit(cx - 75, y, 150, rh)) {
                     fuseSel = k;
                     stateT = time;
                 }
             }
+            if (g.nFusion == 1 && ui.hit(40, y, 640, rh)) {
+                fuseSel = 0;
+                stateT = time;
+            }
             ui.leave();
-            y += 106;
+            y += rh + 10;
         }
         ui.enter(n);
         boolean re = g.rerolls > 0;
