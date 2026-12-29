@@ -3107,6 +3107,11 @@ final class Game {
 
     void update(float dt) {
         if (state != RUN) return;
+        if (sandbox) {
+            // partie d'essai : on ne gagne rien, les compteurs de pieces et de gemmes restent a zero
+            runCoins = 0;
+            runGems = 0;
+        }
         if (arena == 0 || arena == 4) time += dt;
         if (arena != 0) updateArena(dt);
         if (mp == null && !sandbox && time >= Data.CLASSIC && !cleared) {

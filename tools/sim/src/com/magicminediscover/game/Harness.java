@@ -1066,7 +1066,6 @@ public class Harness {
             // bac a sable : code d'acces (donne en argument, jamais ecrit ici), panneau, outils, et rien d'enregistre
             String good = a.length > 3 ? a[3] : "";
             Game g = v.g;
-            v.sv.sandbox = false;
             v.sv.coins = 1234; v.sv.gems = 56; v.sv.realm = 0;
             v.sv.save();
             String before = v.sv.coins + "/" + v.sv.gems + "/" + v.sv.totalKills + "/" + v.sv.runs + "/" + v.sv.realmsOpen + "/" + v.sv.relics + "/" + java.util.Arrays.toString(v.sv.best) + java.util.Arrays.toString(v.sv.clsXp) + java.util.Arrays.toString(v.sv.seen) + java.util.Arrays.toString(v.sv.bossKills) + "/" + v.sv.run + "/" + v.sv.potions;
@@ -1086,9 +1085,25 @@ public class Harness {
                 }
                 if (tries[q].length() < 6) tap(105 + 2 * 170 + 85, y0 + 3 * 104 + 52);
                 for (int i = 0; i < 4; i++) frame(0.05f);
-                System.out.println("essai " + (q + 1) + " (" + (q == 2 ? "bon code" : q == 0 ? "mauvais code" : "code incomplet valide") + ") : bac a sable ouvert = " + v.sv.sandbox);
+                System.out.println("essai " + (q + 1) + " (" + (q == 2 ? "bon code" : q == 0 ? "mauvais code" : "code incomplet valide") + ") : bac a sable ouvert = " + v.sandboxUnlocked());
             }
             for (int i = 0; i < 10; i++) frame(0.05f);
+            // on quitte le jeu puis on revient : le code est redemande
+            v.onAppPause();
+            v.onAppResume();
+            System.out.println("apres avoir quitte le jeu : bac a sable ouvert = " + v.sandboxUnlocked());
+            tap(360, rowY);
+            for (int i = 0; i < 8; i++) frame(0.05f);
+            System.out.println("appui sur la ligne : partie d'essai lancee = " + (v.screen == GameView.PLAY) + " (le pave du code revient)");
+            for (int i = 0; i < good.length(); i++) {
+                int d = good.charAt(i) - '0', k = d == 0 ? 10 : d - 1;
+                tap(105 + (k % 3) * 170 + 85, y0 + (k / 3) * 104 + 52);
+            }
+            for (int i = 0; i < 10; i++) frame(0.05f);
+            System.out.println("code retape : bac a sable ouvert = " + v.sandboxUnlocked());
+            // une nouvelle ouverture du jeu (nouvelle vue, meme sauvegarde) demande aussi le code
+            GameView fresh = new GameView(new Context());
+            System.out.println("jeu relance : bac a sable ouvert = " + fresh.sandboxUnlocked());
             tap(360, rowY);
             for (int i = 0; i < 14; i++) frame(0.05f);
             System.out.println("lancement : ecran de jeu " + (v.screen == GameView.PLAY) + ", partie d'essai " + g.sandbox + ", en pause " + v.paused + ", invincible " + g.sbGod);
@@ -1144,6 +1159,8 @@ public class Harness {
                 hpMin = Math.min(hpMin, g.hp);
                 if (i == 500) { frame(0.001f); shot("sb_jeu"); }
             }
+            g.picks.clear();
+            System.out.println("compteurs pendant la partie d'essai : pieces " + g.runCoins + ", gemmes " + g.runGems);
             System.out.println("15 s de jeu, monstres coupes : monstres " + e0 + " -> " + g.enemies.size() + " (aucun nouveau), vie minimale " + (int) hpMin + "/" + (int) g.maxHp);
             g.sbBoss();
             for (int i = 0; i < 120; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }

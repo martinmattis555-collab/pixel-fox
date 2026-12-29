@@ -151,6 +151,6 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 
 ## Bac à sable (2.37)
 
-- Paramètres → « Bac à sable » : un code d'accès à six chiffres l'ouvre une fois pour toutes sur l'appareil (le code n'est pas écrit dans le dépôt : seule son empreinte SHA-256 y figure).
+- Paramètres → « Bac à sable » : un code d'accès à six chiffres l'ouvre. Il est redemandé chaque fois qu'on a quitté le jeu (le code n'est pas écrit dans le dépôt : seule son empreinte SHA-256 y figure).
 - Partie d'essai dans le dernier royaume joué, avec un panneau pour régler à la main chaque sort, pouvoir, éveil, fusion et passif, et des outils : invincibilité, monstres coupés, cibles d'entraînement, boss, niveau, temps, coffre.
-- Rien n'y est gagné ni enregistré : ni pièces, ni gemmes, ni record, ni royaume, ni relique, ni bestiaire.
+- Rien n'y est gagné ni enregistré : ni pièces, ni gemmes, ni record, ni royaume, ni relique, ni bestiaire. Les compteurs de pièces et de gemmes restent à zéro pendant la partie d'essai.

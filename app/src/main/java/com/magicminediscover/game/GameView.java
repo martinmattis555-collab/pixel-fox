@@ -71,6 +71,8 @@ public class GameView extends View {
     private boolean typing;
     /** Bac a sable : saisie du code d'acces, panneau ouvert en jeu, onglet du panneau. */
     private boolean codeEntry, sandboxOpen;
+    /** Code d'acces saisi : vrai seulement en memoire, jusqu'a ce qu'on quitte le jeu. Jamais enregistre. */
+    private boolean sandboxOk;
     private String code = "";
     private int sbTab;
     /** Empreinte du code d'acces : le code lui-meme n'est ecrit nulle part dans le jeu. */
@@ -122,6 +124,10 @@ public class GameView extends View {
     }
 
     void onAppPause() {
+        // on quitte le jeu : le bac a sable se referme, il faudra retaper le code (une partie d'essai en cours reste jouable)
+        sandboxOk = false;
+        codeEntry = false;
+        code = "";
         runSaveT = 0;
         saveRun();
         if (screen == PLAY && g.state == Game.RUN) paused = true;
@@ -1458,8 +1464,8 @@ public class GameView extends View {
             Lang.set(sv.lang);
         }
         y += 98;
-        if (toggle(9, "Bac à sable", sv.sandbox ? "Lancer" : "Code", y)) {
-            if (sv.sandbox) {
+        if (toggle(9, "Bac à sable", sandboxOk ? "Lancer" : "Code", y)) {
+            if (sandboxOk) {
                 // partie d'essai dans le dernier royaume joue : rien n'y est gagne ni enregistre
                 g.startSandbox(Math.max(0, Math.min(Data.N_REALM - 1, sv.realm)));
                 go(PLAY);
@@ -1540,8 +1546,7 @@ public class GameView extends View {
         }
         if (k == -2 || code.length() == 6) {
             if (CODE_HASH.equals(codeHash(code))) {
-                sv.sandbox = true;
-                sv.save();
+                sandboxOk = true;
                 codeEntry = false;
                 say("Bac à sable ouvert");
                 au.play(Audio.LEGEND, 0.6f);
@@ -2331,6 +2336,10 @@ public class GameView extends View {
     private float fuseFxT = -9;
     private int fuseFxId, bookTab;
 
+    boolean sandboxUnlocked() {
+        return sandboxOk;
+    }
+
     int bookTabForTest() {
         return fusionBook ? bookTab : -1;
     }
@@ -2722,6 +2731,13 @@ public class GameView extends View {
             return;
         }
         if (ui.button("Rejouer", 90, y + 682, 250, 84, Ui.BTN, 44)) {
+            if (g.sandbox && !sandboxOk) {
+                // le jeu a ete quitte entre-temps : il faut retaper le code avant une nouvelle partie d'essai
+                go(OPTS);
+                codeEntry = true;
+                code = "";
+                return;
+            }
             if (g.sandbox) {
                 // on repart dans une nouvelle partie d'essai, panneau ouvert
                 g.startSandbox(g.realm);
