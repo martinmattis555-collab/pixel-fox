@@ -148,3 +148,9 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Éclat fulgurant refait : un éclat de lumière qui file dans la direction où marche le mage.
 - Étoiles gardiennes : petits éclats fixes autour du mage.
 - Le message « Royaume purifié » n'existe plus (un royaume se termine en tenant 12:00).
+
+## Bac à sable (2.37)
+
+- Paramètres → « Bac à sable » : un code d'accès à six chiffres l'ouvre une fois pour toutes sur l'appareil (le code n'est pas écrit dans le dépôt : seule son empreinte SHA-256 y figure).
+- Partie d'essai dans le dernier royaume joué, avec un panneau pour régler à la main chaque sort, pouvoir, éveil, fusion et passif, et des outils : invincibilité, monstres coupés, cibles d'entraînement, boss, niveau, temps, coffre.
+- Rien n'y est gagné ni enregistré : ni pièces, ni gemmes, ni record, ni royaume, ni relique, ni bestiaire.

@@ -69,6 +69,12 @@ public class GameView extends View {
     /** Adresse du serveur (remplacee pendant les essais). */
     String lobbyUrl = Lobby.URL;
     private boolean typing;
+    /** Bac a sable : saisie du code d'acces, panneau ouvert en jeu, onglet du panneau. */
+    private boolean codeEntry, sandboxOpen;
+    private String code = "";
+    private int sbTab;
+    /** Empreinte du code d'acces : le code lui-meme n'est ecrit nulle part dans le jeu. */
+    private static final String CODE_HASH = "41fca9233fafa9693bbcad634618ee6dd3856cbceb598aa9ee95bb4a6d3bebf9";
     private String typed = "";
     private final int[] numV = {-1, -1, -1};
     private final String[] numS = {"", "", ""};
@@ -138,9 +144,12 @@ public class GameView extends View {
         if (screen == HOME) return false;
         if (screen == PLAY) {
             if (g.state == Game.DEAD) go(HOME);
+            else if (g.state == Game.RUN && sandboxOpen) sandboxOpen = false;
             else if (g.state == Game.RUN) paused = !paused;
         } else if (pickSlot >= 0) {
             pickSlot = -1;
+        } else if (codeEntry) {
+            codeEntry = false;
         } else if (screen == CHARS && relicView) {
             relicView = false;
             scroll = 0;
@@ -200,6 +209,8 @@ public class GameView extends View {
         pickSlot = -1;
         confirmReset = false;
         paused = false;
+        codeEntry = false;
+        sandboxOpen = false;
         screenT = time;
         toastT = 0;
         au.music(s == PLAY ? 1 : 0);
@@ -208,7 +219,7 @@ public class GameView extends View {
     /** Garde la partie solo en cours pour pouvoir la reprendre si le jeu se ferme. */
     void saveRun() {
         runSaveT = 5f;
-        if (screen != PLAY || g.mp != null || g.state == Game.DEAD || g.time < 5) return;
+        if (screen != PLAY || g.mp != null || g.sandbox || g.state == Game.DEAD || g.time < 5) return;
         sv.run = g.snapshot();
         sv.save();
     }
@@ -243,6 +254,10 @@ public class GameView extends View {
             if (playing) {
                 if (x > VW - 120 && y < 140) {
                     paused = true;
+                    au.play(Audio.CLICK, 0.6f);
+                } else if (g.sandbox && x < 176 && y > 226 && y < 296) {
+                    paused = true;
+                    sandboxOpen = true;
                     au.play(Audio.CLICK, 0.6f);
                 } else {
                     joyOn = true;
@@ -1410,6 +1425,10 @@ public class GameView extends View {
 
     private void opts() {
         header("Paramètres");
+        if (codeEntry) {
+            codePad();
+            return;
+        }
         ui.scrollBegin(134, VH - 134, VW, scroll);
         float y = 150;
         int was = sv.soundVol;
@@ -1437,6 +1456,19 @@ public class GameView extends View {
         if (toggle(6, "Langue", Lang.RAW + Lang.NAME[sv.lang], y)) {
             sv.lang = 1 - sv.lang;
             Lang.set(sv.lang);
+        }
+        y += 98;
+        if (toggle(9, "Bac à sable", sv.sandbox ? "Lancer" : "Code", y)) {
+            if (sv.sandbox) {
+                // partie d'essai dans le dernier royaume joue : rien n'y est gagne ni enregistre
+                g.startSandbox(Math.max(0, Math.min(Data.N_REALM - 1, sv.realm)));
+                go(PLAY);
+                paused = true;
+                sandboxOpen = true;
+                return;
+            }
+            codeEntry = true;
+            code = "";
         }
         y += 98;
         if (ui.clicked) {
@@ -1470,6 +1502,12 @@ public class GameView extends View {
 
     /** Touche du clavier de l'ordinateur pendant la saisie du pseudo (version PC). Renvoie vrai si elle a servi. */
     boolean typeKey(char ch) {
+        if (codeEntry) {
+            if (ch == '\b') codeKey(-1);
+            else if (ch == '\n') codeKey(-2);
+            else if (ch >= '0' && ch <= '9') codeKey(ch - '0');
+            return true;
+        }
         if (!typing) return false;
         if (ch == '\b') {
             if (typed.length() > 0) typed = typed.substring(0, typed.length() - 1);
@@ -1479,6 +1517,217 @@ public class GameView extends View {
             typed += ch;
         }
         return true;
+    }
+
+    /** Empreinte SHA-256 d'un code saisi, pour le comparer sans jamais ecrire le bon code dans le jeu. */
+    private static String codeHash(String c) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(("MagicMineDiscover/bac-a-sable/" + c).getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Une touche du pave du code : chiffre 0 a 9, -1 effacer, -2 valider. */
+    private void codeKey(int k) {
+        if (k == -1) {
+            if (code.length() > 0) code = code.substring(0, code.length() - 1);
+        } else if (k >= 0 && code.length() < 6) {
+            code += (char) ('0' + k);
+        }
+        if (k == -2 || code.length() == 6) {
+            if (CODE_HASH.equals(codeHash(code))) {
+                sv.sandbox = true;
+                sv.save();
+                codeEntry = false;
+                say("Bac à sable ouvert");
+                au.play(Audio.LEGEND, 0.6f);
+            } else {
+                say("Code incorrect");
+                au.play(Audio.ERROR);
+            }
+            code = "";
+        }
+    }
+
+    /** Pave de chiffres pour le code d'acces du bac a sable. */
+    private void codePad() {
+        ui.text("Bac à sable", VW / 2, 210, 56, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text("Entre le code d'accès à six chiffres.", VW / 2, 256, 26, Ui.PALE, Ui.CENTER, Ui.BODY);
+        for (int i = 0; i < 6; i++) {
+            float x = 135 + i * 78;
+            if (i < code.length()) ui.panel(x, 292, 64, 80, Ui.GOLD);
+            else ui.panel(x, 292, 64, 80);
+            if (i < code.length()) ui.circle(x + 32, 332, 12, Ui.GOLD);
+        }
+        float y0 = Math.max(410, VH - 640), kw = 170, kh = 104;
+        for (int k = 0; k < 12; k++) {
+            float x = (VW - 3 * kw) / 2 + (k % 3) * kw, y = y0 + (k / 3) * kh;
+            int key = k < 9 ? k + 1 : k == 9 ? -1 : k == 10 ? 0 : -2;
+            ui.panel(x + 5, y + 5, kw - 10, kh - 10);
+            if (key >= 0) ui.text("" + Lang.RAW + key, x + kw / 2, y + 70, 52, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            else ui.text(key == -1 ? "Effacer" : "Valider", x + kw / 2, y + 64, 30, key == -1 ? Ui.RED : Ui.TEAL, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(x, y, kw, kh)) codeKey(key);
+        }
+        if (ui.dark("Annuler", 210, y0 + 4 * kh + 16, 300, 72, Ui.WHITE, 34)) codeEntry = false;
+    }
+
+    // ------------------------------------------------------------------ bac a sable
+
+    private static final String[] SB_TAB = {"Sorts", "Pouvoirs", "Fusions", "Passifs", "Outils"};
+
+    /** Petit bouton carre du panneau (signe - ou +). */
+    private boolean sbKey(String sign, float x, float y, float w, float h, int col) {
+        ui.panel(x, y, w, h);
+        ui.text(Lang.RAW + sign, x + w / 2, y + h / 2 + 13, 38, col, Ui.CENTER, Ui.TITLE);
+        return ui.hit(x, y, w, h);
+    }
+
+    /** Case d'un sort ou d'un passif : icone, nom, niveau, boutons - et +. Renvoie le nouveau niveau. */
+    private int sbCell(float x, float y, float w, float h, Bitmap ico, int col, String name, int lv, int max) {
+        if (lv > 0) ui.panel(x, y, w, h, lv >= max ? Ui.GOLD : Ui.TEAL);
+        else ui.panel(x, y, w, h);
+        ui.icon(ico, x + 36, y + h / 2, Math.min(52, h - 20), lv > 0 ? col : Ui.GREY);
+        ui.text(name, x + 68, y + h / 2 - 4, ui.fit(name, 22, w - 196, Ui.BODY), lv > 0 ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.BODY);
+        ui.text(lv + "/" + max, x + 68, y + h / 2 + 24, 22, lv >= max ? Ui.GOLD : lv > 0 ? Ui.TEAL : Ui.GREY, Ui.LEFT, Ui.TITLE);
+        float bw = 58, bh = Math.min(64, h - 14), by = y + (h - bh) / 2;
+        if (sbKey("-", x + w - 2 * bw - 12, by, bw, bh, Ui.RED)) return Math.max(0, lv - 1);
+        if (sbKey("+", x + w - bw - 6, by, bw, bh, Ui.TEAL)) return Math.min(max, lv + 1);
+        // un appui sur le nom : tout de suite au maximum, ou retour a zero
+        if (ui.hit(x, y, w - 2 * bw - 14, h)) return lv >= max ? 0 : max;
+        return lv;
+    }
+
+    /** Panneau du bac a sable : chaque sort, pouvoir, eveil, fusion et passif se regle a la main ; le monde est en pause. */
+    private void sandbox() {
+        ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.93f));
+        float y = Math.max(10, (VH - 1250) / 2);
+        ui.textO("Bac à sable", VW / 2, y + 58, 58, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text("Partie d'essai : rien n'est gagné ni enregistré.", VW / 2, y + 92, 22, Ui.GREY, Ui.CENTER, Ui.BODY);
+        for (int i = 0; i < SB_TAB.length; i++) {
+            float x = 14 + i * 139;
+            boolean on = i == sbTab;
+            if (on) ui.panel(x, y + 108, 134, 58, Ui.GOLD);
+            else ui.panel(x, y + 108, 134, 58);
+            ui.text(SB_TAB[i], x + 67, y + 147, ui.fit(SB_TAB[i], 27, 122, Ui.TITLE), on ? Ui.GOLD : Ui.PALE, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(x, y + 106, 134, 62)) sbTab = i;
+        }
+        float top = y + 180, room = VH - 104 - top;
+        if (sbTab == 0) {
+            // les seize sorts de base, sur deux colonnes
+            float h = Math.min(104, room / 8);
+            for (int i = 0; i < Data.N_BASE; i++) {
+                float cx = 14 + (i % 2) * 348, cy = top + (i / 2) * h;
+                int lv = sbCell(cx, cy, 344, h - 6, icSp[i], Data.ELEM_COL[Data.SPELL_ELEM[i]], Data.SPELL[i], g.sp[i], Data.SPELL_MAX);
+                if (lv != g.sp[i]) g.sbSpell(i, lv);
+            }
+        } else if (sbTab == 1) {
+            // les cinq pouvoirs a eveil : niveau, eveil au choix, puis les fusions de cet eveil
+            float h = Math.min(190, room / 5);
+            for (int p = 0; p < 5; p++) {
+                float py = top + p * h;
+                int lv = g.powerLv(p), evo = g.evoOf(p), ec = Data.ELEM_COL[Data.POWER_ELEM[p]];
+                if (lv > 0) ui.panel(14, py, 692, h - 6, g.xf[p] > 0 ? Ui.GOLD : Ui.TEAL);
+                else ui.panel(14, py, 692, h - 6);
+                ui.icon(Data.POWER_ICO[p], 50, py + 34, 46, lv > 0 ? ec : Ui.GREY);
+                ui.text(Data.POWER[p], 84, py + 42, ui.fit(Data.POWER[p], 27, 330, Ui.TITLE), lv > 0 ? Ui.WHITE : Ui.GREY, Ui.LEFT, Ui.TITLE);
+                ui.text(lv + "/" + Data.STAR_MAX, 520, py + 42, 26, lv >= Data.STAR_MAX ? Ui.GOLD : lv > 0 ? Ui.TEAL : Ui.GREY, Ui.RIGHT, Ui.TITLE);
+                if (sbKey("-", 534, py + 8, 80, 50, Ui.RED)) g.sbPower(p, lv - 1);
+                if (sbKey("+", 620, py + 8, 80, 50, Ui.TEAL)) g.sbPower(p, lv + 1);
+                float ch = Math.min(52, (h - 76) / 2);
+                for (int k = 0; k < 3; k++) {
+                    float x = 22 + k * 228;
+                    boolean on = evo == k + 1;
+                    if (on) ui.panel(x, py + 64, 222, ch, Data.EVO_COL[k]);
+                    else ui.panel(x, py + 64, 222, ch);
+                    String en = Data.EVO[p][k];
+                    ui.text(en, x + 111, py + 64 + ch / 2 + 9, ui.fit(en, 23, 206, Ui.BODY), on ? Data.EVO_COL[k] : Ui.GREY, Ui.CENTER, Ui.BODY);
+                    if (ui.hit(x, py + 62, 222, ch + 2)) g.sbEvo(p, on ? 0 : k + 1);
+                }
+                // fusions de l'eveil choisi : un appui pose ou retire la fusion
+                if (evo == 0) {
+                    ui.text("Choisis un éveil pour voir ses fusions.", 360, py + 68 + ch + ch / 2 + 8, 21, Ui.DIM, Ui.CENTER, Ui.BODY);
+                } else {
+                    int n = 0;
+                    for (int[] x : Data.XFUSION) if (x[0] == p && x[1] == evo) n++;
+                    float fw = 684f / Math.max(2, n), fx = 22;
+                    for (int k = 0; k < Data.XFUSION.length; k++) {
+                        int[] x = Data.XFUSION[k];
+                        if (x[0] != p || x[1] != evo) continue;
+                        boolean on = g.xf[p] == k + 1;
+                        if (on) ui.panel(fx, py + 68 + ch, fw - 6, ch, Ui.GOLD);
+                        else ui.panel(fx, py + 68 + ch, fw - 6, ch);
+                        String fn = Lang.tr("Fusion :") + " " + Lang.tr(Data.XFUSION_NAME[k]);
+                        ui.text(Lang.RAW + fn, fx + (fw - 6) / 2, py + 68 + ch + ch / 2 + 9, ui.fit(Lang.RAW + fn, 22, fw - 24, Ui.BODY), on ? Ui.GOLD : Ui.PALE, Ui.CENTER, Ui.BODY);
+                        if (ui.hit(fx, py + 66 + ch, fw - 6, ch + 2)) g.sbXf(k);
+                        fx += fw;
+                    }
+                }
+            }
+        } else if (sbTab == 2) {
+            // les six fusions de deux sorts : un appui les donne ou les retire
+            float h = Math.min(120, room / Data.FUSION.length);
+            for (int k = 0; k < Data.FUSION.length; k++) {
+                int[] f = Data.FUSION[k];
+                float fy = top + k * h;
+                boolean on = g.sp[f[0]] > 0;
+                if (on) ui.panel(14, fy, 692, h - 8, Ui.GOLD);
+                else ui.panel(14, fy, 692, h - 8);
+                ui.icon(icSp[f[0]], 64, fy + (h - 8) / 2, Math.min(72, h - 34), on ? Ui.GOLD : Ui.GREY);
+                ui.text(Data.SPELL[f[0]], 116, fy + (h - 8) / 2 - 2, ui.fit(Data.SPELL[f[0]], 32, 400, Ui.TITLE), on ? Ui.GOLD : Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                String par = Lang.tr(Data.SPELL[f[1]]) + " + " + Lang.tr(Data.SPELL[f[2]]);
+                ui.text(Lang.RAW + par, 116, fy + (h - 8) / 2 + 28, ui.fit(Lang.RAW + par, 21, 400, Ui.BODY), Ui.GREY, Ui.LEFT, Ui.BODY);
+                ui.text(on ? "Oui" : "Non", 680, fy + (h - 8) / 2 + 10, 32, on ? Ui.TEAL : Ui.RED, Ui.RIGHT, Ui.TITLE);
+                if (ui.hit(14, fy, 692, h - 8)) g.sbSpell(f[0], on ? 0 : 1);
+            }
+        } else if (sbTab == 3) {
+            float h = Math.min(110, room / 4);
+            for (int i = 0; i < Data.N_PASSIVE; i++) {
+                float cx = 14 + (i % 2) * 348, cy = top + (i / 2) * h;
+                int lv = sbCell(cx, cy, 344, h - 6, icPa[i], Ui.WHITE, Data.PASSIVE[i], g.pas[i], Data.MAX_LV);
+                if (lv != g.pas[i]) g.sbPassive(i, lv);
+            }
+            ui.wrap("Les artefacts se gagnent avec le bouton « Coffre d'artefact » de l'onglet Outils.", 30, top + 4 * h + 40, 660, 23, Ui.GREY, Ui.BLUE, Ui.BODY);
+        } else {
+            float h = Math.min(84, room / 10);
+            String[] lab = {"Invincible", "Monstres", "Cibles d'entraînement", "Vider l'écran", "Faire venir le boss", "Niveau +1", "Temps +1 min", "Coffre d'artefact", "Tout au niveau max", "Tout enlever"};
+            for (int i = 0; i < lab.length; i++) {
+                float ty = top + i * h;
+                String val = i == 0 ? (g.sbGod ? "Oui" : "Non") : i == 1 ? (g.sbNoSpawn ? "Non" : "Oui") : i == 6 ? Lang.RAW + Data.clock((int) g.time) : "";
+                ui.panel(14, ty, 692, h - 8);
+                ui.text(lab[i], 40, ty + (h - 8) / 2 + 11, 30, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+                ui.text(val, 680, ty + (h - 8) / 2 + 11, 30, val.equals("Non") ? Ui.RED : Ui.TEAL, Ui.RIGHT, Ui.TITLE);
+                if (!ui.hit(14, ty, 692, h - 8)) continue;
+                if (i == 0) g.sbGod = !g.sbGod;
+                else if (i == 1) g.sbNoSpawn = !g.sbNoSpawn;
+                else if (i == 2) g.sbDummies();
+                else if (i == 3) g.sbClear();
+                else if (i == 4) g.sbBoss();
+                else if (i == 6) g.time += 60;
+                else if (i == 8) g.sbAll(true);
+                else if (i == 9) g.sbAll(false);
+                if (i == 5 || i == 7) {
+                    // le choix de niveau ou d'artefact s'ouvre tout de suite, comme en partie
+                    if (i == 5) g.sbLevel();
+                    else g.sbChest();
+                    sandboxOpen = false;
+                    paused = false;
+                    return;
+                }
+                if (i == 2 || i == 3 || i == 4) say(i == 2 ? "Cibles posées" : i == 3 ? "Écran vidé" : "Le boss arrive");
+            }
+        }
+        if (ui.button("Jouer", 150, VH - 92, 300, 76, Ui.BTN, 42)) {
+            sandboxOpen = false;
+            paused = false;
+        }
+        if (ui.dark("Quitter", 480, VH - 88, 210, 68, Ui.RED, 32)) {
+            g.finish();
+            go(HOME);
+        }
     }
 
     private void endTyping() {
@@ -1714,6 +1963,7 @@ public class GameView extends View {
         else if (g.state == Game.CHEST) chest();
         else if (g.state == Game.EVOLVE) evolve();
         else if (g.state == Game.DEAD) over();
+        else if (paused && g.sandbox && sandboxOpen) sandbox();
         else if (paused) pause();
     }
 
@@ -1755,6 +2005,10 @@ public class GameView extends View {
         ui.textO(num(0, g.runCoins), 62, 144, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         ui.icon(icSkull, 38, 174, 34, Ui.PALE);
         ui.textO(num(1, g.kills), 62, 186, 32, Ui.PALE, Ui.LEFT, Ui.TITLE);
+        if (g.sandbox) {
+            ui.panel(14, 232, 160, 58, Ui.GOLD);
+            ui.text("Bac à sable", 94, 270, ui.fit("Bac à sable", 25, 140, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        }
         ui.icon(g.night > 0.5f ? icMoon : icSun, VW - 54, 136, 44, g.night > 0.5f ? Ui.BLUE : Ui.GOLD);
         if (sv.potions + g.revives > 0) {
             ui.icon(icPotion, VW - 54, 188, 42, Ui.RED);
@@ -2077,6 +2331,10 @@ public class GameView extends View {
     private float fuseFxT = -9;
     private int fuseFxId, bookTab;
 
+    int bookTabForTest() {
+        return fusionBook ? bookTab : -1;
+    }
+
     private String fuName(int id) {
         return id >= 100 ? Data.XFUSION_NAME[id - 100] : Data.SPELL[Data.FUSION[id][0]];
     }
@@ -2337,6 +2595,11 @@ public class GameView extends View {
         ui.fill(0, 0, VW, VH, Pal.alpha(Ui.INK, 0.72f));
         float u = Math.min(1f, (VH - 104) / 920f);
         float y = (VH - 80) / 2 - 460 * u;
+        if (g.sandbox && ui.dark("Bac à sable", 24, VH - 78, 168, 60, Ui.GOLD, 26)) {
+            sandboxOpen = true;
+            stateT = time;
+            return;
+        }
         if (ui.dark("Voir les fusions", 200, VH - 78, 320, 60, Ui.GOLD, 30)) {
             fusionBook = true;
             stateT = time;
@@ -2459,6 +2722,14 @@ public class GameView extends View {
             return;
         }
         if (ui.button("Rejouer", 90, y + 682, 250, 84, Ui.BTN, 44)) {
+            if (g.sandbox) {
+                // on repart dans une nouvelle partie d'essai, panneau ouvert
+                g.startSandbox(g.realm);
+                go(PLAY);
+                paused = true;
+                sandboxOpen = true;
+                return;
+            }
             g.start(g.realm);
             go(PLAY);
             return;

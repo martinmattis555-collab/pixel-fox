@@ -21,6 +21,8 @@ final class Save {
     int mpDiff = 1;
     /** Multijoueur : montrer les sorts des equipiers. */
     boolean mateFx = true, mateAura = true;
+    /** Bac a sable deverrouille sur cet appareil (code d'acces deja saisi). */
+    boolean sandbox;
     /** Partie solo en cours (voir Game.snapshot), vide s'il n'y en a pas. */
     String run = "";
     /** Langue : 0 francais, 1 anglais. Au premier lancement, celle du telephone. */
@@ -77,6 +79,7 @@ final class Save {
         if (lang < 0) lang = "fr".equals(java.util.Locale.getDefault().getLanguage()) ? 0 : 1;
         mateFx = p.getInt("mateFx", 1) != 0;
         mateAura = p.getInt("mateAura", 1) != 0;
+        sandbox = p.getInt("sandbox", 0) != 0;
         run = p.getString("run", "");
         pseudo = p.getString("pseudo", "");
         mpDiff = Math.max(0, Math.min(2, p.getInt("mpDiff", 1)));
@@ -99,7 +102,7 @@ final class Save {
                 .putInt("musicVol", musicVol).putInt("soundVol", soundVol).putInt("adnBought", adnBought).putInt("stick2", stick ? 1 : 0)
                 .putInt("numbers", numbers ? 1 : 0).putInt("shake2", shake ? 1 : 0)
                 .putString("talent", str(talent)).putString("equip", str(equip)).putString("clsXp", str(clsXp))
-                .putInt("lang", lang).putInt("mateFx", mateFx ? 1 : 0).putInt("mateAura", mateAura ? 1 : 0).putString("run", run).putString("pseudo", pseudo).putInt("mpDiff", mpDiff)
+                .putInt("lang", lang).putInt("mateFx", mateFx ? 1 : 0).putInt("mateAura", mateAura ? 1 : 0).putInt("sandbox", sandbox ? 1 : 0).putString("run", run).putString("pseudo", pseudo).putInt("mpDiff", mpDiff)
                 .putString("bestT", str(best)).putString("bossKills", str(bossKills)).putString("seen", str(seen))
                 .apply();
     }

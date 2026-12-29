@@ -109,6 +109,8 @@ final class Game {
     private int starTurn;
     /** Sort en cours d'eveil (0 etoiles, 1 rayon, 2 rochers), rayon arcanique (niveau, eveil), eveil des rochers. */
     int evoWhich, ray, rayEvo, rockEvo, field, fieldEvo, slash, slashEvo, slashStack;
+    /** Bac a sable : partie d'essai ou tout se regle a la main ; rien n'y est gagne ni enregistre. */
+    boolean sandbox, sbGod, sbNoSpawn, sbCall;
     float fieldT, slashT, fieldPulse;
     float sweepA;
     private float rayT, rockT;
@@ -230,6 +232,7 @@ final class Game {
         nArt = artCount = chestQueue = 0;
         star = starEvo = starTurn = ray = rayEvo = rockEvo = 0;
         field = fieldEvo = slash = slashEvo = slashStack = 0;
+        sandbox = sbGod = sbNoSpawn = sbCall = false;
         java.util.Arrays.fill(xf, 0);
         java.util.Arrays.fill(xtok, 0);
         xq.clear();
@@ -620,7 +623,7 @@ final class Game {
     }
 
     private void hitPlayer(float dmg, int elem) {
-        if (inv > 0 || state != RUN || down) return;
+        if (inv > 0 || state != RUN || down || (sandbox && sbGod)) return;
         if (mp != null) dmg *= Mp.DIFF_DMG[diff];
         if (shieldUp) {
             shieldUp = false;
@@ -639,7 +642,7 @@ final class Game {
         au.play(Audio.HURT);
         burst(px, py - 30, 6, 60, 180, 0.35f, 14, 4, Assets.DOT, Pal.RED, false, 300, 1f);
         if (hp <= 0) {
-            if (revives > 0 || sv.potions > 0) {
+            if (revives > 0 || (sv.potions > 0 && !sandbox)) {
                 if (revives > 0) revives--;
                 else {
                     sv.potions--;
@@ -882,6 +885,11 @@ final class Game {
     private void spawning(float dt) {
         // arene : tant que le boss est la (entree et combat), aucun renfort n'arrive et aucun evenement ne se declenche
         boolean duel = arena == 1 || arena == 2;
+        if (sandbox && sbNoSpawn) {
+            // monstres coupes : seul un boss appele a la main peut encore venir
+            if (!sbCall) return;
+            spawnT = Math.max(spawnT, 0.5f);
+        }
         if (duel) spawnT = Math.max(spawnT, 0.5f);
         spawnT -= dt;
         int cap = Math.min(320, 50 + (int) (time * 0.9f));
@@ -902,6 +910,7 @@ final class Game {
         }
         if (time >= bossNext && boss == null && arena == 0) {
             bossNext += Data.BOSS_TIME;
+            sbCall = false;
             double a = rnd.nextDouble() * Math.PI * 2;
             float bd = mp == null ? 420 : 520;
             boss = spawn(Data.REALM_BOSS[realm], px + (float) Math.cos(a) * bd, py + (float) Math.sin(a) * bd, false);
@@ -1634,8 +1643,10 @@ final class Game {
     private void onKill2(Enemy e) {
         kills++;
         if (arena == 3) waveLeft -= 0.25f;
-        sv.totalKills++;
-        sv.seen[e.type]++;
+        if (!sandbox) {
+            sv.totalKills++;
+            sv.seen[e.type]++;
+        }
         float[] d = Data.EN[e.type];
         float xpv = d[4] * (e.elite ? 5 : 1) * (night > 0.5f ? 1.2f : 1f);
         // chaque monstre tue donne tout de suite la moitie d'un cristal bleu, cristal ou pas
@@ -1675,11 +1686,11 @@ final class Game {
             flashCol = 0xFFFFFFFF;
             shake = 0.7f;
             au.play(Audio.LEGEND, 1f);
-            sv.bossKills[realm]++;
+            if (!sandbox) sv.bossKills[realm]++;
             if (!bossKilled) {
                 bossKilled = true;
                 int rel = Data.REALM_RELIC[realm];
-                if (!sv.hasRelic(rel)) {
+                if (!sandbox && !sv.hasRelic(rel)) {
                     sv.relics |= 1 << rel;
                     relicFound = true;
                     say("Relique : " + Data.RELIC[rel] + " !", Pal.C[Pal.GOLD]);
@@ -1689,7 +1700,7 @@ final class Game {
             } else {
                 say("Boss vaincu !", Pal.C[Pal.GOLD]);
             }
-            sv.save();
+            if (!sandbox) sv.save();
             return;
         }
         if (e.elite) {
@@ -2564,6 +2575,134 @@ final class Game {
         au.play(Audio.LIGHT, 0.45f);
     }
 
+    // ---- bac a sable : tout se regle a la main
+    void startSandbox(int r) {
+        endless = true;
+        start(r);
+        sandbox = true;
+        sbGod = true;
+    }
+
+    /** Niveau d'un sort (0 a 7) ou d'une fusion de sorts (0 ou 1). */
+    void sbSpell(int i, int lv) {
+        sp[i] = Math.max(0, Math.min(i >= Data.N_BASE ? 1 : Data.SPELL_MAX, lv));
+        if (sp[i] == 0) cd[i] = 0;
+        if (i == Data.S_BOULDER && sp[i] < Data.SPELL_MAX) {
+            rockEvo = 0;
+            xf[2] = 0;
+        }
+        recalc();
+    }
+
+    /** Niveau d'un pouvoir a eveil (0 etoiles, 1 rayon, 2 rochers, 3 champ, 4 eclat). Sous le niveau 7, l'eveil et sa fusion tombent. */
+    void sbPower(int p, int lv) {
+        lv = Math.max(0, Math.min(Data.STAR_MAX, lv));
+        if (p == 0) star = lv;
+        else if (p == 1) ray = lv;
+        else if (p == 2) sp[Data.S_BOULDER] = lv;
+        else if (p == 3) field = lv;
+        else slash = lv;
+        if (lv < Data.STAR_MAX) {
+            sbEvoRaw(p, 0);
+            xf[p] = 0;
+        }
+        recalc();
+    }
+
+    private void sbEvoRaw(int p, int e) {
+        if (p == 0) starEvo = e;
+        else if (p == 1) rayEvo = e;
+        else if (p == 2) rockEvo = e;
+        else if (p == 3) fieldEvo = e;
+        else slashEvo = e;
+    }
+
+    /** Eveil d'un pouvoir (0 = aucun, 1 a 3) : le pouvoir passe au niveau 7 ; changer d'eveil retire la fusion. */
+    void sbEvo(int p, int e) {
+        e = Math.max(0, Math.min(3, e));
+        if (e > 0 && powerLv(p) < Data.STAR_MAX) sbPower(p, Data.STAR_MAX);
+        if (e != evoOf(p)) xf[p] = 0;
+        sbEvoRaw(p, e);
+        slashStack = 0;
+        starTurn = 0;
+    }
+
+    /** Fusion d'eveil numero k, posee ou retiree d'un appui, avec son eveil. */
+    void sbXf(int k) {
+        int[] x = Data.XFUSION[k];
+        if (xf[x[0]] == k + 1) {
+            xf[x[0]] = 0;
+            return;
+        }
+        sbEvo(x[0], x[1]);
+        xf[x[0]] = k + 1;
+        xtok[x[0]] = 4f;
+    }
+
+    void sbPassive(int i, int lv) {
+        pas[i] = Math.max(0, Math.min(Data.MAX_LV, lv));
+        recalc();
+    }
+
+    /** Tout au maximum (sans eveil ni fusion), ou tout a zero. */
+    void sbAll(boolean max) {
+        for (int i = 0; i < Data.N_SPELL; i++) {
+            sp[i] = max && i < Data.N_BASE ? Data.SPELL_MAX : 0;
+            cd[i] = 0;
+        }
+        for (int p = 0; p < 5; p++) {
+            sbPower(p, max ? Data.STAR_MAX : 0);
+            sbEvoRaw(p, 0);
+            xf[p] = 0;
+        }
+        for (int i = 0; i < Data.N_PASSIVE; i++) pas[i] = max ? Data.MAX_LV : 0;
+        zones.clear();
+        shots.clear();
+        strikes.clear();
+        flashes.clear();
+        lasers.clear();
+        recalc();
+    }
+
+    /** Retire tous les monstres (sauf le boss), sans butin. */
+    void sbClear() {
+        for (int i = enemies.size() - 1; i >= 0; i--) {
+            Enemy e = enemies.get(i);
+            if (e.boss) continue;
+            burst(e.x, e.y - e.r, 4, 60, 200, 0.3f, 16, 4, Assets.DOT, Pal.INK, false, 200, 1f);
+            removeEnemy(i);
+        }
+        eshots.clear();
+    }
+
+    /** Douze cibles immobiles et tres solides autour du mage, pour mesurer un sort a l'oeil. */
+    void sbDummies() {
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6;
+            float d = 170 + (i % 3) * 70;
+            Enemy e = spawn(Data.ROSTER[realm][0], px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d, false);
+            e.hp = e.maxHp = 500000;
+            e.spd = 0;
+            e.dmg = 0;
+        }
+    }
+
+    void sbBoss() {
+        if (boss == null && arena == 0) {
+            bossNext = time;
+            sbCall = true;
+        }
+    }
+
+    void sbLevel() {
+        pendingLv++;
+        level++;
+    }
+
+    void sbChest() {
+        openChest(2);
+    }
+
     // ---- fusions d'eveil
     int evoOf(int p) {
         return p == 0 ? starEvo : p == 1 ? rayEvo : p == 2 ? rockEvo : p == 3 ? fieldEvo : slashEvo;
@@ -2970,7 +3109,7 @@ final class Game {
         if (state != RUN) return;
         if (arena == 0 || arena == 4) time += dt;
         if (arena != 0) updateArena(dt);
-        if (mp == null && time >= Data.CLASSIC && !cleared) {
+        if (mp == null && !sandbox && time >= Data.CLASSIC && !cleared) {
             // 12 minutes tenues : le royaume suivant s'ouvre ; en classique, c'est la victoire
             cleared = true;
             if (sv.realmsOpen < Data.N_REALM && realm == sv.realmsOpen - 1) {
@@ -3068,6 +3207,15 @@ final class Game {
     /** Fin de partie : calcule et enregistre les gains. */
     void finish() {
         if (state == DEAD) return;
+        if (sandbox) {
+            // partie d'essai : aucun gain, aucun record, la sauvegarde ne change pas
+            state = DEAD;
+            earned = 0;
+            runGems = 0;
+            newRecord = false;
+            au.play(Audio.GAMEOVER, 0.9f);
+            return;
+        }
         state = DEAD;
         earned = (int) ((runCoins + time / 4f + kills / 8f) * goldMul * Data.REALM_GOLD[realm]);
         sv.coins += earned;

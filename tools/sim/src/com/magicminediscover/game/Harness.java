@@ -1049,12 +1049,131 @@ public class Harness {
             System.out.println("eveil appris par le bouton : eveil du rayon = " + g.rayEvo + " (3 attendu), etat " + g.state);
             // livre des fusions : onglet du rayon
             g.pendingLv = 1; g.state = Game.LEVELUP; g.rollChoices();
+            for (int k = 0; k < 20; k++) frame(0.05f);
             tap(360, VH - 48);
-            for (int k = 0; k < 6; k++) frame(0.05f);
+            for (int k = 0; k < 12; k++) frame(0.05f);
             shot("xf_livre0");
             tap(66 + 2 * 117.6f, Math.max(14, (VH - 1210) / 2) + 128);
             for (int k = 0; k < 6; k++) frame(0.05f);
             shot("xf_livre2");
+            tap(66 + 4 * 117.6f, Math.max(14, (VH - 1210) / 2) + 128);
+            for (int k = 0; k < 6; k++) frame(0.05f);
+            shot("xf_livre4");
+            System.out.println("livre ouvert : onglet " + v.bookTabForTest());
+            System.exit(0);
+        }
+        if (mode.equals("sandbox")) {
+            // bac a sable : code d'acces (donne en argument, jamais ecrit ici), panneau, outils, et rien d'enregistre
+            String good = a.length > 3 ? a[3] : "";
+            Game g = v.g;
+            v.sv.sandbox = false;
+            v.sv.coins = 1234; v.sv.gems = 56; v.sv.realm = 0;
+            v.sv.save();
+            String before = v.sv.coins + "/" + v.sv.gems + "/" + v.sv.totalKills + "/" + v.sv.runs + "/" + v.sv.realmsOpen + "/" + v.sv.relics + "/" + java.util.Arrays.toString(v.sv.best) + java.util.Arrays.toString(v.sv.clsXp) + java.util.Arrays.toString(v.sv.seen) + java.util.Arrays.toString(v.sv.bossKills) + "/" + v.sv.run + "/" + v.sv.potions;
+            v.screen = GameView.OPTS;
+            for (int i = 0; i < 20; i++) frame(0.05f);
+            shot("sb_reglages");
+            float rowY = 150 + 98 * 9 + 38;
+            tap(360, rowY);
+            for (int i = 0; i < 10; i++) frame(0.05f);
+            shot("sb_code");
+            float y0 = Math.max(410, VH - 640);
+            String[] tries = {"111111", "25100", good};
+            for (int q = 0; q < tries.length; q++) {
+                for (int i = 0; i < tries[q].length(); i++) {
+                    int d = tries[q].charAt(i) - '0', k = d == 0 ? 10 : d - 1;
+                    tap(105 + (k % 3) * 170 + 85, y0 + (k / 3) * 104 + 52);
+                }
+                if (tries[q].length() < 6) tap(105 + 2 * 170 + 85, y0 + 3 * 104 + 52);
+                for (int i = 0; i < 4; i++) frame(0.05f);
+                System.out.println("essai " + (q + 1) + " (" + (q == 2 ? "bon code" : q == 0 ? "mauvais code" : "code incomplet valide") + ") : bac a sable ouvert = " + v.sv.sandbox);
+            }
+            for (int i = 0; i < 10; i++) frame(0.05f);
+            tap(360, rowY);
+            for (int i = 0; i < 14; i++) frame(0.05f);
+            System.out.println("lancement : ecran de jeu " + (v.screen == GameView.PLAY) + ", partie d'essai " + g.sandbox + ", en pause " + v.paused + ", invincible " + g.sbGod);
+            shot("sb_sorts");
+            float py0 = Math.max(10, (VH - 1250) / 2), top = py0 + 180, room = VH - 104 - top;
+            // onglet Sorts : + sur la boule de feu (case 1), appui sur le nom du meteore (case 2) -> niveau 7
+            float hs = Math.min(104, room / 8);
+            int fb0 = g.sp[1];
+            tap(14 + 348 + 344 - 35, top + hs / 2);
+            tap(14 + 348 + 344 - 35, top + hs / 2);
+            tap(14 + 100, top + hs + hs / 2);
+            System.out.println("sorts : boule de feu " + fb0 + " -> " + g.sp[1] + ", meteore -> " + g.sp[2]);
+            // onglet Pouvoirs : eveil 2 du rayon (ligne 1, puce 2), puis sa fusion
+            tap(14 + 139 + 67, py0 + 137);
+            float hp = Math.min(190, room / 5), ch = Math.min(52, (hp - 76) / 2);
+            tap(22 + 228 + 111, top + hp + 64 + ch / 2);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            tap(22 + 150, top + hp + 68 + ch + ch / 2);
+            System.out.println("pouvoirs : rayon niveau " + g.ray + ", eveil " + g.rayEvo + ", fusion d'eveil " + (g.xf[1] > 0 ? Data.XFUSION_NAME[g.xf[1] - 1] : "aucune"));
+            // etoiles : + trois fois
+            for (int i = 0; i < 3; i++) tap(660, top + 8 + 25);
+            System.out.println("pouvoirs : etoiles niveau " + g.star);
+            shot("sb_pouvoirs");
+            // onglet Fusions : trou noir (ligne 3)
+            tap(14 + 2 * 139 + 67, py0 + 137);
+            float hf = Math.min(120, room / 6);
+            tap(360, top + 2 * hf + hf / 2);
+            System.out.println("fusions : " + Data.SPELL[Data.FUSION[2][0]] + " = " + g.sp[Data.FUSION[2][0]]);
+            shot("sb_fusions");
+            // onglet Passifs : puissance au maximum d'un appui sur le nom
+            tap(14 + 3 * 139 + 67, py0 + 137);
+            float hpa = Math.min(110, room / 4);
+            tap(14 + 100, top + hpa + hpa / 2);
+            System.out.println("passifs : " + Data.PASSIVE[2] + " = " + g.pas[2] + ", degats x" + g.dmgMul);
+            shot("sb_passifs");
+            // onglet Outils : monstres coupes, cibles, boss appele
+            tap(14 + 4 * 139 + 67, py0 + 137);
+            float ht = Math.min(84, room / 10);
+            tap(360, top + 1 * ht + ht / 2);
+            tap(360, top + 2 * ht + ht / 2);
+            int dummies = g.enemies.size();
+            shot("sb_outils");
+            tap(300, VH - 54);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            System.out.println("outils : monstres coupes " + g.sbNoSpawn + ", cibles posees " + dummies + ", retour en jeu " + (!v.paused));
+            v.screen = GameView.PLAY;
+            float hpMin = g.maxHp;
+            int e0 = g.enemies.size();
+            for (int i = 0; i < 900; i++) {
+                g.joyX = (float) Math.cos(i * 0.01); g.joyY = (float) Math.sin(i * 0.01);
+                g.update(0.0166f);
+                if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                hpMin = Math.min(hpMin, g.hp);
+                if (i == 500) { frame(0.001f); shot("sb_jeu"); }
+            }
+            System.out.println("15 s de jeu, monstres coupes : monstres " + e0 + " -> " + g.enemies.size() + " (aucun nouveau), vie minimale " + (int) hpMin + "/" + (int) g.maxHp);
+            g.sbBoss();
+            for (int i = 0; i < 120; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+            System.out.println("boss appele monstres coupes : boss present " + (g.boss != null) + ", arene " + g.arena);
+            g.sbClear();
+            if (g.boss != null) { g.boss.hp = 1; }
+            g.sbNoSpawn = false;
+            g.time = Data.CLASSIC - 2;
+            int open0 = v.sv.realmsOpen;
+            for (int i = 0; i < 1500; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); stay(g); if (g.boss != null) g.boss.hp = Math.min(g.boss.hp, 5); }
+            System.out.println("apres 12:00 en bac a sable : temps " + (int) g.time + " s, tues " + g.kills + ", royaumes ouverts " + open0 + " -> " + v.sv.realmsOpen + ", partie toujours en cours " + (g.state != Game.DEAD));
+            // 12:00 franchi pour de bon, sans boss pour arreter l'horloge
+            g.startSandbox(0);
+            g.sbNoSpawn = true;
+            g.time = Data.CLASSIC - 1;
+            g.bossNext = 99999;
+            for (int i = 0; i < 240; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+            System.out.println("12:00 franchi en bac a sable : temps " + (int) g.time + " s, royaumes ouverts " + open0 + " -> " + v.sv.realmsOpen + ", partie toujours en cours " + (g.state == Game.RUN) + ", victoire " + g.won);
+            g.sbNoSpawn = false;
+            v.saveRun();
+            // mort sans invincibilite
+            g.sbGod = false;
+            g.revives = 0;
+            for (int i = 0; i < 4000 && g.state != Game.DEAD; i++) { g.hp = Math.min(g.hp, 1); g.inv = 0; g.update(0.0166f); if (g.state == Game.LEVELUP || g.state == Game.CHEST || g.state == Game.EVOLVE) bot(g, 0.0166f, true); }
+            for (int i = 0; i < 20; i++) frame(0.05f);
+            shot("sb_fin");
+            String after = v.sv.coins + "/" + v.sv.gems + "/" + v.sv.totalKills + "/" + v.sv.runs + "/" + v.sv.realmsOpen + "/" + v.sv.relics + "/" + java.util.Arrays.toString(v.sv.best) + java.util.Arrays.toString(v.sv.clsXp) + java.util.Arrays.toString(v.sv.seen) + java.util.Arrays.toString(v.sv.bossKills) + "/" + v.sv.run + "/" + v.sv.potions;
+            System.out.println("mort : etat fin " + (g.state == Game.DEAD) + ", pieces gagnees " + g.earned + ", gemmes " + g.runGems);
+            System.out.println("sauvegarde identique avant et apres : " + before.equals(after));
+            if (!before.equals(after)) { System.out.println(" avant " + before); System.out.println(" apres " + after); }
             System.exit(0);
         }
         if (mode.equals("multi")) {
@@ -1295,9 +1414,9 @@ public class Harness {
             int l1 = v.sv.lang;
             tap(360, 972);
             System.out.println("langue : un appui -> " + Lang.NAME[l1] + ", un autre -> " + Lang.NAME[v.sv.lang]);
-            tap(360, 1080);
+            tap(360, 1178);
             shot("ui_reset");
-            tap(360, 1080);
+            tap(360, 1178);
             System.out.println("apres effacement : pieces=" + v.sv.coins + " reliques=" + v.sv.relics + " classes=" + v.sv.classes);
             // retour, pause, abandon
             v.onBack();
