@@ -132,7 +132,6 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 
 ## Salle des mages (2.30)
 
-- Douze mages (six nouveaux : Chronomage, Alchimiste, Géomancien, Paladin de l'aube, Oracle, Astromancienne), tous visibles sur une seule page, dans une salle dessinée exprès : lune, grand sceau qui tourne, colonnes de runes.
+- Douze mages (six nouveaux : Chronomage, Alchimiste, Géomancien, Paladin de l'aube, Oracle, Astromancienne), sur deux rangs en haut de l'écran des personnages.
 - Les mages s'achètent en gemmes (30 à 260 ; une partie classique rapporte environ 25 gemmes). Les mages déjà possédés restent acquis.
-- Les reliques ont leur propre page, ouverte par le bouton « Reliques ».
 - Correction : les deux sorts consommés par une fusion ne sont plus jamais reproposés.

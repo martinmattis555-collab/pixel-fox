@@ -804,27 +804,20 @@ public class Harness {
             v.screen = GameView.CHARS;
             for (int i = 0; i < 20; i++) frame(0.05f);
             shot("h_salle");
-            float rowH = (VH - 452 - 150) / 3f;
-            // mage 7 (Alchimiste, rang 2) : 108 + 3*168 + 34, y = 150 + 2*rowH - 30
-            tap(108 + 3 * 168 + 34, 150 + 2 * rowH - 90);
+            // mage 7 (Alchimiste) : deuxieme rang, deuxieme case
+            tap(18 + 116 + 52, 140 + 118 + 54);
             for (int i = 0; i < 6; i++) frame(0.05f);
             shot("h_alchimiste");
-            System.out.println("mage regarde apres appui : " + Data.CLASS[7] + " ? prix " + (-Data.CLASS_PRICE[7]) + " gemmes, gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7));
-            tap(240, VH - 440 + 376);
+            System.out.println("mage regarde : prix " + (-Data.CLASS_PRICE[7]) + " gemmes, gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7));
+            tap(510, 386 + 16 + 347);
             for (int i = 0; i < 4; i++) frame(0.05f);
             System.out.println("apres achat : gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7) + ", mage actuel " + Data.CLASS[v.sv.cls]);
-            tap(108 + 3 * 168 - 34, 150 + 3 * rowH - 90);
+            tap(18 + 5 * 116 + 52, 140 + 118 + 54);
             for (int i = 0; i < 4; i++) frame(0.05f);
-            tap(240, VH - 440 + 376);
+            tap(510, 386 + 16 + 347);
             for (int i = 0; i < 4; i++) frame(0.05f);
             shot("h_trop_cher");
             System.out.println("achat sans assez de gemmes (" + Data.CLASS[11] + ") : gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(11));
-            tap(575, VH - 440 + 376);
-            for (int i = 0; i < 6; i++) frame(0.05f);
-            shot("h_reliques");
-            tap(360, 136 + 12 + 30);
-            for (int i = 0; i < 4; i++) frame(0.05f);
-            shot("h_retour");
             // chaque mage demarre et joue 20 s
             for (int cl = 0; cl < Data.N_CLASS; cl++) {
                 v.sv.cls = cl;

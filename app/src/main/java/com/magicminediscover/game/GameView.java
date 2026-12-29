@@ -440,8 +440,7 @@ public class GameView extends View {
     }
 
     private void header(String title) {
-        if (screen == CHARS && !relicView) hallBg();
-        else backdrop(0.44f, 190);
+        backdrop(0.44f, 190);
         ui.banner(VW, 122);
         ui.icon("ui_back", 54, 56, 62);
         if (ui.hit(0, 0, 124, 112)) go(HOME);
@@ -1097,82 +1096,6 @@ public class GameView extends View {
 
     // ------------------------------------------------------------------ mages et reliques
 
-    /** Fond de la salle des mages : nuit d'encre, lune, grand sceau qui tourne, colonnes, rayons et poussieres. Dessine expres pour cet ecran. */
-    private void hallBg() {
-        Canvas c = ui.c;
-        ui.fill(0, 0, VW, VH, 0xFF0B0D12);
-        float gy = 150 + (VH - 452 - 150) * 0.5f;
-        // lueurs
-        pb.setColorFilter(cf(0xFF2C3A66));
-        pb.setAlpha(150);
-        dst.set(-260, gy - 620, VW + 260, gy + 620);
-        c.drawBitmap(as.glow, null, dst, pb);
-        pb.setColorFilter(cf(0xFF1E6A66));
-        pb.setAlpha(70);
-        dst.set(-100, VH - 900, VW + 100, VH - 100);
-        c.drawBitmap(as.glow, null, dst, pb);
-        // lune voilee
-        ui.circle(590, 196, 74, 0x30DCE6FF);
-        ui.circle(590, 196, 58, 0xFFD9DEE8);
-        ui.circle(612, 184, 50, 0xFF0F1320);
-        // etoiles
-        for (int i = 0; i < 46; i++) {
-            float sx = (i * 197.3f) % VW, sy = 130 + (i * 331.7f) % (VH - 560);
-            float tw = 0.35f + 0.65f * (0.5f + 0.5f * (float) Math.sin(time * (0.8f + (i % 5) * 0.3f) + i));
-            ui.circle(sx, sy, 1.6f + (i % 3), Pal.alpha(0xFFDCE6FF, 0.5f * tw));
-        }
-        // grand sceau au sol, vu en perspective, deux anneaux en sens inverse
-        c.save();
-        c.scale(1f, 0.62f, VW / 2f, gy + 40);
-        pb.setColorFilter(cf(Ui.TEAL));
-        pb.setAlpha(64);
-        c.save();
-        c.rotate(time * 6, VW / 2f, gy + 40);
-        dst.set(VW / 2f - 520, gy + 40 - 520, VW / 2f + 520, gy + 40 + 520);
-        c.drawBitmap(as.circle, null, dst, pb);
-        c.restore();
-        pb.setColorFilter(cf(Ui.GOLD));
-        pb.setAlpha(46);
-        c.save();
-        c.rotate(-time * 10, VW / 2f, gy + 40);
-        dst.set(VW / 2f - 330, gy + 40 - 330, VW / 2f + 330, gy + 40 + 330);
-        c.drawBitmap(as.circle, null, dst, pb);
-        c.restore();
-        ui.ring(VW / 2f, gy + 40, 600, 0x2238E0C8, 3);
-        ui.ring(VW / 2f, gy + 40, 680, 0x1438E0C8, 2);
-        c.restore();
-        // colonnes d'encre sur les cotes, avec runes qui pulsent
-        for (int sd = 0; sd < 2; sd++) {
-            float x = sd == 0 ? -18 : VW - 54;
-            ui.fill(x, 122, 72, VH, 0xFF06070A);
-            ui.fill(sd == 0 ? x + 72 : x - 6, 122, 6, VH, 0xFF1A2030);
-            for (int k = 0; k < 7; k++) {
-                float ry = 220 + k * 150, pu = 0.35f + 0.65f * (0.5f + 0.5f * (float) Math.sin(time * 1.4f + k * 0.9f + sd));
-                ui.icon(as.part[Assets.RUNE + (k % 4)], x + 36, ry, 34, Pal.alpha(Ui.TEAL, 0.55f * pu));
-            }
-        }
-        // rayons de lune
-        pb.setColorFilter(cf(0xFFDCE6FF));
-        for (int k = 0; k < 3; k++) {
-            pb.setAlpha((int) (16 + 10 * Math.sin(time * 0.7 + k * 2)));
-            c.save();
-            c.rotate(18 + k * 9, 590, 196);
-            dst.set(590 - 60 - k * 20, 196, 590 + 60 + k * 20, 196 + VH);
-            c.drawBitmap(as.beam, null, dst, pb);
-            c.restore();
-        }
-        pb.setColorFilter(null);
-        // poussieres qui montent
-        for (int i = 0; i < 26; i++) {
-            float u = (time * (0.03f + (i % 4) * 0.012f) + i * 0.137f) % 1f;
-            float mx = (i * 263.1f) % VW + 24 * (float) Math.sin(time * 0.6f + i), my = VH - 420 - u * (VH - 560);
-            ui.circle(mx, my, 2 + (i % 3), Pal.alpha((i & 1) == 0 ? Ui.TEAL : Ui.GOLD, 0.5f * (float) Math.sin(u * Math.PI)));
-        }
-        dst.set(0, 0, VW, VH);
-        pb.setAlpha(170);
-        c.drawBitmap(as.vignette, null, dst, pb);
-    }
-
     private final java.util.HashMap<Integer, android.graphics.PorterDuffColorFilter> filters = new java.util.HashMap<>();
 
     /** Filtre de teinte garde en memoire : jamais de creation a chaque image. */
@@ -1185,139 +1108,75 @@ public class GameView extends View {
         return f;
     }
 
-    /** Position d'un mage dans la salle : trois rangs de quatre, en quinconce. */
-    private float heroX(int i) { return 108 + (i % 4) * 168 + ((i / 4) % 2 == 0 ? -34 : 34); }
-
-    private float heroY(int i) {
-        float top = 150, rowH = (VH - 452 - top) / 3f;
-        return top + (i / 4 + 1) * rowH - 30;
-    }
-
     private void chars() {
-        if (relicView) {
-            relics();
-            return;
-        }
         header("Personnages");
-        float rowH = (VH - 452 - 150) / 3f, size = Math.min(190, rowH * 0.92f);
-        // fils de lumiere entre les socles
-        for (int i = 0; i + 1 < Data.N_CLASS; i++) {
-            if (i % 4 == 3) continue;
-            ui.line(heroX(i), heroY(i), heroX(i + 1), heroY(i + 1), 0x1C38E0C8, 2);
-        }
-        for (int i = 0; i + 4 < Data.N_CLASS; i++) ui.line(heroX(i), heroY(i), heroX(i + 4), heroY(i + 4), 0x1438E0C8, 2);
+        // les douze mages, sur deux rangs de six
         for (int i = 0; i < Data.N_CLASS; i++) {
-            float x = heroX(i), y = heroY(i);
-            boolean own = sv.hasClass(i), selc = i == viewCls, cur = i == sv.cls;
-            int col = Data.CLASS_COL[i];
-            Canvas c = ui.c;
-            // socle : ombre, pierre, anneau
-            c.save();
-            c.scale(1f, 0.42f, x, y);
-            if (selc) ui.circle(x, y, 74 + 6 * (float) Math.sin(time * 4), Pal.alpha(col, 0.35f));
-            ui.circle(x, y, 58, 0xFF05060A);
-            ui.circle(x, y, 52, selc ? 0xFFE9EEF2 : cur ? Ui.GOLD : own ? 0xFF59616E : 0xFF2A2F3A);
-            ui.ring(x, y, 52, selc ? col : cur ? 0xFFFFF0B0 : 0xFF11141B, 4);
-            c.restore();
-            if (selc) {
-                // colonne de lumiere du mage regarde
-                pb.setColorFilter(cf(col));
-                pb.setAlpha(70);
-                dst.set(x - 46, y - size * 1.25f, x + 46, y);
-                c.drawBitmap(as.beam, null, dst, pb);
-                pb.setColorFilter(null);
-            }
-            float bob = selc ? 5 * (float) Math.sin(time * 3) - 6 : 0;
-            if (own) {
-                frame0(as.mage[i], x, y - 4 + bob, size, Data.ANCHOR, 1f);
-            } else {
-                // pas encore achete : silhouette d'encre
-                int fw = as.mage[i].getWidth() / 4, fh = as.mage[i].getHeight();
-                src.set(0, 0, fw, fh);
-                dst.set(x - size / 2, y - 4 + bob - size * Data.ANCHOR, x + size / 2, y - 4 + bob + size * (1 - Data.ANCHOR));
-                pb.setColorFilter(cf(selc ? 0xFF56607A : 0xFF394256));
-                pb.setAlpha(255);
-                c.drawBitmap(as.mage[i], src, dst, pb);
-                pb.setColorFilter(null);
-                ui.icon("ui_lock", x + 40, y - 6, 34);
-            }
-            if (cur) ui.icon(as.star, x, y - size * 0.98f + 4 * (float) Math.sin(time * 3 + i), 30, Ui.GOLD);
-            if (ui.hit(x - 80, y - size, 160, size + 34)) {
-                viewCls = i;
-            }
+            float x = 18 + (i % 6) * 116, ty0 = 140 + (i / 6) * 118;
+            boolean own = sv.hasClass(i);
+            if (i == viewCls) ui.panel(x, ty0, 104, 108, Ui.TEAL);
+            else if (i == sv.cls) ui.panel(x, ty0, 104, 108, Ui.GOLD);
+            else ui.panel(x, ty0, 104, 108);
+            ui.blot(x + 52, ty0 + 54, 92, 0xFF7C827A);
+            frame0(as.mage[i], x + 52, ty0 + 98, 104, Data.ANCHOR, own ? 1f : 0.45f);
+            if (!own) ui.icon("ui_lock", x + 80, ty0 + 84, 38);
+            if (ui.hit(x, ty0 - 4, 108, 116)) viewCls = i;
         }
-        // panneau du mage regarde
         int cl = viewCls;
         boolean own = sv.hasClass(cl);
-        float py = VH - 440;
-        ui.panel(12, py, 696, 428, Data.CLASS_COL[cl]);
-        ui.blot(126, py + 138, 230, 0xFF39414C);
-        ui.image(as.get("spr/p" + cl), 126, py + 132, 236, own ? 1f : 0.5f);
-        ui.textO(Data.CLASS[cl], 250, py + 64, ui.fit(Data.CLASS[cl], 48, 430, Ui.TITLE), Data.CLASS_COL[cl], Ui.LEFT, Ui.TITLE);
+        float y0 = 386, vh = VH - y0;
+        ui.scrollBegin(y0, vh, VW, scroll);
+        float y = y0 + 16;
+        ui.panel(24, y, 672, 388);
+        ui.blot(172, y + 186, 290, 0xFF59625E);
+        ui.image(as.get("spr/p" + cl), 172, y + 180, 320, own ? 1f : 0.55f);
+        ui.text(Data.CLASS[cl], 330, y + 64, ui.fit(Data.CLASS[cl], 50, 350, Ui.TITLE), Data.CLASS_COL[cl], Ui.LEFT, Ui.TITLE);
         int lv = Data.classLevel(sv.clsXp[cl]);
-        ui.text("Maîtrise " + lv + "/20", 252, py + 98, 24, Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        ui.text("Maîtrise " + lv + "/20", 330, y + 100, 26, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         float need0 = lv * lv * 60f, need1 = (lv + 1) * (lv + 1) * 60f;
-        ui.bar(430, py + 82, 250, 12, lv >= 20 ? 1f : (sv.clsXp[cl] - need0) / (need1 - need0), Ui.GOLD);
-        ui.wrap(Data.CLASS_DESC[cl], 252, py + 138, 430, 23, Ui.PALE, Ui.BLUE, Ui.BODY);
+        ui.bar(332, y + 110, 336, 12, lv >= 20 ? 1f : (sv.clsXp[cl] - need0) / (need1 - need0), Ui.GOLD);
+        float ty = ui.wrap(Data.CLASS_DESC[cl], 330, y + 158, 350, 23, Ui.PALE, Ui.BLUE, Ui.BODY);
         int st = Data.CLASS_START[cl];
-        ui.icon(st < 0 ? "ui_star" : "sp" + st, 280, py + 232, 58);
-        ui.text("Sort de départ", 318, py + 222, 20, Ui.GREY, Ui.LEFT, Ui.BODY);
+        ui.icon(st < 0 ? "ui_star" : "sp" + st, 362, ty + 30, 64);
+        ui.text("Sort de départ", 402, ty + 20, 20, Ui.GREY, Ui.LEFT, Ui.BODY);
         String sn0 = st < 0 ? Data.STAR : Data.SPELL[st];
-        ui.text(sn0, 318, py + 252, ui.fit(sn0, 27, 360, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
-        // trois chiffres du mage
-        int keep = g.cls;
-        if (g.state != Game.RUN || screen != PLAY) {
-            g.cls = cl;
-            Arrays.fill(g.pas, 0);
-            g.maxHp = 0;
-            g.recalc();
-            String[] sn = {"Vie", "Dégâts", "Vitesse"};
-            String[] sv2 = {String.valueOf((int) g.maxHp), "+" + Math.round((g.dmgMul - 1) * 100) + " %", String.valueOf((int) g.speed)};
-            for (int i = 0; i < 3; i++) {
-                float x = 40 + i * 222;
-                ui.text(sn[i], x, py + 312, 22, Ui.GREY, Ui.LEFT, Ui.BODY);
-                ui.text(sv2[i], x + 196, py + 312, 27, Ui.BLUE, Ui.RIGHT, Ui.TITLE);
-            }
-            g.cls = keep;
-        }
-        ui.rule(40, py + 326, 640, 2, 0x30FFFFFF);
+        ui.text(sn0, 402, ty + 50, ui.fit(sn0, 28, 280, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
         if (cl == sv.cls) {
-            ui.text("Mage actuel", 240, py + 388, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.text("Mage actuel", 505, y + 366, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         } else if (own) {
-            if (ui.button("Choisir", 40, py + 344, 400, 64, Ui.BTN, 32)) {
+            if (ui.button("Choisir", 400, y + 318, 210, 56, Ui.BTN, 32)) {
                 sv.cls = cl;
                 sv.save();
             }
         } else {
             int p = Data.CLASS_PRICE[cl];
-            ui.text("Débloquer", 60, py + 388, 28, Ui.WHITE, Ui.LEFT, Ui.TITLE);
-            tag(p, 330, py + 378, 200);
-            if (ui.hit(40, py + 340, 400, 72) && pay(p)) {
+            ui.text("Débloquer", 470, y + 357, 28, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
+            tag(p, 580, y + 346, 180);
+            if (ui.hit(340, y + 312, 340, 70) && pay(p)) {
                 sv.classes |= 1 << cl;
                 sv.cls = cl;
                 sv.save();
                 say(Data.CLASS[cl] + " débloqué !");
             }
         }
-        if (ui.dark("Reliques", 470, py + 344, 210, 64, Ui.TEAL, 30)) {
-            relicView = true;
-            scroll = 0;
-            pickSlot = -1;
+        y += 418;
+        // statistiques du mage affiche
+        int keep = g.cls;
+        g.cls = cl;
+        Arrays.fill(g.pas, 0);
+        g.maxHp = 0;
+        g.recalc();
+        ui.panel(24, y, 672, 124);
+        String[] sn = {"Vie", "Dégâts", "Vitesse", "Critique", "Zone", "Recharge"};
+        String[] sv2 = {String.valueOf((int) g.maxHp), "+" + Math.round((g.dmgMul - 1) * 100) + " %", String.valueOf((int) g.speed),
+                Math.round(g.crit * 100) + " %", "+" + Math.round((g.areaMul - 1) * 100) + " %", "-" + Math.round((1 - g.cdMul) * 100) + " %"};
+        for (int i = 0; i < 6; i++) {
+            float x = 48 + (i % 3) * 220, yy = y + 50 + (i / 3) * 50;
+            ui.text(sn[i], x, yy, 23, Ui.GREY, Ui.LEFT, Ui.BODY);
+            ui.text(sv2[i], x + 190, yy, 28, Ui.BLUE, Ui.RIGHT, Ui.TITLE);
         }
-    }
-
-    /** Reliques equipees : page a part, ouverte depuis la salle des mages. */
-    private void relics() {
-        header("Reliques");
-        float y0 = 136, vh = VH - y0;
-        ui.scrollBegin(y0, vh, VW, scroll);
-        float y = y0 + 12;
-        if (ui.button("Retour aux mages", 40, y, 640, 60, Ui.BTN, 30)) {
-            relicView = false;
-            scroll = 0;
-            pickSlot = -1;
-        }
-        y += 76;
+        g.cls = keep;
+        y += 150;
         ui.text("Reliques équipées", 30, y + 38, 40, Ui.TEAL, Ui.LEFT, Ui.TITLE);
         y += 62;
         for (int k = 0; k < Data.RELIC_SLOTS; k++) {
