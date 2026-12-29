@@ -616,21 +616,61 @@ final class Render {
             pl.setStrokeWidth(big);
             pl.setColor(0xF8080A0C);
             c.drawCircle(g.arenaX, g.arenaY, r + big / 2, pl);
-            // bord : l'encre mord vers l'interieur, puis un filet rouge qui pulse
-            for (int i = 0; i < 6; i++) {
-                pl.setStrokeWidth(30);
-                pl.setColor(Pal.alpha(0xFF080A0C, 0.62f * (1f - i / 6f)));
-                c.drawCircle(g.arenaX, g.arenaY, r - 12 - i * 24, pl);
+            // bord net : fondu d'encre court, lueur, double trait, graduations qui tournent, runes gravees et eclats qui courent sur l'anneau
+            int col = g.arena == 3 ? 0xFFB06CFF : 0xFFFF3848, lightCol = g.arena == 3 ? 0xFFE2CCFF : 0xFFFFB0B6;
+            float ax = g.arenaX, ay = g.arenaY, pulse = 0.5f + 0.5f * (float) Math.sin(t * 3f);
+            for (int i = 0; i < 5; i++) {
+                pl.setStrokeWidth(22);
+                pl.setColor(Pal.alpha(0xFF080A0C, 0.5f * (1f - i / 5f)));
+                c.drawCircle(ax, ay, r - 10 - i * 20, pl);
             }
-            float pulse = 0.55f + 0.35f * (float) Math.sin(t * 4f);
-            pl.setStrokeWidth(5);
-            pl.setColor(Pal.alpha(g.arena == 3 ? 0xFFB06CFF : 0xFFFF3848, pulse));
-            c.drawCircle(g.arenaX, g.arenaY, r - 3, pl);
-            for (int i = 0; i < 28; i++) {
-                double a = i * Math.PI * 2 / 28 + t * 0.12;
-                float bx = g.arenaX + (float) Math.cos(a) * (r + 14), by = g.arenaY + (float) Math.sin(a) * (r + 14);
-                tint(pb, Pal.INK, 1);
-                spr(c, as.part[Assets.DOT], bx, by, 70 + 26 * (float) Math.sin(t * 2 + i * 1.3f), 70 + 26 * (float) Math.sin(t * 2 + i * 1.3f), 0, pb);
+            for (int i = 0; i < 4; i++) {
+                pl.setStrokeWidth(16);
+                pl.setColor(Pal.alpha(col, (0.20f + 0.08f * pulse) * (1f - i / 4f)));
+                c.drawCircle(ax, ay, r - 8 - i * 14, pl);
+            }
+            pl.setStrokeWidth(7);
+            pl.setColor(col);
+            c.drawCircle(ax, ay, r, pl);
+            pl.setStrokeWidth(2.5f);
+            pl.setColor(lightCol);
+            c.drawCircle(ax, ay, r, pl);
+            pl.setStrokeWidth(2.5f);
+            pl.setColor(Pal.alpha(col, 0.75f));
+            c.drawCircle(ax, ay, r + 26, pl);
+            pl.setColor(Pal.alpha(col, 0.4f));
+            c.drawCircle(ax, ay, r - 46, pl);
+            // graduations entre les deux traits, qui tournent lentement
+            pl.setStrokeCap(Paint.Cap.ROUND);
+            int ticks = 144;
+            for (int i = 0; i < ticks; i++) {
+                double a = i * Math.PI * 2 / ticks + t * 0.05;
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+                float x0 = ax + ca * (r + 7), y0 = ay + sa * (r + 7);
+                if (Math.abs(x0 - g.px) > 900 || Math.abs(y0 - g.py) > 1300) continue;
+                boolean major = i % 6 == 0;
+                pl.setStrokeWidth(major ? 4 : 2);
+                pl.setColor(Pal.alpha(major ? lightCol : col, major ? 0.95f : 0.6f));
+                c.drawLine(x0, y0, ax + ca * (r + (major ? 22 : 16)), ay + sa * (r + (major ? 22 : 16)), pl);
+            }
+            pl.setStrokeCap(Paint.Cap.BUTT);
+            // runes gravees dans le mur, a l'exterieur
+            for (int i = 0; i < 24; i++) {
+                double a = i * Math.PI * 2 / 24 - t * 0.05;
+                float bx = ax + (float) Math.cos(a) * (r + 62), by = ay + (float) Math.sin(a) * (r + 62);
+                if (Math.abs(bx - g.px) > 900 || Math.abs(by - g.py) > 1300) continue;
+                float tw = 0.45f + 0.55f * (0.5f + 0.5f * (float) Math.sin(t * 2f + i * 1.7f));
+                tint(pb, g.arena == 3 ? Pal.ELEM + Data.ARCANE : Pal.RED, tw);
+                spr(c, as.part[Assets.RUNE + (i % 8)], bx, by, 40, 40, (float) Math.toDegrees(a) + 90, pb);
+            }
+            // eclats de lumiere qui courent le long de l'anneau
+            for (int i = 0; i < 6; i++) {
+                double a = i * Math.PI * 2 / 6 + t * 0.35 * ((i & 1) == 0 ? 1 : -1);
+                float bx = ax + (float) Math.cos(a) * r, by = ay + (float) Math.sin(a) * r;
+                if (Math.abs(bx - g.px) > 900 || Math.abs(by - g.py) > 1300) continue;
+                tint(pa, g.arena == 3 ? Pal.LIGHT + Data.ARCANE : Pal.WHITE, 0.9f);
+                spr(c, as.streak, bx, by, 150, 14, (float) Math.toDegrees(a) + 90, pa);
+                spr(c, as.glow, bx, by, 60, 60, 0, pa);
             }
             return;
         }
