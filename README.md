@@ -129,3 +129,10 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Lance plasma et Avalanche fonctionnent seules : elles ne dépendent plus des deux sorts consommés par la fusion.
 - Écran de niveau : la rangée « FUSION PRÊTE » est un bandeau doré animé, avec les deux sorts qui tournent autour de la fusion.
 - Chaque monstre tué donne tout de suite la moitié de l'XP d'un cristal bleu, même s'il ne laisse pas de cristal.
+
+## Salle des mages (2.30)
+
+- Douze mages (six nouveaux : Chronomage, Alchimiste, Géomancien, Paladin de l'aube, Oracle, Astromancienne), tous visibles sur une seule page, dans une salle dessinée exprès : lune, grand sceau qui tourne, colonnes de runes.
+- Les mages s'achètent en gemmes (30 à 260 ; une partie classique rapporte environ 25 gemmes). Les mages déjà possédés restent acquis.
+- Les reliques ont leur propre page, ouverte par le bouton « Reliques ».
+- Correction : les deux sorts consommés par une fusion ne sont plus jamais reproposés.

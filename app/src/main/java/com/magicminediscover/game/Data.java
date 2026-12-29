@@ -261,15 +261,21 @@ final class Data {
     static final int RELIC_SLOTS = 3;
 
     // ------------------------------------------------------------ classes
-    static final int N_CLASS = 6;
-    static final String[] CLASS = {"Archimage", "Pyromancien", "Cryomancienne", "Tempestaire", "Ombremage", "Druide"};
+    static final int N_CLASS = 12;
+    static final String[] CLASS = {"Archimage", "Pyromancien", "Cryomancienne", "Tempestaire", "Ombremage", "Druide",
+            "Chronomage", "Alchimiste", "Géomancien", "Paladin de l'aube", "Oracle", "Astromancienne"};
     static final String[] CLASS_DESC = {"Équilibré. +10 % à tous les dégâts. Projectile arcane niveau 2.", "Feu et terre +25 %.", "Glace et eau +25 %. Effets +10 % plus longs.",
-            "Foudre et lumière +25 %. +10 % de vitesse.", "Ombre et arcane +25 %. Soigné parfois en tuant.", "Terre et eau +20 %. +30 vie et régénération."};
-    static final int[] CLASS_START = {S_MISSILE, S_FIREBALL, S_SHARDS, S_CHAIN, S_PORTAL, S_QUAKE};
-    /** Prix : positif = pieces, negatif = gemmes. */
-    static final int[] CLASS_PRICE = {0, 600, 600, 1200, -40, 1500};
-    static final int[] CLASS_COL = {0xFFAA82FF, 0xFFFF8C28, 0xFF82E1FF, 0xFFFFF06E, 0xFFE15FFF, 0xFF87F06E};
-    static final int[][] CLASS_ELEM = {{}, {FEU, TERRE}, {GLACE, EAU}, {FOUDRE, LUMIERE}, {OMBRE, ARCANE}, {TERRE, EAU}};
+            "Foudre et lumière +25 %. +10 % de vitesse.", "Ombre et arcane +25 %. Soigné parfois en tuant.", "Terre et eau +20 %. +30 vie et régénération.",
+            "Recharge des sorts -12 %. Effets +10 % plus longs.", "+20 % d'expérience et +25 % de pièces.", "Terre +25 %. Zone des sorts +15 %.",
+            "Lumière +25 %. +3 d'armure et +25 vie.", "+10 % de chance de critique. Critiques plus forts.", "Lumière et arcane +20 %. Commence avec les étoiles gardiennes."};
+    /** Sort de depart ; -1 = etoiles gardiennes. */
+    static final int[] CLASS_START = {S_MISSILE, S_FIREBALL, S_SHARDS, S_CHAIN, S_PORTAL, S_QUAKE, S_WHIRL, S_MIASMA, S_BOULDER, S_BEAM, S_SINGULARITY, -1};
+    /** Prix en gemmes (negatif = gemmes) : une partie classique rapporte environ 25 gemmes. */
+    static final int[] CLASS_PRICE = {0, -30, -30, -60, -40, -80, -100, -120, -150, -180, -220, -260};
+    static final int[] CLASS_COL = {0xFFAA82FF, 0xFFFF8C28, 0xFF82E1FF, 0xFFFFF06E, 0xFFE15FFF, 0xFF87F06E,
+            0xFFFFD678, 0xFF96FFAA, 0xFFE8A860, 0xFFFFF4BE, 0xFFFF78AA, 0xFF96BEFF};
+    static final int[][] CLASS_ELEM = {{}, {FEU, TERRE}, {GLACE, EAU}, {FOUDRE, LUMIERE}, {OMBRE, ARCANE}, {TERRE, EAU},
+            {}, {}, {TERRE}, {LUMIERE}, {}, {LUMIERE, ARCANE}};
 
     static int classLevel(int xp) { return Math.min(20, (int) Math.sqrt(xp / 60f)); }
 

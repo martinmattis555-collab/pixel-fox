@@ -246,7 +246,8 @@ final class Game {
         shieldUp = false;
         shieldCd = 0;
         sp[Data.S_MISSILE] = 1;
-        sp[Data.CLASS_START[cls]] = cls == 0 ? 2 : 1;
+        if (Data.CLASS_START[cls] < 0) star = Math.max(1, star);
+        else sp[Data.CLASS_START[cls]] = cls == 0 ? 2 : 1;
         if (sv.talent[Data.T_GAS] > 0) sp[Data.S_MIASMA] = Math.max(1, sp[Data.S_MIASMA]);
         if (sv.talent[Data.T_SAT] > 0) sp[Data.S_BOULDER] = Math.max(1, sp[Data.S_BOULDER]);
         if (sv.equipped(11)) sp[Data.S_SHIELD] = Math.max(1, sp[Data.S_SHIELD]);
@@ -271,7 +272,7 @@ final class Game {
         areaMul = 1 + 0.05f * t[Data.T_AREA] + 0.09f * pas[Data.P_AREA];
         projBonus = t[Data.T_MULTI];
         execMul = 1 + 0.10f * t[Data.T_EXEC];
-        float hpBase = 100 + 10 * t[Data.T_VITA] + 2 * cl + (cls == 5 ? 30 : 0);
+        float hpBase = 100 + 10 * t[Data.T_VITA] + 2 * cl + (cls == 5 ? 30 : cls == 9 ? 25 : 0);
         regen = 0.3f * t[Data.T_REGEN] + 0.3f * pas[Data.P_VITA] + (cls == 5 ? 0.8f : 0);
         armor = t[Data.T_ARMOR];
         speed = 165f * (1 + 0.03f * t[Data.T_SPEED] + 0.07f * pas[Data.P_SPEED] + (cls == 3 ? 0.10f : 0));
@@ -279,9 +280,20 @@ final class Game {
         goldMul = 1 + 0.08f * t[Data.T_FORTUNE];
         magnet = 75f * (1 + 0.12f * t[Data.T_MAGNET] + 0.25f * pas[Data.P_MAGNET]);
         cdMul = (1 - 0.03f * t[Data.T_HASTE]) * (1 - 0.06f * pas[Data.P_HASTE]);
-        durMul = 1 + (cls == 2 ? 0.10f : 0);
+        durMul = 1 + (cls == 2 || cls == 6 ? 0.10f : 0);
+        if (cls == 6) cdMul *= 0.88f;
+        if (cls == 7) {
+            xpMul += 0.20f;
+            goldMul += 0.25f;
+        }
+        if (cls == 8) areaMul += 0.15f;
+        if (cls == 9) armor += 3;
+        if (cls == 10) {
+            crit += 0.10f;
+            critMul += 0.3f;
+        }
         for (int e = 0; e < 8; e++) elemMul[e] = 1 + 0.06f * t[Data.T_ELEM + e];
-        for (int e : Data.CLASS_ELEM[cls]) elemMul[e] += cls == 5 ? 0.20f : 0.25f;
+        for (int e : Data.CLASS_ELEM[cls]) elemMul[e] += cls == 5 || cls == 11 ? 0.20f : 0.25f;
         relicTear = false;
         lifeSteal = cls == 4;
         float hpMul = 1 + 0.15f * pas[Data.P_VITA];
@@ -2000,6 +2012,12 @@ final class Game {
         return n;
     }
 
+    /** Vrai si ce sort a ete consomme par une fusion deja obtenue : il ne doit plus jamais etre propose. */
+    boolean fused(int s) {
+        for (int[] f : Data.FUSION) if (sp[f[0]] > 0 && (f[1] == s || f[2] == s)) return true;
+        return false;
+    }
+
     void rollChoices() {
         int[] ids = new int[40];
         int[] w = new int[40];
@@ -2016,7 +2034,7 @@ final class Game {
             if (sp[s] > 0 && sp[s] < Data.SPELL_MAX) {
                 ids[n] = s;
                 w[n++] = 3;
-            } else if (sp[s] == 0 && room) {
+            } else if (sp[s] == 0 && room && !fused(s)) {
                 boolean aff = false;
                 for (int e : Data.CLASS_ELEM[cls]) if (e == Data.SPELL_ELEM[s]) aff = true;
                 ids[n] = s;

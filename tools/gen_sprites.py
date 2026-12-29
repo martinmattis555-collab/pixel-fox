@@ -34,7 +34,7 @@ def job(j):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    jobs = [('e', i) for i in range(16)] + [('b', i) for i in range(5)] + [('m', i) for i in range(6)] + [('p', i) for i in range(6)] + [('d', i) for i in range(10)]
+    jobs = [('e', i) for i in range(16)] + [('b', i) for i in range(5)] + [('m', i) for i in range(12)] + [('p', i) for i in range(12)] + [('d', i) for i in range(10)]
     t0 = time.time()
     with ProcessPoolExecutor(2) as ex:
         for n in ex.map(job, jobs):

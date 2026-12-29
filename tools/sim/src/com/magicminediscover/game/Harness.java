@@ -796,6 +796,63 @@ public class Harness {
             System.out.println("XP d'un bleu pour ce monstre " + blue + ", XP gagnee au kill " + (g.xp - before) + ", multiplicateur d'XP " + g.xpMul);
             System.exit(0);
         }
+        if (mode.equals("heroes")) {
+            Game g = v.g;
+            v.sv.gems = 130;
+            v.sv.classes = 1 | 2 | 8;
+            v.sv.cls = 0;
+            v.screen = GameView.CHARS;
+            for (int i = 0; i < 20; i++) frame(0.05f);
+            shot("h_salle");
+            float rowH = (VH - 452 - 150) / 3f;
+            // mage 7 (Alchimiste, rang 2) : 108 + 3*168 + 34, y = 150 + 2*rowH - 30
+            tap(108 + 3 * 168 + 34, 150 + 2 * rowH - 90);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("h_alchimiste");
+            System.out.println("mage regarde apres appui : " + Data.CLASS[7] + " ? prix " + (-Data.CLASS_PRICE[7]) + " gemmes, gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7));
+            tap(240, VH - 440 + 376);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            System.out.println("apres achat : gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(7) + ", mage actuel " + Data.CLASS[v.sv.cls]);
+            tap(108 + 3 * 168 - 34, 150 + 3 * rowH - 90);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            tap(240, VH - 440 + 376);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            shot("h_trop_cher");
+            System.out.println("achat sans assez de gemmes (" + Data.CLASS[11] + ") : gemmes " + v.sv.gems + ", possede " + v.sv.hasClass(11));
+            tap(575, VH - 440 + 376);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("h_reliques");
+            tap(360, 136 + 12 + 30);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            shot("h_retour");
+            // chaque mage demarre et joue 20 s
+            for (int cl = 0; cl < Data.N_CLASS; cl++) {
+                v.sv.cls = cl;
+                g.start(0);
+                for (int i = 0; i < 1200; i++) { g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+                String sp0 = "";
+                for (int k = 0; k < Data.N_SPELL; k++) if (g.sp[k] > 0) sp0 += Data.SPELL[k] + " " + g.sp[k] + ", ";
+                System.out.println(Data.CLASS[cl] + " : vie " + (int) g.maxHp + " recharge " + g.cdMul + " zone " + g.areaMul + " crit " + g.crit + " xp " + g.xpMul + " armure " + g.armor + " etoiles " + g.star + " | " + sp0);
+            }
+            // fusion : les deux sorts consommes ne reviennent jamais
+            v.sv.cls = 0;
+            g.start(0);
+            for (int k = 0; k < Data.N_SPELL; k++) g.sp[k] = 0;
+            int[] f = Data.FUSION[0];
+            g.sp[f[1]] = g.sp[f[2]] = Data.SPELL_MAX;
+            g.pendingLv = 1;
+            g.state = Game.LEVELUP;
+            g.rollChoices();
+            g.fuse(0);
+            int bad = 0, rolls = 0;
+            for (int i = 0; i < 2000; i++) {
+                g.rollChoices();
+                rolls++;
+                for (int k = 0; k < g.nChoice; k++) if (g.choice[k] == f[1] || g.choice[k] == f[2]) bad++;
+            }
+            System.out.println("apres " + Data.SPELL[f[0]] + " : " + rolls + " tirages, " + Data.SPELL[f[1]] + " ou " + Data.SPELL[f[2]] + " reproposes " + bad + " fois");
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";

@@ -445,6 +445,12 @@ CLASSES = [
     dict(hat='tempete', robe=(70, 70, 50), orb=(255, 240, 110)),
     dict(hat='ombre', robe=(60, 30, 80), orb=(225, 95, 255)),
     dict(hat='druide', robe=(40, 80, 50), orb=(135, 240, 110)),
+    dict(hat='chrono', robe=(96, 78, 44), orb=(255, 214, 120)),
+    dict(hat='alchimiste', robe=(52, 86, 78), orb=(150, 255, 170)),
+    dict(hat='geo', robe=(96, 74, 58), orb=(232, 168, 96)),
+    dict(hat='paladin', robe=(190, 184, 170), orb=(255, 244, 190)),
+    dict(hat='oracle', robe=(120, 44, 70), orb=(255, 120, 170)),
+    dict(hat='astro', robe=(34, 44, 96), orb=(150, 190, 255)),
 ]
 
 
@@ -459,7 +465,7 @@ def mage(t=0.0, hat='pointu', robe=(70, 50, 150), orb=(170, 130, 255)):
     S.add(ellipsoid((0.04 * w, 0.13, 0), (0.47, 0.13, 0.45)), dark, k=0.14)
     S.add(torus((0, 0.63 + y0, 0), 0.265, 0.04), trim, k=0.02)
     S.add(ellipsoid((0, 1.0 + y0, 0), (0.25, 0.08, 0.25)), dark, k=0.04)
-    hooded = hat in ('ombre', 'cryo')
+    hooded = hat in ('ombre', 'cryo', 'paladin')
     if hat == 'ombre':
         S.add(sphere((0.0, 1.15 + y0, 0), 0.24), robe, k=0.08)
         S.add(capsule((0, 1.32 + y0, 0), (-0.16, 1.46 + y0, 0), 0.13, 0.03), robe, k=0.06)
@@ -512,6 +518,61 @@ def mage(t=0.0, hat='pointu', robe=(70, 50, 150), orb=(170, 130, 255)):
         for a in (30, 100, 170, 240, 310):
             ra = np.radians(a)
             S.add(ellipsoid((0.26 * np.cos(ra), 1.0 + y0, 0.26 * np.sin(ra)), (0.12, 0.035, 0.08), R=rot(ay=-a)), (60, 110, 60), k=0.03)
+    elif hat == 'chrono':
+        # haut-de-forme a bandeau dore et grand anneau d'horloge derriere la tete
+        S.add(ellipsoid((0.0, 1.31 + y0, 0), (0.36, 0.04, 0.36), R=rot(az=6)), dark, k=0.02)
+        S.add(capsule((0.0, 1.33 + y0, 0), (-0.03, 1.7 + y0, 0), 0.19, 0.2), robe, k=0.03)
+        S.add(torus((0.0, 1.38 + y0, 0), 0.2, 0.03, R=rot(az=6)), trim, k=0.01)
+        S.add(torus((-0.2, 1.2 + y0, 0), 0.5, 0.028, R=rot(az=90)), orb, k=0.0, emis=0.8)
+        for a in (20, 140, 260):
+            ra = np.radians(a + 90 * t)
+            S.add(sphere((-0.2 + 0.0, 1.2 + y0 + 0.5 * np.sin(ra), 0.5 * np.cos(ra)), 0.05), trim, k=0.0, emis=0.6)
+    elif hat == 'alchimiste':
+        # bonnet rond, lunettes dorees et fiole lumineuse sur la tete
+        S.add(ellipsoid((0.0, 1.3 + y0, 0), (0.24, 0.13, 0.24)), robe, k=0.04)
+        for sz in (1, -1):
+            S.add(torus((0.21, 1.19 + y0, 0.085 * sz), 0.055, 0.016, R=rot(az=90)), trim, k=0.0)
+        S.add(capsule((0.0, 1.4 + y0, 0), (0.0, 1.52 + y0, 0), 0.05, 0.04), (200, 220, 215), k=0.02)
+        S.add(sphere((0.0, 1.62 + y0 + 0.01 * w, 0), 0.14), orb, k=0.03, emis=0.9)
+        S.add(sphere((0.1, 1.84 + y0 + 0.03 * w, 0.05), 0.04), orb, k=0, emis=0.9)
+        S.add(sphere((-0.06, 1.95 + y0 - 0.03 * w, -0.04), 0.028), orb, k=0, emis=0.9)
+    elif hat == 'geo':
+        # couronne de pierres dressees
+        S.add(torus((0.02, 1.3 + y0, 0), 0.18, 0.045, R=rot(az=6)), dark, k=0.02)
+        for i, (a, hh) in enumerate(((0, 0.3), (60, 0.42), (120, 0.3), (180, 0.46), (240, 0.32), (300, 0.4))):
+            ra = np.radians(a)
+            S.add(octa((0.02 + 0.2 * np.cos(ra), 1.42 + y0, 0.2 * np.sin(ra)), hh * 0.55, (0.42, 1.5, 0.42), R=rot(az=-12 * np.cos(ra), ax=12 * np.sin(ra))),
+                  (150 + 10 * (i % 2), 128, 110), k=0.01)
+        S.add(octa((0.02, 1.62 + y0 + 0.02 * w, 0), 0.11, (0.6, 1.3, 0.6)), orb, k=0, emis=0.9)
+    elif hat == 'paladin':
+        # heaume clair a crete et aureole
+        S.add(sphere((0.0, 1.2 + y0, 0), 0.225), robe, k=0.04)
+        S.cut(sphere((0.24, 1.12 + y0, 0), 0.13), SKIN, k=0.02)
+        S.add(sphere((0.07, 1.13 + y0, 0), 0.16), SKIN, k=0.01)
+        for sz in (1, -1):
+            S.add(sphere((0.21, 1.17 + y0, 0.07 * sz), 0.026), (25, 20, 30), k=0)
+        S.add(chain([(0.14, 1.4 + y0, 0), (-0.04, 1.5 + y0, 0), (-0.22, 1.38 + y0, 0)], 0.05, 0.03), trim, k=0.02)
+        S.add(torus((0.0, 1.72 + y0 + 0.01 * w, 0), 0.24, 0.03, R=rot(az=8)), orb, k=0, emis=1.0)
+    elif hat == 'oracle':
+        # large chapeau plat, voile et troisieme oeil
+        S.add(ellipsoid((0.0, 1.34 + y0, 0), (0.6, 0.04, 0.6), R=rot(az=-6)), dark, k=0.02)
+        S.add(ellipsoid((0.0, 1.38 + y0, 0), (0.2, 0.1, 0.2)), robe, k=0.04)
+        for a in (120, 180, 240):
+            ra = np.radians(a)
+            S.add(capsule((0.5 * np.cos(ra), 1.32 + y0, 0.5 * np.sin(ra)), (0.5 * np.cos(ra) - 0.03 * w, 0.8 + y0, 0.5 * np.sin(ra)), 0.03, 0.012), robe, k=0.02)
+        S.add(sphere((0.2, 1.27 + y0, 0), 0.04), orb, k=0, emis=1.0)
+        for a in (0, 120, 240):
+            ra = np.radians(a + 360 * t / 3)
+            S.add(octa((0.32 * np.cos(ra), 1.62 + y0, 0.32 * np.sin(ra)), 0.07, (0.6, 1.3, 0.6)), orb, k=0, emis=0.9)
+    elif hat == 'astro':
+        # chapeau pointu droit, etoile au sommet et petites lunes en orbite
+        S.add(ellipsoid((-0.02, 1.31 + y0, 0), (0.46, 0.045, 0.46), R=rot(az=8)), dark, k=0.02)
+        S.add(chain([(-0.02, 1.31 + y0, 0), (-0.03, 1.6 + y0, 0), (-0.02, 1.9 + y0, 0)], 0.2, 0.02), robe, k=0.05)
+        S.add(torus((-0.02, 1.36 + y0, 0), 0.2, 0.03, R=rot(az=6)), (220, 226, 255), k=0.01)
+        S.add(octa((-0.02, 2.0 + y0 + 0.02 * w, 0), 0.12, (1, 1, 1)), orb, k=0, emis=1.0)
+        for a in (0, 180):
+            ra = np.radians(a + 360 * t / 2)
+            S.add(sphere((-0.02 + 0.42 * np.cos(ra), 1.62 + y0, 0.42 * np.sin(ra)), 0.055), (240, 236, 200), k=0, emis=0.8)
     S.add(capsule((0.0, 0.93 + y0, -0.2), (0.3, 0.84 + y0, -0.36), 0.088, 0.075), robe, k=0.05)
     S.add(sphere((0.34, 0.84 + y0, -0.385), 0.06), SKIN, k=0.02)
     hx = 0.14 + 0.13 * w
