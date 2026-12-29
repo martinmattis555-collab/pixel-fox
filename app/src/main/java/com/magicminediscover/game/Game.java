@@ -1311,7 +1311,6 @@ final class Game {
                         if (s.spell == Data.F_PLASMA) {
                             chain(s.x, s.y, 5, s.dmg * 0.6f, 230);
                             ffx(FF_PLASMA, s.x, s.y, s.explode, 0.45f);
-                            shake = Math.max(shake, 0.15f);
                         }
                         dead = true;
                     } else {
@@ -2344,7 +2343,7 @@ final class Game {
         float cool = Math.max(0.5f, 1.8f - 0.1f * ray) * cdMul;
         if (rayEvo == 2) {
             laser(ox, oy, Math.atan2(first.y - first.r - oy, first.x - ox), 760, 40, base * 3.5f, 0.75f);
-            shake = Math.max(shake, 5);
+            shake = Math.max(shake, 0.25f);
             rayT = cool * 1.3f;
         } else {
             int n = rayEvo == 1 ? 6 : 1 + (ray >= 3 ? 1 : 0) + (ray >= 5 ? 1 : 0) + projBonus;
@@ -2448,7 +2447,7 @@ final class Game {
                     if (dx * dx + dy * dy < r * r) hurt(e, base * 8f, Data.LUMIERE);
                 }
                 for (int k = 0; k < n; k++) burst(starX(k), starY(k), 10, 120, 420, 0.5f, 26, 5, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true, 0, 2.5f);
-                shake = Math.max(shake, 8);
+                shake = Math.max(shake, 0.35f);
                 flash = 0.25f;
                 flashCol = 0xFFFFF3C4;
                 au.play(Audio.BOOM, 0.8f);

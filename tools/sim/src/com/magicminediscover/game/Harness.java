@@ -853,6 +853,29 @@ public class Harness {
             System.out.println("apres " + Data.SPELL[f[0]] + " : " + rolls + " tirages, " + Data.SPELL[f[1]] + " ou " + Data.SPELL[f[2]] + " reproposes " + bad + " fois");
             System.exit(0);
         }
+        if (mode.equals("shake")) {
+            // part de secousse sur 60 s avec les deux eveils qui secouaient sans fin, puis avec chaque fusion
+            Game g = v.g;
+            for (int q = 0; q < 8; q++) {
+                g.endless = true;
+                g.start(0);
+                if (q == 0) { g.ray = 7; g.rayEvo = 2; }
+                else if (q == 1) { g.star = 7; g.starEvo = 2; }
+                else g.sp[Data.F_ERUPTION + q - 2] = 1;
+                int on = 0, n = 3600;
+                float max = 0;
+                for (int i = 0; i < n; i++) {
+                    g.inv = 1;
+                    g.hp = g.maxHp;
+                    g.update(0.0166f);
+                    if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                    if (g.shake > 0) on++;
+                    max = Math.max(max, g.shake);
+                }
+                System.out.println((q == 0 ? "Rayon eveille" : q == 1 ? "Etoiles eveillees" : Data.SPELL[Data.F_ERUPTION + q - 2]) + " : ecran secoue " + (100 * on / n) + " % du temps, secousse la plus longue " + max + " s");
+            }
+            System.exit(0);
+        }
         if (mode.equals("multi")) {
             // salon multijoueur avec de vrais appuis, contre un serveur relais local (argument : son adresse)
             v.lobbyUrl = a.length > 3 ? a[3] : "ws://127.0.0.1:18123/";
