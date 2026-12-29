@@ -270,10 +270,10 @@ final class Game {
         shieldUp = false;
         shieldCd = 0;
         sp[Data.S_MISSILE] = 1;
-        if (Data.CLASS_START[cls] < 0) star = Math.max(1, star);
-        else sp[Data.CLASS_START[cls]] = cls == 0 ? 2 : 1;
-        if (sv.talent[Data.T_GAS] > 0) sp[Data.S_MIASMA] = Math.max(1, sp[Data.S_MIASMA]);
-        if (sv.talent[Data.T_SAT] > 0) sp[Data.S_BOULDER] = Math.max(1, sp[Data.S_BOULDER]);
+        // le pouvoir de la classe : un niveau de depart de plus aux niveaux de carte 2 et 5
+        int cardLv = sv.clsLv[cls], startLv = (cls == 0 ? 2 : 1) + (cardLv >= 2 ? 1 : 0) + (cardLv >= 5 ? 1 : 0);
+        if (Data.CLASS_START[cls] < 0) star = Math.max(startLv, star);
+        else sp[Data.CLASS_START[cls]] = startLv;
         if (sv.equipped(11)) sp[Data.S_SHIELD] = Math.max(1, sp[Data.S_SHIELD]);
         revives = sv.talent[Data.T_REVIVE] + (sv.equipped(13) ? 1 : 0);
         rerolls = 1 + sv.talent[Data.T_REROLL];
@@ -316,7 +316,9 @@ final class Game {
             crit += 0.10f;
             critMul += 0.3f;
         }
-        for (int e = 0; e < 8; e++) elemMul[e] = 1 + 0.06f * t[Data.T_ELEM + e];
+        for (int e = 0; e < 8; e++) elemMul[e] = 1;
+        // une classe au niveau 5 donne +5 % a son element, pour tous les mages
+        for (int c = 0; c < Data.N_CLASS; c++) if (sv.clsLv[c] >= Data.CLASS_MAX) elemMul[Data.classElem(c)] += 0.05f;
         for (int e : Data.CLASS_ELEM[cls]) elemMul[e] += cls == 5 || cls == 11 ? 0.20f : 0.25f;
         relicTear = false;
         lifeSteal = cls == 4;
@@ -1074,7 +1076,7 @@ final class Game {
             if (lv <= 0 || s == Data.S_BOULDER || s == Data.S_SHIELD || s == Data.F_BLIZZARD || s == Data.F_AVALANCHE) continue;
             cd[s] -= dt;
             if (cd[s] > 0) continue;
-            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul;
+            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul * (s == Data.CLASS_START[cls] && sv.clsLv[cls] >= 4 ? 0.85f : 1f);
             else cd[s] = 0.25f;
         }
         if (sp[Data.S_SHIELD] > 0 && !shieldUp) {
@@ -1087,7 +1089,7 @@ final class Game {
     }
 
     private boolean castSpell(int s, int lv) {
-        float dmg = Data.dmg(s, lv), area = Data.area(s, lv) * areaMul, dur = Data.dur(s, lv) * durMul;
+        float dmg = Data.dmg(s, lv) * clsDmg(s), area = Data.area(s, lv) * areaMul, dur = Data.dur(s, lv) * durMul;
         int n = Data.cnt(s, lv);
         int el = Data.SPELL_ELEM[s];
         switch (s) {
@@ -1229,7 +1231,7 @@ final class Game {
                 return true;
             }
             case Data.S_MIASMA: {
-                zone(Z_MIASMA, el, px, py, area, dur, dmg * (1 + 0.1f * sv.talent[Data.T_GAS]));
+                zone(Z_MIASMA, el, px, py, area, dur, dmg);
                 au.play(Audio.SHADOW, 0.35f);
                 return true;
             }
@@ -1484,7 +1486,7 @@ final class Game {
         orbitA += dt * 2.4f * (rockEvo == 1 ? 1.5f : 1f) * (ava ? 1.25f : 1f);
         int n = rockN();
         float rad = rockRad();
-        float dmg = Data.dmg(Data.S_BOULDER, lv) * (1 + 0.1f * sv.talent[Data.T_SAT]) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : xm(2));
+        float dmg = Data.dmg(Data.S_BOULDER, lv) * clsDmg(Data.S_BOULDER) * (rockEvo == 2 ? 3f : 1f) * (ava ? 1.6f * fs() : xm(2));
         float reach = 15 * rockSize(), push = rockEvo == 2 ? 320 : 140;
         rockT -= dt;
         boolean hurl = rockEvo == 3 && rockT <= 0 && !ava;
@@ -2378,7 +2380,7 @@ final class Game {
     // ---- rochers gardiens : nombre, rayon du cercle et taille dependent de l'eveil
     int rockN() {
         if (sp[Data.F_AVALANCHE] > 0 && sp[Data.S_BOULDER] <= 0) return 5 + (projBonus > 0 ? 1 : 0);
-        int n = Data.cnt(Data.S_BOULDER, sp[Data.S_BOULDER]) + (projBonus > 0 ? 1 : 0);
+        int n = Data.cnt(Data.S_BOULDER, sp[Data.S_BOULDER]) + (projBonus > 0 ? 1 : 0) + (cls == 8 && sv.clsLv[cls] >= 4 ? 1 : 0);
         return rockEvo == 1 ? n * 2 : rockEvo == 2 ? 3 : n;
     }
 
@@ -2573,6 +2575,11 @@ final class Game {
             }
         }
         au.play(Audio.LIGHT, 0.45f);
+    }
+
+    /** Niveau 3 de la carte de classe : +20 % de degats pour le sort de la classe. */
+    private float clsDmg(int s) {
+        return s == Data.CLASS_START[cls] && sv.clsLv[cls] >= 3 ? 1.2f : 1f;
     }
 
     // ---- bac a sable : tout se regle a la main
@@ -2879,7 +2886,7 @@ final class Game {
         if (star <= 0) return;
         starA += dt * 1.5f;
         int n = starCount();
-        float base = (6 + 2.2f * star) * xm(0);
+        float base = (6 + 2.2f * star) * xm(0) * (cls == 11 && sv.clsLv[cls] >= 3 ? 1.2f : 1f);
         if (starEvo == 1) {
             // astre veilleur : rayon continu sur l'ennemi le plus proche
             starT -= dt;
@@ -2945,7 +2952,7 @@ final class Game {
                 continue;
             }
             starShot(k, e, base, 480, 0);
-            starCd[k] = (2.2f + k * 0.13f) * cdMul;
+            starCd[k] = (2.2f + k * 0.13f) * cdMul * (cls == 11 && sv.clsLv[cls] >= 4 ? 0.85f : 1f);
             au.play(Audio.LIGHT, 0.22f);
         }
     }

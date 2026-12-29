@@ -187,8 +187,13 @@ final class Data {
     /** Icone de chaque talent (nom de fichier dans ico/). */
     static final String[] TALENT_ICO = {"pa2", "pa7", "ui_sword", "pa4", "sp14", "ui_skull", "pa0", "ui_potion", "sp13", "re13", "pa1", "sp11",
             "pa6", "ui_coin", "pa5", "pa3", "ui_dice", "ui_book", "sp9", "ui_star", "el0", "el1", "el2", "el3", "el4", "el5", "el6", "el7"};
-    static final String[] TAB = {"Destruction", "Survie", "Savoir", "Pouvoirs"};
-    static final int[][] TAB_NODES = {{0, 1, 3, 2, 4, 5}, {6, 7, 8, 10, 9}, {12, 13, 14, 15, 16, 17, 19}, {11, 18, 20, 21, 22, 23, 24, 25, 26, 27}};
+    static final String[] TAB = {"Destruction", "Survie", "Savoir"};
+    static final int[][] TAB_NODES = {{0, 1, 3, 2, 4, 5}, {6, 7, 8, 10, 9}, {12, 13, 14, 15, 16, 17, 19}};
+
+    /** Talents de l'ancienne branche « Pouvoirs » (Gaz, Satellite, maitrises d'element) : retires de l'ADN, leurs points sont rendus. */
+    static boolean talentGone(int i) {
+        return i == T_GAS || i == T_SAT || i >= T_ELEM;
+    }
     /** Prix du prochain point ADN : 60 pieces au depart, 5 de plus a chaque point jusqu'a 400, puis 100 de plus a chaque point, sans plafond. */
     static int adnPrice(int bought) {
         return bought <= 68 ? 60 + 5 * bought : 400 + 100 * (bought - 68);
@@ -330,12 +335,51 @@ final class Data {
             "Lumière +25 %. +3 d'armure et +25 vie.", "+10 % de chance de critique. Critiques plus forts.", "Lumière et arcane +20 %. Commence avec les étoiles gardiennes."};
     /** Sort de depart ; -1 = etoiles gardiennes. */
     static final int[] CLASS_START = {S_MISSILE, S_FIREBALL, S_SHARDS, S_CHAIN, S_PORTAL, S_QUAKE, S_WHIRL, S_MIASMA, S_BOULDER, S_BEAM, S_SINGULARITY, -1};
-    /** Prix en gemmes (negatif = gemmes) : une partie classique rapporte environ 25 gemmes. */
-    static final int[] CLASS_PRICE = {0, -30, -30, -60, -40, -80, -100, -120, -150, -180, -220, -260};
     static final int[] CLASS_COL = {0xFFAA82FF, 0xFFFF8C28, 0xFF82E1FF, 0xFFFFF06E, 0xFFE15FFF, 0xFF87F06E,
             0xFFFFD678, 0xFF96FFAA, 0xFFE8A860, 0xFFFFF4BE, 0xFFFF78AA, 0xFF96BEFF};
     static final int[][] CLASS_ELEM = {{}, {FEU, TERRE}, {GLACE, EAU}, {FOUDRE, LUMIERE}, {OMBRE, ARCANE}, {TERRE, EAU},
             {}, {}, {TERRE}, {LUMIERE}, {}, {LUMIERE, ARCANE}};
+
+    // ---- classes a cartes : chaque mage est une classe de pouvoir, de niveau 1 a 5 ; les cartes s'ouvrent a la boutique contre des gemmes
+    static final int CLASS_MAX = 5, CARD_GEMS_1 = 20, CARD_GEMS_10 = 180;
+    static final String[] ELEM_DMG = {"dégâts de feu", "dégâts de glace", "dégâts de foudre", "dégâts d'eau", "dégâts de terre", "dégâts d'ombre",
+            "dégâts de lumière", "dégâts arcaniques"};
+
+    /** Cartes a reunir pour passer du niveau lv (1 a 4) au suivant : 3, 6, 9, 12. */
+    static int cardNeed(int lv) {
+        return 3 * lv;
+    }
+
+    /** Le pouvoir de la classe : son sort de depart. */
+    static String classSpell(int c) {
+        return CLASS_START[c] < 0 ? STAR : SPELL[CLASS_START[c]];
+    }
+
+    static int classElem(int c) {
+        return CLASS_START[c] < 0 ? LUMIERE : SPELL_ELEM[CLASS_START[c]];
+    }
+
+    /** Bonus du niveau lv (1 a 5) de la classe c, deja traduit. */
+    static String classBonus(int c, int lv) {
+        String sp = Lang.tr(classSpell(c));
+        switch (lv) {
+            case 1:
+                return Lang.RAW + Lang.tr("Commence avec") + " " + sp + (c == 0 ? " " + Lang.tr("au niveau 2") : "");
+            case 2:
+                return Lang.RAW + sp + " : " + Lang.tr("commence un niveau plus haut");
+            case 3:
+                return Lang.RAW + sp + " : " + Lang.tr("dégâts +20 %");
+            case 4:
+                return Lang.RAW + sp + " : " + Lang.tr(c == 8 ? "un rocher de plus" : c == 11 ? "tirs 15 % plus rapides" : "recharge −15 %");
+            default:
+                return Lang.RAW + sp + " : " + Lang.tr("encore un niveau de départ");
+        }
+    }
+
+    /** Second bonus du niveau 5 : il vaut pour tous les mages. */
+    static String classBonusAll(int c) {
+        return Lang.RAW + Lang.tr("Tous les mages :") + " " + Lang.tr(ELEM_DMG[classElem(c)]) + " +5 %";
+    }
 
     static int classLevel(int xp) { return Math.min(20, (int) Math.sqrt(xp / 60f)); }
 

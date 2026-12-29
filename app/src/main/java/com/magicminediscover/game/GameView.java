@@ -32,6 +32,12 @@ public class GameView extends View {
     private String toast = "";
     private int tab, sel = -1, wikiTab, viewCls, pickSlot = -1;
     private boolean relicView;
+    /** Vrai quand l'ecran des classes a ete ouvert par JOUER : un bouton mene ensuite aux royaumes. */
+    private boolean playPick;
+    /** Cartes de classe qui viennent d'etre ouvertes : classe, resultat (0 nouvelle, 1 carte, 2 niveau), niveau et jauge apres. */
+    private final int[] drawCls = new int[10], drawKind = new int[10], drawLv = new int[10], drawCards = new int[10];
+    private int drawN;
+    private float drawT;
     private boolean confirmReset;
     private boolean down, moved, pendingTap, joyOn;
     private float downX, downY, lastY, curX, curY, tapX, tapY, joyAX, joyAY;
@@ -215,6 +221,8 @@ public class GameView extends View {
         pickSlot = -1;
         confirmReset = false;
         paused = false;
+        playPick = false;
+        drawN = 0;
         codeEntry = false;
         sandboxOpen = false;
         screenT = time;
@@ -592,7 +600,7 @@ public class GameView extends View {
                 resumeAsk = true;
                 stateT = time;
             } else {
-                go(REALMS);
+                pickClass();
             }
             return;
         }
@@ -600,7 +608,7 @@ public class GameView extends View {
             go(MULTI);
             return;
         }
-        String[] lab = {"Boutique", "ADN", "Persos", "Wiki"};
+        String[] lab = {"Boutique", "ADN", "Classes", "Wiki"};
         String[] ic = {"ui_shop", "ui_dna", "ui_hat", "ui_book"};
         int[] target = {SHOP, LAB, CHARS, WIKI};
         float rowY = VH - 196;
@@ -640,7 +648,7 @@ public class GameView extends View {
             } else {
                 sv.run = "";
                 sv.save();
-                go(REALMS);
+                pickClass();
             }
             return;
         }
@@ -648,8 +656,15 @@ public class GameView extends View {
             resumeAsk = false;
             sv.run = "";
             sv.save();
-            go(REALMS);
+            pickClass();
         }
+    }
+
+    /** JOUER : on choisit d'abord la classe de pouvoir avec laquelle on commence, puis le royaume. */
+    private void pickClass() {
+        go(CHARS);
+        playPick = true;
+        viewCls = sv.cls;
     }
 
     /** Royaumes : un seul a l'ecran. Nom entre deux fleches, image de la carte, barre des 12:00, description, deux boutons. */
@@ -758,31 +773,160 @@ public class GameView extends View {
             {-72, 44, 38, -36, 48, 40, 0, 50, 40, 36, 48, 40, 72, 44, 38, -56, 18, 40, -18, 22, 42, 18, 22, 42, 56, 18, 40, -38, -8, 42, 0, -6, 44, 38, -8, 42,
                     -20, -36, 42, 20, -36, 42, 0, -64, 46}};
 
+    /** Ouvre n cartes de classe : chacune tombe au hasard sur une classe qui n'est pas encore au niveau maximum. */
+    private void openCards(int n) {
+        drawN = 0;
+        for (int k = 0; k < n && sv.cardsLeft(); k++) {
+            int left = 0;
+            for (int c = 0; c < Data.N_CLASS; c++) if (sv.clsLv[c] < Data.CLASS_MAX) left++;
+            int pick = (int) (Math.random() * left), cls = 0;
+            for (int c = 0; c < Data.N_CLASS; c++) {
+                if (sv.clsLv[c] >= Data.CLASS_MAX) continue;
+                if (pick-- == 0) cls = c;
+            }
+            drawCls[drawN] = cls;
+            drawKind[drawN] = sv.addCard(cls);
+            drawLv[drawN] = sv.clsLv[cls];
+            drawCards[drawN] = sv.clsCards[cls];
+            drawN++;
+        }
+        drawT = time;
+        sv.save();
+    }
+
+    /** Dos d'une carte de classe : encre sombre, sceau qui tourne, etoile. */
+    private void cardBack(float x, float y, float w, float h, int n) {
+        Canvas c = ui.c;
+        for (int k = n - 1; k >= 0; k--) {
+            float ox = k * 12, oy = -k * 9;
+            ui.stroke(x + ox, y + oy, w, h, 0xFF0C0E12);
+            ui.stroke(x + ox + 6, y + oy + 6, w - 12, h - 12, k == 0 ? 0xFF1B2230 : 0xFF161B26);
+        }
+        float cx = x + w / 2, cy = y + h / 2;
+        c.save();
+        c.rotate(time * 14, cx, cy);
+        ui.icon(as.circle, cx, cy, w * 0.74f, Pal.alpha(Ui.GOLD, 0.8f));
+        c.restore();
+        ui.icon(as.star, cx, cy, w * 0.22f + 4 * (float) Math.sin(time * 4), Ui.GOLD);
+    }
+
     private void shop() {
         header("Boutique");
-        // pour l'instant la boutique ne vend que des pieces, contre des gemmes : trois sacs cote a cote
-        float y = 150;
+        if (drawN > 0) {
+            cardReveal();
+            return;
+        }
+        float y = 140;
+        // cartes de classe : une classe au hasard par carte ; les doublons la font monter de niveau
+        ui.text("Cartes de classe", 30, y + 42, 44, Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        ui.text("Une classe au hasard par carte", VW - 30, y + 40, 23, Ui.GREY, Ui.RIGHT, Ui.BODY);
+        y += 62;
+        boolean left = sv.cardsLeft();
+        for (int i = 0; i < 2; i++) {
+            float x = 24 + i * 342, cx = x + 165;
+            int n = i == 0 ? 1 : 10, price = i == 0 ? Data.CARD_GEMS_1 : Data.CARD_GEMS_10;
+            ui.enter(10 + i);
+            ui.panel(x, y, 330, 318, Ui.TEAL);
+            ui.text(i == 0 ? "1 carte" : "10 cartes", cx, y + 52, 38, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            cardBack(cx - 60 - (i == 0 ? 0 : 12), y + 78 + (i == 0 ? 0 : 14), 120, 168, i == 0 ? 1 : 3);
+            if (left) tag(-price, cx, y + 280, 190);
+            else ui.text("Tout est au maximum", cx, y + 290, 24, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.leave();
+            if (left && ui.hit(x, y, 330, 318) && pay(-price)) openCards(n);
+        }
+        y += 332;
+        ui.wrap("Les doublons remplissent la jauge de la classe : 3, 6, 9 puis 12 cartes pour atteindre le niveau 5.", 30, y + 22, 660, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+        y += 78;
+        // pieces contre gemmes : trois sacs cote a cote
         ui.text("Pièces", 30, y + 42, 44, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         ui.text("S'achètent avec des gemmes", VW - 30, y + 40, 24, Ui.GREY, Ui.RIGHT, Ui.BODY);
-        y += 70;
+        y += 62;
+        float ph = Math.max(250, Math.min(330, VH - y - 60));
         for (int i = 0; i < 3; i++) {
             float x = 24 + i * 228, cx = x + 108;
             int price = GOLD_GEMS[i], gain = GOLD_COINS[i];
             ui.enter(i);
-            ui.panel(x, y, 216, 400, Ui.GOLD);
-            ui.text(String.valueOf(gain), cx, y + 70, 46, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.panel(x, y, 216, ph, Ui.GOLD);
+            ui.text(String.valueOf(gain), cx, y + 58, 42, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             float[] pile = GOLD_PILE[i];
-            for (int k = 0; k < pile.length; k += 3) ui.icon("ui_coin", cx + pile[k] * 1.15f, y + 208 + pile[k + 1] * 1.15f, pile[k + 2] * 1.15f, k % 2 == 0 ? Ui.GOLD : 0xFFE0B040);
-            tag(-price, cx, y + 344, 176);
+            float ps = (ph - 150) / 180f;
+            for (int k = 0; k < pile.length; k += 3) ui.icon("ui_coin", cx + pile[k] * ps, y + ph * 0.5f + pile[k + 1] * ps, pile[k + 2] * ps, k % 2 == 0 ? Ui.GOLD : 0xFFE0B040);
+            tag(-price, cx, y + ph - 44, 176);
             ui.leave();
-            if (ui.hit(x, y, 216, 400) && pay(-price)) {
+            if (ui.hit(x, y, 216, ph) && pay(-price)) {
                 sv.coins += gain;
                 sv.save();
                 say("+" + gain + " pièces");
             }
         }
-        y += 440;
-        ui.wrap("Les gemmes se gagnent en battant les boss.", 60, y + 20, 600, 26, Ui.GREY, Ui.BODY);
+        y += ph + 10;
+        ui.text("Les gemmes se gagnent en battant les boss.", VW / 2, y + 26, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
+    }
+
+    /** Texte du resultat d'une carte ouverte. */
+    private String cardLabel(int k, boolean small) {
+        if (drawKind[k] == 0) return small ? "Nouveau" : "Nouvelle classe !";
+        if (drawKind[k] == 2) return Lang.RAW + Lang.tr("Niveau") + " " + drawLv[k] + (small ? "" : " !");
+        if (drawLv[k] >= Data.CLASS_MAX) return "Niveau max";
+        return Lang.RAW + (small ? "" : Lang.tr("Carte") + " ") + drawCards[k] + "/" + Data.cardNeed(drawLv[k]);
+    }
+
+    /** Cartes ouvertes : une grande carte, ou dix petites qui se retournent l'une apres l'autre. Un appui pour continuer. */
+    private void cardReveal() {
+        ui.fill(0, 124, VW, VH - 124, Pal.alpha(Ui.INK, 0.96f));
+        float t = time - drawT;
+        boolean one = drawN == 1, done = t > (one ? 0.7f : 0.25f + drawN * 0.16f + 0.4f);
+        ui.textO(one ? "Classe obtenue" : "Cartes ouvertes", VW / 2, 226, 60, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+        if (one) {
+            int c = drawCls[0], col = Data.CLASS_COL[c];
+            float sc0 = Math.min(1f, t / 0.35f), w = 380 * sc0, h = 560 * sc0, cx = VW / 2, cy = Math.max(600, VH / 2 + 10);
+            if (drawKind[0] != 1) ui.blot(cx, cy, 700 + 30 * (float) Math.sin(time * 4), Pal.alpha(Ui.GOLD, 0.22f));
+            ui.stroke(cx - w / 2, cy - h / 2, w, h, 0xFF0C0E12);
+            ui.panel(cx - w / 2 + 6, cy - h / 2 + 6, w - 12, h - 12, col);
+            if (sc0 >= 1f) {
+                ui.blot(cx, cy - 90, 300, 0xFF39414C);
+                ui.image(as.get("spr/p" + c), cx, cy - 96, 300, 1f);
+                ui.text(Data.CLASS[c], cx, cy + 110, ui.fit(Data.CLASS[c], 46, 340, Ui.TITLE), col, Ui.CENTER, Ui.TITLE);
+                String lab = cardLabel(0, false);
+                ui.text(lab, cx, cy + 162, 34, drawKind[0] == 1 ? Ui.TEAL : Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                if (drawLv[0] < Data.CLASS_MAX) ui.bar(cx - 130, cy + 184, 260, 14, drawCards[0] / (float) Data.cardNeed(drawLv[0]), Ui.TEAL);
+                String b = Data.classBonus(c, drawLv[0]);
+                if (drawKind[0] != 1) ui.wrap(b, cx - 160, cy + 232, 320, 21, Ui.PALE, Ui.BLUE, Ui.BODY);
+            }
+        } else {
+            float cw = 136, chh = 240, gx = (VW - 5 * cw) / 2, gy = Math.max(280, VH / 2 - chh - 20);
+            // d'abord tous les cadres, puis tous les contenus : un cadre ne recouvre jamais le texte de la carte voisine
+            for (int pass = 0; pass < 2; pass++) {
+                for (int k = 0; k < drawN; k++) {
+                    float a = Math.max(0f, Math.min(1f, (t - 0.25f - k * 0.16f) / 0.22f));
+                    float x = gx + (k % 5) * cw, y = gy + (k / 5) * (chh + 14);
+                    int c = drawCls[k], col = Data.CLASS_COL[c];
+                    if (pass == 0) {
+                        if (a <= 0) {
+                            cardBack(x + 10, y + 10, cw - 20, chh - 20, 1);
+                        } else if (a < 1f) {
+                            float w = (cw - 20) * a;
+                            ui.stroke(x + cw / 2 - w / 2, y + 10, w, chh - 20, 0xFF0C0E12);
+                        } else {
+                            ui.panel(x + 12, y + 12, cw - 24, chh - 24, drawKind[k] == 1 ? 0xFF3A4352 : Ui.GOLD);
+                        }
+                    } else if (a >= 1f) {
+                        frame0(as.mage[c], x + cw / 2, y + 132, 112, Data.ANCHOR, 1f);
+                        ui.text(Data.CLASS[c], x + cw / 2, y + 170, ui.fit(Data.CLASS[c], 20, cw - 36, Ui.BODY), col, Ui.CENTER, Ui.BODY);
+                        String lab = cardLabel(k, true);
+                        ui.text(lab, x + cw / 2, y + 206, ui.fit(lab, 25, cw - 36, Ui.TITLE), drawKind[k] == 1 ? Ui.TEAL : Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                    }
+                }
+            }
+        }
+        if (done) {
+            float bl = 0.55f + 0.45f * (float) Math.sin(time * 4);
+            ui.text("Touche pour continuer", VW / 2, VH - 70, 32, Pal.alpha(Ui.PALE, bl), Ui.CENTER, Ui.TITLE);
+        }
+        if (ui.hit(0, 124, VW, VH - 124)) {
+            if (done) drawN = 0;
+            else drawT = time - 10f;
+        }
     }
 
     // ------------------------------------------------------------------ recherche ADN
@@ -799,7 +943,7 @@ public class GameView extends View {
     private float labPX, labPY, labTX, labTY, labZ = 0.36f, labTZ = 0.36f, lastX, pinch;
     private final Paint labPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final float LAB_R0 = 205, LAB_DR = 215;
-    private static final float[] LAB_ANGLE = {-90, 0, 90, 180};
+    private static final float[] LAB_ANGLE = {-90, 30, 150};
 
     /** Zoom de la vue d'ensemble : tout l'arbre tient dans l'ecran. */
     private float labFit() {
@@ -836,7 +980,7 @@ public class GameView extends View {
     private void labBuild() {
         if (labReady) return;
         labReady = true;
-        for (int b = 0; b < 4; b++) {
+        for (int b = 0; b < Data.TAB.length; b++) {
             int[] nodes = Data.TAB_NODES[b];
             int roots = 0;
             for (int i : nodes) {
@@ -928,8 +1072,8 @@ public class GameView extends View {
         c.translate(VW / 2, cy);
         c.scale(labZ, labZ);
         c.translate(-labPX, -labPY);
-        // fond : halos des quatre branches, grille de points, cercles de profondeur, helices le long des axes
-        for (int b = 0; b < 4; b++) {
+        // fond : halos des branches, grille de points, cercles de profondeur, helices le long des axes
+        for (int b = 0; b < Data.TAB.length; b++) {
             double a = Math.toRadians(LAB_ANGLE[b]);
             ui.blot((float) Math.cos(a) * 520, (float) Math.sin(a) * 520, 1250, Pal.alpha(Data.TAB_COL[b], 0.10f));
         }
@@ -938,13 +1082,13 @@ public class GameView extends View {
         }
         for (int d = 0; d < 4; d++) labRing(LAB_R0 + d * LAB_DR, 0x26FFFFFF, 3);
         labRing(LAB_R0 + 3 * LAB_DR + 150, 0x18FFFFFF, 8);
-        for (int b = 0; b < 4; b++) {
+        for (int b = 0; b < Data.TAB.length; b++) {
             c.save();
             c.rotate(LAB_ANGLE[b], 0, 0);
             helix(100, 1000, 0, 30, Pal.alpha(Data.TAB_COL[b], 0.45f), 1.1f);
             c.restore();
             c.save();
-            c.rotate(LAB_ANGLE[b] + 45, 0, 0);
+            c.rotate(LAB_ANGLE[b] + 60, 0, 0);
             ui.line(120, 0, 1060, 0, 0x1EFFFFFF, 3);
             c.restore();
         }
@@ -954,6 +1098,7 @@ public class GameView extends View {
         c.restore();
         // liens
         for (int i = 0; i < Data.N_TALENT; i++) {
+            if (Data.talentGone(i)) continue;
             int bc = Data.TAB_COL[labBranch[i]], from = labLink[i];
             float fx = from >= 0 ? labX[from] : 0, fy = from >= 0 ? labY[from] : 0;
             boolean inner = (float) Math.sqrt(labX[i] * labX[i] + labY[i] * labY[i]) < LAB_R0 + 60;
@@ -965,6 +1110,7 @@ public class GameView extends View {
         // noyau
         int got = 0, all = 0;
         for (int i = 0; i < Data.N_TALENT; i++) {
+            if (Data.talentGone(i)) continue;
             got += sv.talent[i];
             all += Data.TALENT_MAX[i];
         }
@@ -975,7 +1121,7 @@ public class GameView extends View {
         ui.icon("ui_dna", 0, -12, 84, Ui.GOLD);
         ui.text(got + "/" + all, 0, 56, 26, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         // noms des branches, au bout de chaque branche (ecrits le long de l'axe pour les branches de gauche et de droite)
-        for (int b = 0; b < 4; b++) {
+        for (int b = 0; b < Data.TAB.length; b++) {
             double a = Math.toRadians(LAB_ANGLE[b]);
             float far = 0;
             int g2 = 0, a2 = 0;
@@ -986,8 +1132,6 @@ public class GameView extends View {
             }
             float r = far + 150, bx = (float) Math.cos(a) * r, by = (float) Math.sin(a) * r;
             c.save();
-            if (b == 1) c.rotate(90, bx, by);
-            else if (b == 3) c.rotate(-90, bx, by);
             ui.stroke(bx - 190, by - 52, 380, 104, Pal.alpha(Ui.INK, 0.9f));
             ui.text(Data.TAB[b], bx, by + 6, ui.fit(Data.TAB[b], 58, 330, Ui.TITLE), Data.TAB_COL[b], Ui.CENTER, Ui.TITLE);
             ui.text(g2 + "/" + a2, bx, by + 40, 28, Ui.PALE, Ui.CENTER, Ui.TITLE);
@@ -996,6 +1140,7 @@ public class GameView extends View {
         // talents
         boolean names = labZ > 0.52f;
         for (int i = 0; i < Data.N_TALENT; i++) {
+            if (Data.talentGone(i)) continue;
             int rank = sv.talent[i], max = Data.TALENT_MAX[i], bc = Data.TAB_COL[labBranch[i]];
             boolean open = talentOpen(i), full = rank >= max;
             float x = labX[i], y = labY[i];
@@ -1025,6 +1170,7 @@ public class GameView extends View {
         // appuis sur les talents, en coordonnees d'ecran
         float hr = Math.max(40, 66 * labZ);
         for (int i = 0; i < Data.N_TALENT; i++) {
+            if (Data.talentGone(i)) continue;
             float sx = VW / 2 + (labX[i] - labPX) * labZ, sy = cy + (labY[i] - labPY) * labZ;
             if (sy < top + 10 || sy > bot - 10) continue;
             if (ui.hit(sx - hr, sy - hr, hr * 2, hr * 2)) {
@@ -1130,8 +1276,8 @@ public class GameView extends View {
     }
 
     private void chars() {
-        header("Personnages");
-        // les douze mages, sur deux rangs de six
+        header(playPick ? "Choisis ta classe" : "Classes");
+        // les douze classes, sur deux rangs de six ; en bas a droite de chaque vignette, son niveau de carte
         for (int i = 0; i < Data.N_CLASS; i++) {
             float x = 18 + (i % 6) * 116, ty0 = 140 + (i / 6) * 118;
             boolean own = sv.hasClass(i);
@@ -1141,11 +1287,27 @@ public class GameView extends View {
             ui.blot(x + 52, ty0 + 54, 92, 0xFF7C827A);
             frame0(as.mage[i], x + 52, ty0 + 98, 104, Data.ANCHOR, own ? 1f : 0.45f);
             if (!own) ui.icon("ui_lock", x + 80, ty0 + 84, 38);
-            if (ui.hit(x, ty0 - 4, 108, 116)) viewCls = i;
+            else ui.textO(String.valueOf(sv.clsLv[i]), x + 86, ty0 + 98, 28, sv.clsLv[i] >= Data.CLASS_MAX ? Ui.GOLD : Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            if (ui.hit(x, ty0 - 4, 108, 116)) {
+                viewCls = i;
+                // avant de jouer : toucher une classe possedee la choisit tout de suite
+                if (playPick && own && sv.cls != i) {
+                    sv.cls = i;
+                    sv.save();
+                }
+            }
         }
         int cl = viewCls;
         boolean own = sv.hasClass(cl);
-        float y0 = 386, vh = VH - y0;
+        float y0 = 386, foot = playPick ? 112 : 0, vh = VH - y0 - foot;
+        if (playPick) {
+            // barre du bas : on part vers les royaumes avec la classe choisie
+            String go = Lang.tr("Jouer avec") + " " + Lang.tr(Data.CLASS[sv.cls]);
+            if (ui.button(Lang.RAW + go, 60, VH - 98, 600, 80, Ui.BTN, ui.fit(Lang.RAW + go, 40, 540, Ui.TITLE))) {
+                go(REALMS);
+                return;
+            }
+        }
         ui.scrollBegin(y0, vh, VW, scroll);
         float y = y0 + 16;
         ui.panel(24, y, 672, 388);
@@ -1163,24 +1325,48 @@ public class GameView extends View {
         String sn0 = st < 0 ? Data.STAR : Data.SPELL[st];
         ui.text(sn0, 402, ty + 50, ui.fit(sn0, 28, 280, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
         if (cl == sv.cls) {
-            ui.text("Mage actuel", 505, y + 366, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            ui.text("Classe actuelle", 505, y + 366, 32, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         } else if (own) {
             if (ui.button("Choisir", 400, y + 318, 210, 56, Ui.BTN, 32)) {
                 sv.cls = cl;
                 sv.save();
             }
         } else {
-            int p = Data.CLASS_PRICE[cl];
-            ui.text("Débloquer", 470, y + 357, 28, Ui.WHITE, Ui.RIGHT, Ui.TITLE);
-            tag(p, 580, y + 346, 180);
-            if (ui.hit(340, y + 312, 340, 70) && pay(p)) {
-                sv.classes |= 1 << cl;
-                sv.cls = cl;
-                sv.save();
-                say(Data.CLASS[cl] + " débloqué !");
+            // plus d'achat direct : une classe s'obtient en ouvrant des cartes a la boutique
+            ui.text("S'obtient dans une carte", 505, y + 322, 22, Ui.GREY, Ui.CENTER, Ui.BODY);
+            if (ui.dark("Boutique", 400, y + 332, 210, 50, Ui.TEAL, 30)) {
+                go(SHOP);
+                return;
             }
         }
-        y += 418;
+        y += 404;
+        // niveau de carte : jauge vers le niveau suivant, puis les cinq bonus (allumes une fois atteints)
+        int cv = sv.clsLv[cl], need = Data.cardNeed(Math.max(1, cv));
+        ui.panel(24, y, 672, 332, cv >= Data.CLASS_MAX ? Ui.GOLD : Ui.TEAL);
+        ui.text("Niveau de classe", 48, y + 46, 30, Ui.WHITE, Ui.LEFT, Ui.TITLE);
+        ui.text(cv + "/" + Data.CLASS_MAX, 300, y + 46, 30, cv >= Data.CLASS_MAX ? Ui.GOLD : Ui.TEAL, Ui.LEFT, Ui.TITLE);
+        if (cv >= Data.CLASS_MAX) {
+            ui.text("Niveau max", 672, y + 46, 26, Ui.GOLD, Ui.RIGHT, Ui.TITLE);
+        } else if (cv > 0) {
+            ui.bar(400, y + 30, 190, 14, sv.clsCards[cl] / (float) need, Ui.TEAL);
+            ui.text(sv.clsCards[cl] + "/" + need, 672, y + 46, 26, Ui.TEAL, Ui.RIGHT, Ui.TITLE);
+        } else {
+            ui.text("0/1", 672, y + 46, 26, Ui.GREY, Ui.RIGHT, Ui.TITLE);
+        }
+        for (int k = 1; k <= Data.CLASS_MAX; k++) {
+            boolean on = cv >= k;
+            float ly = y + 50 + k * 44;
+            ui.circle(60, ly - 9, 15, on ? Ui.TEAL : 0xFF2A2F3A);
+            ui.text(String.valueOf(k), 60, ly, 22, on ? Ui.INK : Ui.GREY, Ui.CENTER, Ui.TITLE);
+            String b = Data.classBonus(cl, k);
+            ui.text(b, 88, ly, ui.fit(b, 22, 584, Ui.BODY), on ? Ui.WHITE : Ui.DIM, Ui.LEFT, Ui.BODY);
+            if (k == Data.CLASS_MAX) {
+                // le niveau 5 a un second bonus, qui vaut pour tous les mages
+                String b2 = Data.classBonusAll(cl);
+                ui.text(b2, 88, ly + 34, ui.fit(b2, 22, 584, Ui.BODY), on ? Ui.GOLD : Ui.DIM, Ui.LEFT, Ui.BODY);
+            }
+        }
+        y += 346;
         // statistiques du mage affiche
         int keep = g.cls;
         g.cls = cl;
@@ -1272,7 +1458,7 @@ public class GameView extends View {
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
                     "Boss et royaumes", "Un boss arrive toutes les 3 minutes et donne une relique unique. Tiens 12:00 dans un royaume pour ouvrir le suivant.",
                     "Événements", "Hordes, élites, coffres, sanctuaires (reste dans le cercle pour une bénédiction) et pluies de météores. La nuit, les monstres sont plus rapides mais donnent plus d'expérience. Sous la pluie, ils sont trempés.",
-                    "Progression", "Les pièces servent aux mages et aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux ; elles s'échangent contre des pièces à la Boutique."};
+                    "Progression", "Les pièces servent aux points ADN. Les gemmes viennent des boss et tous les 10 niveaux : à la Boutique, elles ouvrent des cartes de classe ou s'échangent contre des pièces. Chaque carte donne une classe au hasard ; les doublons la font monter jusqu'au niveau 5. Avant chaque partie, tu choisis la classe avec laquelle tu commences."};
             float top = y;
             ui.panel(24, top, 672, guideH);
             y += 16;
