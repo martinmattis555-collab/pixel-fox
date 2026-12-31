@@ -743,6 +743,7 @@ final class Render {
                 enemy(c, g, g.enemies.get(idx), t);
             } else {
                 player(c, g, t);
+                if (g.admin && !g.down) crown(c, g.px, g.py, t);
             }
         }
     }
@@ -1573,6 +1574,20 @@ final class Render {
     }
 
     /** Les autres joueurs : mage, pseudo et petite barre de vie. */
+    /** Marque de l'administrateur, visible de tous : halo dore au sol, couronne qui flotte au-dessus de la tete. */
+    private void crown(Canvas c, float x, float y, float t) {
+        c.save();
+        c.scale(1f, 0.8f, x, y);
+        pic(c, as.vHalo, x, y, 96, 96, t * 70, 0.7f, false);
+        c.restore();
+        float cy = y - 96 + 3 * (float) Math.sin(t * 3);
+        tint(pa, Pal.GOLD, 0.35f);
+        spr(c, as.glow, x, cy, 70, 56, 0, pa);
+        pic(c, as.vCrown, x, cy, 36, 27, 0, 1f, false);
+        tint(pa, Pal.WHITE, 0.5f + 0.5f * (float) Math.sin(t * 6));
+        spr(c, as.star, x + 14, cy - 10, 12, 12, t * 200, pa);
+    }
+
     private void mates(Canvas c, Game g) {
         for (Mp.Mate m : g.mp.mates) {
             if (!m.on || !m.alive) continue;
@@ -1598,6 +1613,7 @@ final class Render {
             c.drawRect(x - w / 2 - 2, y + 14, x + w / 2 + 2, y + 23, pf);
             pf.setColor(0xFF53E6CF);
             c.drawRect(x - w / 2, y + 16, x - w / 2 + w * f, y + 21, pf);
+            if (m.admin) crown(c, x, y, g.time);
             pt.setTextSize(22);
             pt.setColor(0xFF101014);
             c.drawText(m.name, x + 1.5f, y - 74 + 1.5f, pt);

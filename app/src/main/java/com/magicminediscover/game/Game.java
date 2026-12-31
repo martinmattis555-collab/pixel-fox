@@ -124,6 +124,10 @@ final class Game {
     int shieldN;
     /** Bac a sable : partie d'essai ou tout se regle a la main ; rien n'y est gagne ni enregistre. */
     boolean sandbox, sbGod, sbNoSpawn, sbCall;
+    /** Mode administrateur (ouvert par un code dans les Parametres, regle par l'ecran) : couronne, invincibilite, degats multiplies, et le Jugement. Vaut aussi a plusieurs. */
+    boolean admin, admGod;
+    float admMul = 1f, admCd;
+    static final float ADMIN_CD = 8f;
     /** Pouvoir choisi avant de jouer (0 a 19) et son niveau de carte, pris au depart de la partie. */
     int pw, pwLv;
     float fieldT, slashT, fieldPulse;
@@ -253,6 +257,7 @@ final class Game {
         Arrays.fill(spEvo, 0);
         later.clear();
         shieldN = 0;
+        admCd = 0;
         sandbox = sbGod = sbNoSpawn = sbCall = false;
         java.util.Arrays.fill(xf, 0);
         java.util.Arrays.fill(xtok, 0);
@@ -596,6 +601,7 @@ final class Game {
             }
         }
         if (e.elite || e.boss) m *= execMul;
+        if (admin) m *= admMul;
         boolean cr = rnd.nextFloat() < crit + (elem == Data.LUMIERE ? 0.15f : 0f);
         if (cr) m *= critMul;
         float d = dmg * m;
@@ -620,7 +626,44 @@ final class Game {
         float m = dmgMul * elemMul[elem] * (buffT > 0 ? 1.3f : 1f);
         if (e.curse > 0) m *= 1.25f;
         if (e.elite || e.boss) m *= execMul;
+        if (admin) m *= admMul;
         e.hp -= dmg * m;
+    }
+
+    /**
+     * Jugement de l'administrateur : la foudre doree tombe sur tout ce qui est a l'ecran. Les monstres meurent, un boss perd un quart de sa vie,
+     * le mage est soigne. A plusieurs, ces degats partent vers l'hote comme ceux de n'importe quel sort.
+     */
+    boolean adminStrike() {
+        if (!admin || admCd > 0 || state != RUN || down) return false;
+        admCd = ADMIN_CD;
+        int shown = 0, n = 0;
+        for (int i = enemies.size() - 1; i >= 0; i--) {
+            Enemy e = enemies.get(i);
+            float dx = e.x - px, dy = e.y - py;
+            if (e.hp <= 0 || dx * dx + dy * dy > 1000 * 1000) continue;
+            float d = e.boss ? e.maxHp * 0.25f : e.hp + 1;
+            e.hp -= d;
+            e.flash = 0.2f;
+            n++;
+            if (e.boss) text(e.x, e.y - e.size * 0.7f, d, Pal.GOLD, true);
+            if (shown < 14 && (e.boss || e.elite || n % 3 == 0)) {
+                shown++;
+                vfx(FF_PILLAR, e.x, e.y, e.boss ? 120 : 56, 0.55f, 2);
+            }
+        }
+        vfx(FF_PILLAR, px, py, 150, 0.7f, 2);
+        vfx(FF_SHIELD, px, py - 24, 320, 0.6f, 1);
+        ffx(FF_JUDGE, px, py, 420, 0.8f);
+        burst(px, py - 30, 40, 200, 700, 0.9f, 26, 4, Assets.STAR, Pal.GOLD, true, -40, 1.4f);
+        flash = 0.5f;
+        flashCol = 0xFFFFE9A8;
+        shake = Math.max(shake, 0.5f);
+        hp = maxHp;
+        say("Jugement de l'administrateur !", Pal.C[Pal.GOLD]);
+        au.play(Audio.LEGEND, 0.9f);
+        au.play(Audio.LIGHT, 0.9f);
+        return true;
     }
 
     void explode(float x, float y, float r, float dmg, int elem, boolean big) {
@@ -674,7 +717,7 @@ final class Game {
     }
 
     private void hitPlayer(float dmg, int elem) {
-        if (inv > 0 || state != RUN || down || (sandbox && sbGod)) return;
+        if (inv > 0 || state != RUN || down || (sandbox && sbGod) || (admin && admGod)) return;
         if (mp != null) dmg *= Mp.DIFF_DMG[diff];
         if (shieldUp) {
             shieldN = Math.max(0, shieldN - 1);
@@ -1143,6 +1186,7 @@ final class Game {
             shieldUp = false;
             shieldN = 0;
         }
+        if (admCd > 0) admCd -= dt;
         for (int i = later.size() - 1; i >= 0; i--) {
             float[] l = later.get(i);
             l[0] -= dt;

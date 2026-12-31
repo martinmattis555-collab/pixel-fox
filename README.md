@@ -192,3 +192,10 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Sol `floor/f5.jpg` (`tools/gen_floors.py 5`), décors corail et bénitier, bulles qui montent en guise de météo. Sprites : `python3 tools/gen_sprites.py e16 … e22 b5 d10 d11`.
 - Le Kraken ne lâche pas de relique. Salons à plusieurs : version 7.
 - Banc d'essai : `./run.sh abyss 720 1600`.
+
+## Administrateur et crédits (2.45)
+
+- Paramètres → Administrateur : code à huit chiffres (seule son empreinte est dans le code, comme pour le bac à sable ; à redonner après avoir quitté le jeu). Le cadre règle le pouvoir, l'invincibilité et les dégâts (×1, ×3, ×10).
+- En partie, seul ou à plusieurs : couronne au-dessus du mage (visible des coéquipiers, bit 8 des drapeaux du joueur), bouton couronne en bas à droite pour le Jugement (tout l'écran foudroyé, un boss perd un quart de sa vie, soin complet, recharge de 8 s).
+- Crédits en bas des Paramètres : éditeur et créateur Martin Mattis, Communauté MineDiscover.
+- Banc d'essai : `./run.sh admin 720 1600 <code>`.

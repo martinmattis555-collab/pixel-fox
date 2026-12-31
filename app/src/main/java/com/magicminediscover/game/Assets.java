@@ -33,7 +33,7 @@ final class Assets {
     final Bitmap[] vRingC = new Bitmap[3], vRingG = new Bitmap[3], vWebC = new Bitmap[2], vWebG = new Bitmap[2];
     final Bitmap vHaze;
     // totem magique de fin de vague : cristal arcanique, sa lumiere interieure, eclat satellite, anneau de runes (blanc, a teinter)
-    final Bitmap vRelic, vRelicGlow, vShard, vRuneRing;
+    final Bitmap vRelic, vRelicGlow, vShard, vRuneRing, vCrown;
     final Bitmap vFireball, vMissile, vShadow, vLight, vLance, vCrystal, vSpike, vMeteor, vWave, vWhirl, vVortex, vVoid, vPillar, vHalo, vRays, vDome, vOrb, vShock,
             vLava, vFrost, vEmber;
     Typeface title, body, bold;
@@ -85,6 +85,7 @@ final class Assets {
         vRelicGlow = get("vfx/relic_glow");
         vShard = get("vfx/relic_shard");
         vRuneRing = get("vfx/runering");
+        vCrown = get("vfx/crown");
         for (int i = 0; i < 2; i++) {
             vSpark[i] = get("vfx/sparkweb" + i);
             vSmoke[i] = get("vfx/smoke" + i);

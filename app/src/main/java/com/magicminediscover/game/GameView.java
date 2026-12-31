@@ -84,6 +84,13 @@ public class GameView extends View {
     private int sbTab;
     /** Empreinte du code d'acces : le code lui-meme n'est ecrit nulle part dans le jeu. */
     private static final String CODE_HASH = "41fca9233fafa9693bbcad634618ee6dd3856cbceb598aa9ee95bb4a6d3bebf9";
+    /** Acces administrateur : meme principe (empreinte seule), code a huit chiffres. Ouvert en memoire seulement : a redonner apres avoir quitte le jeu. */
+    private static final String ADMIN_HASH = "37c7d9e32d3c75296c088263ed44a5fbc7decb182a21189e7166d4e7c1da4649";
+    private boolean adminOk, adminOpen, adminOn = true, adminGod = true, codeAdmin;
+    private int adminPow = 1;
+    private final android.graphics.RectF admR = new android.graphics.RectF();
+    private final Paint admP = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private static final float[] ADMIN_MUL = {1f, 3f, 10f};
     private String typed = "";
     private final int[] numV = {-1, -1, -1};
     private final String[] numS = {"", "", ""};
@@ -133,6 +140,9 @@ public class GameView extends View {
     void onAppPause() {
         // on quitte le jeu : le bac a sable se referme, il faudra retaper le code (une partie d'essai en cours reste jouable)
         sandboxOk = false;
+        adminOk = false;
+        adminOpen = false;
+        applyAdmin();
         codeEntry = false;
         code = "";
         runSaveT = 0;
@@ -274,6 +284,9 @@ public class GameView extends View {
                     paused = true;
                     sandboxOpen = true;
                     au.play(Audio.CLICK, 0.6f);
+                } else if (g.admin && x > VW - 136 && y > VH - 262 && y < VH - 130) {
+                    // la couronne : Jugement de l'administrateur
+                    if (!g.adminStrike()) au.play(Audio.ERROR, 0.4f);
                 } else {
                     joyOn = true;
                     joyAX = x;
@@ -1656,6 +1669,10 @@ public class GameView extends View {
             codePad();
             return;
         }
+        if (adminOpen) {
+            adminPanel();
+            return;
+        }
         ui.scrollBegin(134, VH - 134, VW, scroll);
         float y = 150;
         int was = sv.soundVol;
@@ -1695,7 +1712,17 @@ public class GameView extends View {
                 return;
             }
             codeEntry = true;
+            codeAdmin = false;
             code = "";
+        }
+        y += 98;
+        if (toggle(10, "Administrateur", adminOk ? "Ouvrir" : "Code", y)) {
+            if (adminOk) adminOpen = true;
+            else {
+                codeEntry = true;
+                codeAdmin = true;
+                code = "";
+            }
         }
         y += 98;
         if (ui.clicked) {
@@ -1718,9 +1745,11 @@ public class GameView extends View {
         ui.text("Magic MineDiscover", VW / 2, y, 50, Ui.WHITE, Ui.CENTER, Ui.TITLE);
         Context ctx = getContext();
         String ver = ctx instanceof MainActivity ? ((MainActivity) ctx).versionLabel() : "test";
-        ui.text("Version " + ver + "  ·  " + Math.round(fps) + " images/s", VW / 2, y + 40, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
-        ui.text("Polices Protest Revolution et Kalam (licence OFL)", VW / 2, y + 72, 20, Ui.DIM, Ui.CENTER, Ui.BODY);
-        endScroll(y + 110, VH);
+        ui.text(Lang.RAW + Lang.tr("Éditeur et créateur") + " : Martin Mattis", VW / 2, y + 42, 26, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text("Communauté MineDiscover", VW / 2, y + 74, 24, Ui.TEAL, Ui.CENTER, Ui.TITLE);
+        ui.text("Version " + ver + "  ·  " + Math.round(fps) + " images/s", VW / 2, y + 108, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
+        ui.text("Polices Protest Revolution et Kalam (licence OFL)", VW / 2, y + 140, 20, Ui.DIM, Ui.CENTER, Ui.BODY);
+        endScroll(y + 180, VH);
     }
 
     // ------------------------------------------------------------------ multijoueur
@@ -1748,8 +1777,12 @@ public class GameView extends View {
 
     /** Empreinte SHA-256 d'un code saisi, pour le comparer sans jamais ecrire le bon code dans le jeu. */
     private static String codeHash(String c) {
+        return codeHash("bac-a-sable", c);
+    }
+
+    private static String codeHash(String what, String c) {
         try {
-            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(("MagicMineDiscover/bac-a-sable/" + c).getBytes("UTF-8"));
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(("MagicMineDiscover/" + what + "/" + c).getBytes("UTF-8"));
             StringBuilder sb = new StringBuilder();
             for (byte b : d) sb.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
             return sb.toString();
@@ -1762,11 +1795,23 @@ public class GameView extends View {
     private void codeKey(int k) {
         if (k == -1) {
             if (code.length() > 0) code = code.substring(0, code.length() - 1);
-        } else if (k >= 0 && code.length() < 6) {
+        } else if (k >= 0 && code.length() < (codeAdmin ? 8 : 6)) {
             code += (char) ('0' + k);
         }
-        if (k == -2 || code.length() == 6) {
-            if (CODE_HASH.equals(codeHash(code))) {
+        if (k == -2 || code.length() == (codeAdmin ? 8 : 6)) {
+            if (codeAdmin) {
+                if (ADMIN_HASH.equals(codeHash("administrateur", code))) {
+                    adminOk = true;
+                    adminOpen = true;
+                    codeEntry = false;
+                    applyAdmin();
+                    say("Accès administrateur ouvert");
+                    au.play(Audio.LEGEND, 0.6f);
+                } else {
+                    say("Code incorrect");
+                    au.play(Audio.ERROR);
+                }
+            } else if (CODE_HASH.equals(codeHash(code))) {
                 sandboxOk = true;
                 codeEntry = false;
                 say("Bac à sable ouvert");
@@ -1781,10 +1826,11 @@ public class GameView extends View {
 
     /** Pave de chiffres pour le code d'acces du bac a sable. */
     private void codePad() {
-        ui.text("Bac à sable", VW / 2, 210, 56, Ui.GOLD, Ui.CENTER, Ui.TITLE);
-        ui.text("Entre le code d'accès à six chiffres.", VW / 2, 256, 26, Ui.PALE, Ui.CENTER, Ui.BODY);
-        for (int i = 0; i < 6; i++) {
-            float x = 135 + i * 78;
+        int digits = codeAdmin ? 8 : 6;
+        ui.text(codeAdmin ? "Administrateur" : "Bac à sable", VW / 2, 210, 56, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text(codeAdmin ? "Entre le code d'accès à huit chiffres." : "Entre le code d'accès à six chiffres.", VW / 2, 256, 26, Ui.PALE, Ui.CENTER, Ui.BODY);
+        for (int i = 0; i < digits; i++) {
+            float x = (VW - digits * 78 + 14) / 2f + i * 78;
             if (i < code.length()) ui.panel(x, 292, 64, 80, Ui.GOLD);
             else ui.panel(x, 292, 64, 80);
             if (i < code.length()) ui.circle(x + 32, 332, 12, Ui.GOLD);
@@ -1799,6 +1845,57 @@ public class GameView extends View {
             if (ui.hit(x, y, kw, kh)) codeKey(key);
         }
         if (ui.dark("Annuler", 210, y0 + 4 * kh + 16, 300, 72, Ui.WHITE, 34)) codeEntry = false;
+    }
+
+    // ------------------------------------------------------------------ administrateur
+
+    /** Pour les essais : l'acces administrateur est-il ouvert ? */
+    boolean adminUnlocked() {
+        return adminOk;
+    }
+
+    /** Reporte les reglages de l'administrateur dans la partie : rien n'est actif tant que le code n'a pas ete donne. */
+    private void applyAdmin() {
+        g.admin = adminOk && adminOn;
+        g.admGod = adminGod;
+        g.admMul = ADMIN_MUL[adminPow];
+    }
+
+    /** Une ligne du cadre administrateur : libelle a gauche, valeur a droite ; vrai quand on la touche. */
+    private boolean adminRow(String label, String value, boolean on, float y) {
+        ui.panel(56, y, 608, 78);
+        ui.text(label, 84, y + 52, ui.fit(label, 31, 380, Ui.TITLE), Ui.WHITE, Ui.LEFT, Ui.TITLE);
+        ui.text(value, 640, y + 52, 32, on ? Ui.GOLD : Ui.RED, Ui.RIGHT, Ui.TITLE);
+        return ui.hit(56, y, 608, 78);
+    }
+
+    /** Cadre administrateur des Parametres : pouvoir, invincibilite, puissance, verrouillage. */
+    private void adminPanel() {
+        float y = Math.max(150, (VH - 980) / 2f);
+        ui.panel(24, y, 672, 900, Ui.GOLD);
+        admP.setAlpha(255);
+        admR.set(VW / 2f - 52, y + 35, VW / 2f + 52, y + 113);
+        ui.c.drawBitmap(as.vCrown, null, admR, admP);
+        ui.text("Administrateur", VW / 2, y + 168, 54, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        ui.text("Accès ouvert jusqu'à la fermeture du jeu.", VW / 2, y + 204, 23, Ui.GREY, Ui.CENTER, Ui.BODY);
+        float ry = y + 236;
+        if (adminRow("Pouvoir d'administrateur", onOff(adminOn), adminOn, ry)) adminOn = !adminOn;
+        ry += 90;
+        if (adminRow("Invincible", onOff(adminGod), adminGod, ry)) adminGod = !adminGod;
+        ry += 90;
+        String pw = Lang.RAW + "×" + (int) ADMIN_MUL[adminPow];
+        if (adminRow("Dégâts", pw, true, ry)) adminPow = (adminPow + 1) % ADMIN_MUL.length;
+        ry += 104;
+        ui.wrap("En partie, seul ou à plusieurs : une couronne flotte au-dessus de ton mage, visible de tes coéquipiers. Touche la couronne en bas à droite pour lancer le Jugement : tout ce qui est à l'écran est foudroyé, un boss perd un quart de sa vie, et tu es soigné.",
+                64, ry + 24, 592, 24, Ui.PALE, Ui.GOLD, Ui.BODY);
+        float by = y + 900 - 190;
+        if (ui.dark("Verrouiller l'accès", 110, by, 500, 70, Ui.RED, 32)) {
+            adminOk = false;
+            adminOpen = false;
+            say("Accès administrateur fermé");
+        }
+        if (ui.dark("Retour", 210, by + 86, 300, 70, Ui.WHITE, 34)) adminOpen = false;
+        if (ui.clicked) applyAdmin();
     }
 
     // ------------------------------------------------------------------ bac a sable
@@ -2249,6 +2346,18 @@ public class GameView extends View {
         ui.textO(num(0, g.runCoins), 62, 144, 32, Ui.GOLD, Ui.LEFT, Ui.TITLE);
         ui.icon(icSkull, 38, 174, 34, Ui.PALE);
         ui.textO(num(1, g.kills), 62, 186, 32, Ui.PALE, Ui.LEFT, Ui.TITLE);
+        if (g.admin) {
+            // la couronne de l'administrateur : bouton du Jugement, avec son temps de recharge
+            float bx = VW - 126, by = VH - 252;
+            boolean ready = g.admCd <= 0;
+            if (ready) ui.panel(bx, by, 108, 108, Ui.GOLD);
+            else ui.panel(bx, by, 108, 108);
+            admP.setAlpha(ready ? 255 : 90);
+            admR.set(bx + 18, by + 22, bx + 90, by + 76);
+            ui.c.drawBitmap(as.vCrown, null, admR, admP);
+            if (!ready) ui.text("" + Lang.RAW + (int) Math.ceil(g.admCd), bx + 54, by + 72, 44, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            else ui.text("Jugement", bx + 54, by + 98, 19, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        }
         if (g.sandbox) {
             ui.panel(14, 232, 160, 58, Ui.GOLD);
             ui.text("Bac à sable", 94, 270, ui.fit("Bac à sable", 25, 140, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);

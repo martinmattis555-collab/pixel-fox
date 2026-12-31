@@ -12,7 +12,7 @@ final class Mp {
 
     /** Un autre joueur de la partie. */
     static final class Mate {
-        boolean on, alive = true, flip, moving;
+        boolean on, alive = true, flip, moving, admin;
         int cls, level = 1;
         float x, y, nx, ny, hp = 1, anim;
         String name = "";
@@ -282,6 +282,7 @@ final class Mp {
         m.alive = (f & 1) != 0;
         m.flip = (f & 2) != 0;
         m.moving = (f & 4) != 0;
+        m.admin = (f & 8) != 0;
         m.cls = Math.max(0, Math.min(Data.N_CLASS - 1, in.get() & 255));
         m.hp = (in.get() & 255) / 255f;
         m.level = in.get() & 255;
@@ -426,7 +427,7 @@ final class Mp {
         sendT = host ? 0.12f : 0.08f;
         out.clear();
         int hp = (int) (255 * Math.max(0f, Math.min(1f, g.hp / Math.max(1f, g.maxHp))));
-        int fl = flags(!g.down && g.state != Game.DEAD, g.flip, g.moving);
+        int fl = flags(!g.down && g.state != Game.DEAD, g.flip, g.moving) | (g.admin ? 8 : 0);
         if (!host) {
             out.put((byte) STATE).put((byte) fl).put((byte) g.cls).put((byte) hp).put((byte) Math.min(255, g.level)).putFloat(g.px).putFloat(g.py);
             int at = out.position(), n = 0;
@@ -451,7 +452,7 @@ final class Mp {
         for (int i = 0; i < mates.length; i++) {
             Mate m = mates[i];
             if (!m.on) continue;
-            out.put((byte) i).put((byte) flags(m.alive, m.flip, m.moving)).put((byte) m.cls).put((byte) (m.hp * 255)).put((byte) m.level).putFloat(m.nx).putFloat(m.ny);
+            out.put((byte) i).put((byte) (flags(m.alive, m.flip, m.moving) | (m.admin ? 8 : 0))).put((byte) m.cls).put((byte) (m.hp * 255)).put((byte) m.level).putFloat(m.nx).putFloat(m.ny);
         }
         out.putFloat(g.px).putFloat(g.py).putFloat(g.boss != null ? g.boss.maxHp : 0f);
         int room = (out.remaining() - ev.position() - 8 - 6200) / 12;

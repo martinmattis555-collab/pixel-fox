@@ -649,6 +649,35 @@ def relic(w=160, h=336):
     save(np.zeros((n, n, 3)) + 255, a3, 'runering')
 
 
+def crown(w=96, h=72):
+    """Couronne d'or de l'administrateur : bandeau, cinq pointes, trois pierres."""
+    ss = 4
+    im = Image.new('L', (w * ss, h * ss), 0)
+    d = ImageDraw.Draw(im)
+    S = lambda pts: [(px * ss, py * ss) for px, py in pts]
+    pts = [(10, 62), (6, 22), (26, 40), (36, 10), (48, 36), (60, 10), (70, 40), (90, 22), (86, 62)]
+    d.polygon(S(pts), fill=255)
+    mask = arr(im)
+    x, y = grid(w, h)
+    from scipy.ndimage import distance_transform_edt
+    edt = distance_transform_edt(mask > 0.5)
+    v = np.clip(0.42 + 0.3 * np.clip(edt / 7.0, 0, 1) - 0.22 * y - 0.18 * x + (noise(w, h, 401, 2.0) - 0.5) * 0.12, 0, 1)
+    band = smooth(0.42, 0.5, y) * smooth(0.82, 0.74, y)
+    v = np.clip(v + band * 0.18, 0, 1)
+    rgb = ramp(v, GOLD)
+    for cx, cy, col in ((48, 52, (230, 60, 90)), (26, 53, (70, 200, 240)), (70, 53, (70, 200, 240))):
+        g = np.exp(-(((x * w / 2 + w / 2) - cx) ** 2 + ((y * h / 2 + h / 2) - cy) ** 2) / 14.0)
+        rgb = rgb * (1 - np.clip(g * 1.6, 0, 1)[..., None]) + np.array(col) * np.clip(g * 1.6, 0, 1)[..., None]
+    for cx, cy in ((6, 21), (36, 9), (60, 9), (90, 21)):
+        g = np.exp(-(((x * w / 2 + w / 2) - cx) ** 2 + ((y * h / 2 + h / 2) - cy) ** 2) / 9.0)
+        rgb = rgb + np.clip(g, 0, 1)[..., None] * 90
+        mask = np.maximum(mask, np.clip(g * 1.4, 0, 1))
+    from scipy.ndimage import binary_dilation
+    ring = binary_dilation(mask > 0.5, iterations=1) & ~(mask > 0.5)
+    rgb = np.where(ring[..., None], np.array([70, 36, 6]), rgb)
+    save(rgb, np.maximum(mask, ring.astype(np.float32)), 'crown')
+
+
 def ember(n=32):
     x, y = grid(n, n)
     r = np.hypot(x, y)
@@ -706,6 +735,7 @@ def main():
         storm_web(k)
     storm_haze()
     relic()
+    crown()
 
 
 if __name__ == '__main__':

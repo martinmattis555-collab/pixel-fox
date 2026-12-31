@@ -380,6 +380,12 @@ public class Harness {
             gg.sp[Data.S_BOULDER] = 3;
             gg.star = 4;
             gh.star = 2;
+            // l'invite est administrateur (sans invincibilite, pour l'essai de chute) : l'hote doit voir sa couronne et recevoir son Jugement
+            gg.admin = true;
+            gg.admGod = false;
+            boolean admSeen = false;
+            int admBefore = -1, admAfter = -1;
+            float admT = -1;
             noUpdate = true;
             int next = 15, lvStops = 0;
             long t0 = System.currentTimeMillis();
@@ -405,6 +411,13 @@ public class Harness {
                     vs[k].keyX = g.joyX;
                     vs[k].keyY = g.joyY;
                 }
+                for (Mp.Mate m : gh.mp.mates) if (m.on && m.admin) admSeen = true;
+                if (admT < 0 && gh.time > 8 && gg.state == Game.RUN && !gg.down && gg.enemies.size() > 6) {
+                    admBefore = gh.enemies.size();
+                    gg.admCd = 0;
+                    gg.adminStrike();
+                    admT = gh.time;
+                } else if (admT > 0 && admAfter < 0 && gh.time > admT + 0.6f) admAfter = gh.enemies.size();
                 if (gg.down) downSeen = true;
                 if (downSeen && !gg.down) backSeen = true;
                 run.accept(1);
@@ -424,6 +437,7 @@ public class Harness {
                 }
             }
             System.out.println("effets autour de l'invite vus par l'hote : rochers niveau " + gh.mp.mates[1].rockLv + " (reel " + gg.sp[Data.S_BOULDER] + "), etoiles " + gh.mp.mates[1].star + " (reel " + gg.star + ") ; etoiles de l'hote vues par l'invite : " + gg.mp.mates[0].star + " (reel " + gh.star + ")");
+            System.out.println("administrateur invite : couronne vue par l'hote " + admSeen + ", monstres chez l'hote avant son Jugement " + admBefore + ", 0,6 s apres " + admAfter);
             System.out.println("sorts des equipiers vus (max a la fois) : chez l'hote " + gh.mp.fxSeen + ", chez l'invite " + gg.mp.fxSeen);
             System.out.println("chute de l'invite vue : " + downSeen + ", retour en jeu : " + backSeen + ", temps reel " + (System.currentTimeMillis() - t0) / 1000 + " s, choix faits pendant que le monde continue : " + (lvStops > 0));
             run.accept(2);
@@ -1150,6 +1164,69 @@ public class Harness {
             System.out.println("boss : " + (bossType >= 0 ? Data.ENEMY[bossType] : "aucun") + ", vaincu " + g.bossCount + " fois ; partie a " + Data.clock((int) g.time) + ", niveau " + g.level + ", " + g.kills + " vaincus, erreurs " + errors);
             // bestiaire et sauvegarde des monstres vus
             System.out.println("vus enregistres : meduse " + v.sv.seen[21] + ", kraken " + v.sv.seen[28] + " ; relique du royaume : " + Data.REALM_RELIC[Data.ABYSS] + " (aucune), relique trouvee " + g.relicFound);
+            System.exit(0);
+        }
+        if (mode.equals("admin")) {
+            // acces administrateur : le code est donne en argument (jamais ecrit dans le depot)
+            String code = a.length > 3 ? a[3] : "";
+            Game g = v.g;
+            v.screen = GameView.OPTS;
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            for (int i = 0; i < 16; i++) frame(0.05f);
+            shot("admin_reglages");
+            float rowY = 150 + 98 * 10;
+            tap(360, rowY + 38);
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            for (int i = 0; i < 8; i++) v.typeKey((char) ('0' + (i % 10)));
+            for (int i = 0; i < 4; i++) frame(0.05f);
+            System.out.println("mauvais code (01234567) : acces ouvert " + v.adminUnlocked() + ", pouvoir actif en jeu " + g.admin);
+            for (int i = 0; i < 5; i++) v.typeKey((char) code.charAt(i));
+            for (int i = 0; i < 3; i++) frame(0.05f);
+            shot("admin_code");
+            v.typeKey('\n');
+            for (int i = 0; i < 3; i++) frame(0.05f);
+            System.out.println("code incomplet valide : acces ouvert " + v.adminUnlocked());
+            for (int i = 0; i < code.length(); i++) v.typeKey(code.charAt(i));
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("admin_cadre");
+            System.out.println("bon code : acces ouvert " + v.adminUnlocked() + ", pouvoir actif " + g.admin + ", invincible " + g.admGod + ", degats x" + g.admMul);
+            float py = Math.max(150, (VH - 980) / 2f);
+            tap(360, py + 236 + 180 + 39);
+            for (int i = 0; i < 3; i++) frame(0.05f);
+            System.out.println("appui sur Degats : x" + g.admMul);
+            // en partie : couronne, bouton, Jugement
+            v.screen = GameView.PLAY;
+            g.endless = true;
+            g.start(0);
+            g.sbNoSpawn = false;
+            for (int i = 0; i < 1500 && g.time < 200; i++) bot(g, 0.0166f, false);
+            while (g.state != Game.RUN) bot(g, 0.0166f, false);
+            int near = 0;
+            for (int i = 0; i < g.enemies.size(); i++) { Game.Enemy e = g.enemies.get(i); if (Math.hypot(e.x - g.px, e.y - g.py) < 1000 && e.hp > 0) near++; }
+            float hp0 = g.hp;
+            g.hp = g.maxHp * 0.4f;
+            int k0 = g.kills;
+            frame(0.016f);
+            shot("admin_jeu");
+            tap(720 - 70, VH - 200);
+            for (int i = 0; i < 12; i++) { g.update(0.0166f); frame(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, false); }
+            shot("admin_jugement");
+            System.out.println("Jugement : monstres a l'ecran " + near + ", vaincus juste apres " + (g.kills - k0) + ", vie " + (int) (100 * g.hp / g.maxHp) + " %, recharge " + String.format("%.1f", g.admCd) + " s");
+            tap(720 - 70, VH - 200);
+            System.out.println("second appui pendant la recharge : recharge " + String.format("%.1f", g.admCd) + " s (inchangee)");
+            // invincible : dix secondes au milieu des monstres sans bouger
+            float hpA = g.hp;
+            for (int i = 0; i < 900; i++) { g.joyX = g.joyY = 0; g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, false); }
+            System.out.println("15 s immobile au milieu des monstres : vie " + (int) hpA + " -> " + (int) g.hp + ", en vie " + (g.state != Game.DEAD && !g.down));
+            // boss : un quart de sa vie
+            Game.Enemy b = g.spawn(Data.REALM_BOSS[0], g.px + 200, g.py, false);
+            float bh = b.hp;
+            g.admCd = 0;
+            g.adminStrike();
+            System.out.println("boss : vie " + (int) bh + " -> " + (int) b.hp + " (" + (int) (100 * (bh - b.hp) / b.maxHp) + " % de sa vie max)");
+            // quitter le jeu : tout est referme
+            v.onAppPause();
+            System.out.println("apres avoir quitte le jeu : acces ouvert " + v.adminUnlocked() + ", pouvoir actif " + g.admin);
             System.exit(0);
         }
         if (mode.equals("ffx")) {
