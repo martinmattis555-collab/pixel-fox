@@ -186,7 +186,7 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 
 ## Abysses englouties : sixième royaume (2.43)
 
-- Nouveau royaume sous-marin, ouvert à tous dès le début (`Data.ABYSS`, hors de la chaîne des cinq royaumes qui s'ouvrent l'un après l'autre). Difficulté ×1,4, or ×1,45.
+- Nouveau royaume sous-marin (`Data.ABYSS`), sixième de la chaîne : il s'ouvre en tenant 12:00 dans les Monts gelés (2.44 ; la 2.43 l'ouvrait à tous par erreur). Une sauvegarde qui avait déjà fini les Monts gelés le trouve ouvert. Difficulté ×2,75, or ×3.
 - Sept nouveaux monstres : Piranha d'encre, Méduse, Poisson-lanterne, Murène, Oursin, Crabe cuirassé, Triton noyé (types 21 à 27). Boss : Kraken des abysses (type 28). Aucun ne tire.
 - Les numéros de type ne bougent pas (0 à 15 monstres, 16 à 20 boss) : `Data.isBoss`, `Data.sprite`, `Data.BESTIARY` remplacent les calculs sur `N_ENEMY`.
 - Sol `floor/f5.jpg` (`tools/gen_floors.py 5`), décors corail et bénitier, bulles qui montent en guise de météo. Sprites : `python3 tools/gen_sprites.py e16 … e22 b5 d10 d11`.

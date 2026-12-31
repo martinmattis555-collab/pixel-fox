@@ -1034,4 +1034,3 @@ Se détend d'un coup pour mordre. => Uncoils in a flash to bite.
 Colosse des fonds qui fonce au contact. => A giant of the deep that rushes into melee.
 Sa lanterne brille avant qu'on voie ses dents. => Its lantern shines before you see its teeth.
 Boss des Abysses englouties. => Boss of the Sunken Abyss.
-Royaume ouvert à tous : tiens 12:00 pour le terminer. => Realm open to everyone: hold 12:00 to complete it.

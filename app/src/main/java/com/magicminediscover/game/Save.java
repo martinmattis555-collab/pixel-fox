@@ -119,6 +119,10 @@ final class Save {
             moved = true;
         }
         arr("bestT", best, 0);
+        // les Abysses englouties sont arrivees apres coup : qui avait deja tenu 12:00 dans les Monts geles les trouve ouvertes
+        if (realmsOpen == Data.ABYSS && best[Data.ABYSS - 1] >= Data.CLASSIC) realmsOpen = Data.ABYSS + 1;
+        realmsOpen = Math.min(Data.N_CHAIN, realmsOpen);
+        if (!Data.realmOpen(realm, realmsOpen)) realm = Math.max(0, realmsOpen - 1);
         arr("bossKills", bossKills, 0);
         arr("seen", seen, 0);
         if ((classes & (1 << cls)) == 0) cls = 0;

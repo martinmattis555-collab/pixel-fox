@@ -790,7 +790,7 @@ public class GameView extends View {
         y += 104;
         String story = open ? Data.REALM_STORY[i] : "Tiens 12:00 dans « " + Data.REALM[Math.max(0, i - 1)] + " » pour ouvrir ce royaume.";
         y = wrapC(story, VW / 2, y + 26, 600, 27, open ? Ui.PALE : Ui.GREY) + 10;
-        if (open && !done) ui.text(i < Data.N_CHAIN - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant." : i == Data.ABYSS ? "Royaume ouvert à tous : tiens 12:00 pour le terminer." : "Tiens 12:00 pour terminer le dernier royaume.", VW / 2, y + 26, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        if (open && !done) ui.text(i < Data.N_CHAIN - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant." : "Tiens 12:00 pour terminer le dernier royaume.", VW / 2, y + 26, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
         else if (open) ui.text("Royaume terminé.", VW / 2, y + 26, 24, Ui.GOLD, Ui.CENTER, Ui.BODY);
         if (!open) return;
         // boutons
@@ -2146,13 +2146,13 @@ public class GameView extends View {
         y += 90;
         // royaume : l'hote choisit parmi ceux qu'il a debloques
         int open = Math.max(1, Math.min(Data.N_CHAIN, sv.realmsOpen));
-        boolean pick = lb.isHost();
+        boolean pick = lb.isHost() && open > 1;
         ui.panel(24, y, 672, 80, Data.REALM_ACCENT[lb.realm]);
         ui.text(Data.REALM[lb.realm], VW / 2, y + 54, ui.fit(Data.REALM[lb.realm], 36, 440, Ui.TITLE), Data.REALM_ACCENT[lb.realm], Ui.CENTER, Ui.TITLE);
         if (pick) {
             ui.text("<", 70, y + 56, 46, Ui.WHITE, Ui.CENTER, Ui.TITLE);
             ui.text(">", 650, y + 56, 46, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-            // royaumes ouverts : ceux de la chaine deja debloques, plus les Abysses englouties
+            // royaumes ouverts : ceux que l'hote a deja debloques
             int dir = ui.hit(24, y, 200, 80) ? -1 : ui.hit(224, y, 472, 80) ? 1 : 0, r = lb.realm;
             for (int q = 0; q < Data.N_REALM && dir != 0; q++) {
                 r = (r + dir + Data.N_REALM) % Data.N_REALM;

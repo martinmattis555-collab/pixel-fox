@@ -160,10 +160,10 @@ final class Data {
 
     // ------------------------------------------------------------ royaumes
     static final int N_REALM = 6;
-    /** Les cinq premiers royaumes s'ouvrent a la chaine (tenir 12:00 ouvre le suivant) ; les Abysses englouties sont ouvertes a tous des le debut. */
-    static final int N_CHAIN = 5, ABYSS = 5;
+    /** Les royaumes s'ouvrent a la chaine : tenir 12:00 dans l'un ouvre le suivant. Les Abysses englouties viennent apres les Monts geles. */
+    static final int N_CHAIN = 6, ABYSS = 5;
 
-    static boolean realmOpen(int i, int realmsOpen) { return i == ABYSS || i < Math.min(N_CHAIN, realmsOpen); }
+    static boolean realmOpen(int i, int realmsOpen) { return i < Math.min(N_CHAIN, realmsOpen); }
     static final String[] REALM = {"Cour des runes", "Forêt d'encre", "Terres corrompues", "Sables du temple", "Monts gelés", "Abysses englouties"};
     static final String[] REALM_DESC = {"Des dalles anciennes gravées de runes.", "Un sous-bois noyé de racines.", "Une terre fendue de veines magenta.",
             "Des dalles dorées à demi enfouies.", "Des plaques de glace sur une eau noire.", "Une cité noyée sous les coraux."};
@@ -180,8 +180,8 @@ final class Data {
             {23, 21, 27, 24, 25, 22, 26}};
     static final int[] ROSTER_T = {0, 20, 45, 75, 110, 150, 190};
     static final int[] REALM_BOSS = {19, 16, 18, 17, 20, 28};
-    static final float[] REALM_MUL = {1f, 1.25f, 1.55f, 1.9f, 2.3f, 1.4f};
-    static final float[] REALM_GOLD = {1f, 1.3f, 1.6f, 2f, 2.5f, 1.45f};
+    static final float[] REALM_MUL = {1f, 1.25f, 1.55f, 1.9f, 2.3f, 2.75f};
+    static final float[] REALM_GOLD = {1f, 1.3f, 1.6f, 2f, 2.5f, 3f};
     /** Teinte d'ambiance (meteo) : 0 pluie, 1 feuilles, 2 cendres, 3 sable, 4 neige, 5 bulles qui montent. */
     static final int[] REALM_WEATHER = {0, 1, 2, 3, 4, 5};
     static final int[] REALM_ACCENT = {0xFF30BE9A, 0xFF78E6C8, 0xFFD63CAC, 0xFFE2B046, 0xFF96DCF5, 0xFF4FD8E8};

@@ -1086,9 +1086,39 @@ public class Harness {
         if (mode.equals("abyss")) {
             // Abysses englouties : royaume ouvert sans rien avoir debloque, ses sept monstres, son boss, captures
             Game g = v.g;
-            v.sv.realmsOpen = 1;
-            System.out.println("royaume " + Data.REALM[Data.ABYSS] + " ouvert avec un seul royaume debloque : " + Data.realmOpen(Data.ABYSS, 1) + " ; Foret d'encre toujours fermee : " + !Data.realmOpen(1, 1));
-            // ecran des royaumes : on va jusqu'au dernier avec la fleche, puis Jouer classique
+            // verrou : ferme tant que les Monts geles (5e carte) n'ont pas ete tenus 12:00
+            StringBuilder lk = new StringBuilder();
+            for (int open = 1; open <= 6; open++) lk.append(open).append(" ouverts -> ").append(Data.realmOpen(Data.ABYSS, open) ? "ouvert" : "ferme").append(open < 6 ? ", " : "");
+            System.out.println("Abysses englouties selon les royaumes debloques : " + lk);
+            v.sv.realmsOpen = 5;
+            v.sv.realm = 0;
+            v.screen = GameView.REALMS;
+            for (int i = 0; i < 5; i++) frame(0.05f);
+            for (int k = 0; k < 5; k++) { tap(620, 190); for (int i = 0; i < 3; i++) frame(0.05f); }
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("abyss_verrou");
+            tap(195, VH - 100);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            System.out.println("5 royaumes debloques, appui sur Jouer devant les Abysses : ecran " + v.screen + " (1 = on reste sur les royaumes)");
+            // tenir 12:00 dans les Monts geles ouvre les Abysses
+            g.endless = true;
+            g.start(4);
+            g.time = Data.CLASSIC - 0.5f;
+            g.bossNext = 99999;                              // pas de boss pendant l'essai : son arene arrete le chrono
+            for (int i = 0; i < 120 && v.sv.realmsOpen < 6; i++) { g.hp = g.maxHp; g.inv = 1; g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); }
+            System.out.println("12:00 tenues dans les Monts geles : royaumes debloques " + v.sv.realmsOpen + " (6 attendu)");
+            // une sauvegarde qui avait deja fini les Monts geles avant l'arrivee des Abysses
+            v.sv.realmsOpen = 5;
+            v.sv.best[4] = Data.CLASSIC + 30;
+            v.sv.save();
+            v.sv.load();
+            int afterDone = v.sv.realmsOpen;
+            v.sv.realmsOpen = 5;
+            v.sv.best[4] = 300;
+            v.sv.save();
+            v.sv.load();
+            System.out.println("ancienne sauvegarde : Monts geles deja finis -> " + afterDone + " royaumes (6 attendu) ; pas finis -> " + v.sv.realmsOpen + " (5 attendu)");
+            v.sv.realmsOpen = 6;
             v.screen = GameView.REALMS;
             for (int i = 0; i < 5; i++) frame(0.05f);
             for (int k = 0; k < 5; k++) { tap(620, 190); for (int i = 0; i < 3; i++) frame(0.05f); }
@@ -1096,7 +1126,7 @@ public class Harness {
             shot("abyss_royaume");
             tap(195, VH - 100);
             for (int i = 0; i < 6; i++) frame(0.05f);
-            System.out.println("Jouer classique depuis l'ecran : ecran " + v.screen + " (7 = jeu), royaume de la partie " + g.realm);
+            System.out.println("6 royaumes debloques, Jouer classique : ecran " + v.screen + " (7 = jeu), royaume de la partie " + g.realm);
             g.endless = true;
             g.start(Data.ABYSS);
             v.screen = GameView.PLAY;
