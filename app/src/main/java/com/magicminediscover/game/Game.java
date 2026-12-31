@@ -81,6 +81,10 @@ final class Game {
     static final int FF_WAVE = 6, FF_FLASH = 7, FF_ZAP = 8;
     /** Effets peints des sorts : explosion animee d'un element, nova, seisme, lame d'eau, eclair, colonne, pics, bouclier, implosion. */
     static final int FF_BOOM = 9, FF_NOVA = 10, FF_QUAKE = 11, FF_TIDE = 12, FF_BOLT = 13, FF_PILLAR = 14, FF_SPIKE = 15, FF_SHIELD = 16, FF_VOID = 17;
+    /** Petit eclair du Champ d'orage qui tombe sur un ennemi (le dernier nombre : element de la teinte, -1 pour la foudre). */
+    static final int FF_STRIKE = 18;
+    /** Ennemis touches par la derniere decharge du champ : sert a repartir les eclairs sur toute la foule. */
+    private int fieldHits;
     static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
     static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
     static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7, Z_FROST = 8, Z_SPARK = 9, Z_SUN = 10;
@@ -174,6 +178,9 @@ final class Game {
      */
     int arena;
     float arenaX, arenaY, arenaR, arenaT, waveLeft, waveMax = 30f, pillarX, pillarY;
+    /** Totem de fin de vague : secondes avant sa chute, chute en cours (TOTEM_DROP -> 0), temps depuis qu'il est pose. */
+    float pillarWait, pillarDrop, pillarAge;
+    static final float TOTEM_WAIT = 3f, TOTEM_DROP = 0.8f;
     static final float ARENA_R = 900f;
     private float arenaHurt;
     Mp mp;
@@ -883,7 +890,7 @@ final class Game {
         e.type = type;
         e.x = x;
         e.y = y;
-        e.maxHp = d[0] * (bs ? Data.REALM_MUL[realm] * (1 + bossCount * 0.9f) * (1 + time / 400f + late * late * late) : mul) * (elite ? 6f : 1f);
+        e.maxHp = d[0] * Data.HP_UP * (bs ? Data.REALM_MUL[realm] * (1 + bossCount * 0.9f) * (1 + time / 400f + late * late * late) : mul) * (elite ? 6f : 1f);
         if (mp != null && mp.host) e.maxHp *= Mp.DIFF_HP[diff] * (1 + (bs ? 0.9f : 0.5f) * (mp.count() - 1));
         e.hp = e.last = e.maxHp;
         e.id = mp != null && mp.host ? mp.newId(e) : 0;
@@ -1055,21 +1062,6 @@ final class Game {
         p.vx = (float) Math.cos(a) * 60;
         p.vy = (float) Math.sin(a) * 60;
         picks.add(p);
-    }
-
-    private void eshot(float x, float y, double a, float spd, float dmg, int elem) {
-        if (eshots.size() > 160) return;
-        EShot s = new EShot();
-        s.x = x;
-        s.y = y;
-        s.vx = (float) Math.cos(a) * spd;
-        s.vy = (float) Math.sin(a) * spd;
-        s.dmg = dmg;
-        s.r = 9;
-        s.life = 4.5f;
-        s.elem = elem;
-        eshots.add(s);
-        if (mp != null && mp.host && !muteEv) mp.evShot(s);
     }
 
     // ------------------------------------------------------------------ sorts
@@ -1883,10 +1875,6 @@ final class Game {
 
     // ------------------------------------------------------------------ ennemis
 
-    private void ring(Enemy e, int n, float spd, float off) {
-        for (int k = 0; k < n; k++) eshot(e.x, e.y - e.r, off + k * Math.PI * 2 / n, spd, e.dmg * 0.5f * Data.REALM_MUL[realm], Data.EN_ELEM[e.type]);
-    }
-
     private void bossAI(Enemy e, float dt, float d, float ux, float uy) {
         float frac = e.hp / e.maxHp;
         int phase = frac > 0.66f ? 0 : frac > 0.33f ? 1 : 2;
@@ -1895,7 +1883,8 @@ final class Game {
             say(phase == 1 ? Data.ENEMY[e.type] + " s'enrage !" : Data.ENEMY[e.type] + " est furieux !", Pal.C[Pal.RED]);
             au.play(Audio.BOSS, 1f);
             shake = 0.5f;
-            ring(e, 18, 170, 0);
+            // la rage : une grande onde autour du boss, annoncee par un cercle au sol
+            hazard(e.x, e.y, 230, 1.0f, e.dmg * 0.8f * Data.REALM_MUL[realm], Data.EN_ELEM[e.type]);
             fx(FX_RING, e.x, e.y, 0, 0, 220, 0.5f, Pal.RED);
         }
         float sp2 = e.spd * (phase == 2 ? 1.4f : 1f) * (e.slow > 0 ? 0.8f : 1f);
@@ -1924,12 +1913,16 @@ final class Game {
             float mul = Data.REALM_MUL[realm];
             switch (pat) {
                 case 0:
-                    ring(e, 12 + 4 * phase, 150, rnd.nextFloat());
+                    // frappe au sol : une onde autour du boss, annoncee par un cercle
+                    hazard(e.x, e.y, 150 + 25 * phase, 0.9f, e.dmg * 0.8f * mul, Data.EN_ELEM[e.type]);
                     break;
                 case 1: {
-                    int n = 5 + 2 * phase;
-                    double a = Math.atan2(uy, ux);
-                    for (int k = 0; k < n; k++) eshot(e.x, e.y - e.r, a + (k - (n - 1) / 2f) * 0.2, 210, e.dmg * 0.5f * mul, Data.EN_ELEM[e.type]);
+                    // fissure : une file de zones qui avance vers le mage
+                    int n = 4 + phase;
+                    for (int k = 0; k < n; k++) {
+                        float far = e.r + 70 + k * 105;
+                        hazard(e.x + ux * far, e.y + uy * far, 62, 0.6f + k * 0.16f, e.dmg * 0.7f * mul, Data.EN_ELEM[e.type]);
+                    }
                     break;
                 }
                 case 2:
@@ -2111,31 +2104,6 @@ final class Game {
             float ux = dx / d, uy = dy / d;
             e.flip = dx < 0;
             switch (e.beh) {
-                case Data.B_RANGED:
-                case Data.B_RANGED3:
-                    if (d > 280) {
-                        e.x += ux * v * dt;
-                        e.y += uy * v * dt;
-                    } else if (d < 190) {
-                        e.x -= ux * v * 0.7f * dt;
-                        e.y -= uy * v * 0.7f * dt;
-                    } else {
-                        e.x += -uy * v * 0.4f * dt;
-                        e.y += ux * v * 0.4f * dt;
-                    }
-                    e.cd -= dt;
-                    if (e.cd <= 0 && d < (e.beh == Data.B_RANGED3 ? 360 : 440)) {
-                        double a = Math.atan2(tpy - 26 - (e.y - e.r), dx);
-                        if (e.beh == Data.B_RANGED3) {
-                            // cultiste : une seule boule, lente
-                            eshot(e.x, e.y - e.r, a, 130, e.dmg * rm * 0.6f, Data.EN_ELEM[e.type]);
-                            e.cd = 5.2f + rnd.nextFloat() * 1.5f;
-                        } else {
-                            eshot(e.x, e.y - e.r, a, 190, e.dmg * rm, Data.EN_ELEM[e.type]);
-                            e.cd = 2.4f + rnd.nextFloat();
-                        }
-                    }
-                    break;
                 case Data.B_CHARGER:
                     if (e.state == 0) {
                         e.x += ux * v * dt;
@@ -2485,24 +2453,52 @@ final class Game {
         } else if (arena == 3) {
             waveLeft -= dt;
             if (waveLeft <= 0) {
+                // la vague est repoussee : le totem arrive dans trois secondes
                 arena = 4;
-                double a = rnd.nextDouble() * Math.PI * 2;
-                pillarX = px + (float) Math.cos(a) * 130;
-                pillarY = py + (float) Math.sin(a) * 110;
-                burst(pillarX, pillarY - 40, 30, 80, 360, 0.8f, 26, 4, Assets.DOT, Pal.GOLD, true, -60, 1.4f);
-                flash = 0.4f;
-                flashCol = 0xFFFFE9A8;
-                shake = 0.4f;
-                say("Un pilier est apparu", Pal.C[Pal.GOLD]);
+                pillarWait = TOTEM_WAIT;
+                pillarDrop = pillarAge = 0;
+                say("Vague repoussée !", Pal.C[Pal.GOLD]);
                 au.play(Audio.LEGEND, 0.9f);
             }
         } else if (arena == 4) {
+            if (pillarWait > 0) {
+                pillarWait -= dt;
+                if (pillarWait <= 0) {
+                    // il choisit sa place au dernier moment : tout pres du mage, ou qu'il soit alle entre-temps
+                    double a = rnd.nextDouble() * Math.PI * 2;
+                    pillarX = px + (float) Math.cos(a) * 120;
+                    pillarY = py + (float) Math.sin(a) * 100;
+                    pillarDrop = TOTEM_DROP;
+                    au.play(Audio.ARCANE, 0.8f);
+                }
+                return;
+            }
+            if (pillarDrop > 0) {
+                pillarDrop -= dt;
+                if (pillarDrop <= 0) {
+                    // il touche le sol : onde magique qui souffle et sonne les monstres autour
+                    pillarDrop = 0;
+                    pillarAge = 0;
+                    explode(pillarX, pillarY, 150, 60 + 12 * level, Data.ARCANE, true);
+                    stunAround(pillarX, pillarY, 170, 1.5f);
+                    fx(FX_RING, pillarX, pillarY, 0, 0, 200, 0.5f, Pal.GOLD);
+                    burst(pillarX, pillarY - 40, 34, 120, 460, 0.9f, 26, 4, Assets.STAR, Pal.GOLD, true, -60, 1.4f);
+                    flash = 0.4f;
+                    flashCol = 0xFFBFEFFF;
+                    shake = 0.45f;
+                    say("Le totem est tombé !", Pal.C[Pal.GOLD]);
+                    au.play(Audio.LIGHT, 0.9f);
+                }
+                return;
+            }
+            pillarAge += dt;
             float dx = px - pillarX, dy = py - pillarY;
-            if (dx * dx + dy * dy < 52 * 52) {
-                // le pilier : tout le butin au sol vient au joueur, et un artefact au choix
+            if (dx * dx + dy * dy < 56 * 56) {
+                // le totem : tout le butin au sol vient au joueur, et un artefact au choix
                 arena = 0;
                 for (int j = 0; j < picks.size(); j++) if (picks.get(j).type <= PK_GEM) picks.get(j).pulled = true;
-                burst(pillarX, pillarY - 40, 40, 100, 460, 0.8f, 28, 4, Assets.DOT, Pal.GOLD, true, -40, 1.4f);
+                burst(pillarX, pillarY - 60, 40, 100, 460, 0.8f, 28, 4, Assets.STAR, Pal.GOLD, true, -40, 1.4f);
+                vfx(FF_BOOM, pillarX, pillarY - 60, 90, 0.5f, Data.ARCANE);
                 au.play(Audio.LIGHT, 0.8f);
                 openChest(3);
             }
@@ -2835,6 +2831,9 @@ final class Game {
         float r = fieldR(), dmg = (5 + 2f * field) * (fieldEvo == 1 ? 1.8f : fieldEvo == 3 ? 5f : 1f) * xm(3) * pwDmg(18);
         fieldT = 0.6f * Math.max(0.6f, cdMul) * (fieldEvo == 2 ? 0.9f : fieldEvo == 3 ? 3f : 1f) * pwCd(18);
         if (fieldEvo == 3) r *= 1.5f;
+        // la decharge fait tomber la foudre sur quelques ennemis du champ, repartis dans la foule
+        int fe = xelem(3), tintEl = fe >= 0 ? fe : fieldEvo == 2 ? Data.GLACE : -1;
+        int bolts = 0, maxBolts = fieldEvo == 1 ? 8 : 6, stride = Math.max(1, fieldHits / maxBolts);
         int hit = 0;
         for (int j = enemies.size() - 1; j >= 0; j--) {
             if (j >= enemies.size()) continue;
@@ -2842,6 +2841,10 @@ final class Game {
             float dx = e.x - px, dy = (e.y - py) / 0.8f;
             if (dx * dx + dy * dy > (r + e.r) * (r + e.r)) continue;
             hit++;
+            if (fieldEvo != 3 && hit % stride == 0 && bolts < maxBolts) {
+                bolts++;
+                vfx(FF_STRIKE, e.x, e.y, 44, 0.24f, tintEl);
+            }
             if (fieldEvo == 2 && ++e.zap >= 4) {
                 e.zap = 0;
                 e.stun = Math.max(e.stun, e.boss ? 0.3f : 0.9f);
@@ -2850,6 +2853,7 @@ final class Game {
             hurt(e, dmg, fieldEvo == 3 ? Data.FEU : Data.FOUDRE);
             xhit(3, e);
         }
+        fieldHits = hit;
         if (fieldEvo == 3) {
             ffx(FF_WAVE, px, py, r, 0.55f);
             au.play(Audio.FIRE, 0.5f);

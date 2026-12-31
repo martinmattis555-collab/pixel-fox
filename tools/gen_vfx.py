@@ -455,6 +455,200 @@ def cloud(name, stops, seed, n=192, alpha=0.75, lo=0.1, hi=0.85):
     save(ramp(lo + (hi - lo) * np.clip(v * 0.8 + (n2 - 0.5) * 0.5, 0, 1), stops), al, name)
 
 
+def jag(rs, p0, p1, depth, amp):
+    """Trait brise entre deux points (deplacement du milieu), comme un arc electrique."""
+    pts = [p0, p1]
+    for _ in range(depth):
+        q = [pts[0]]
+        for i in range(len(pts) - 1):
+            (ax, ay), (bx, by) = pts[i], pts[i + 1]
+            L = math.hypot(bx - ax, by - ay)
+            nx, ny = -(by - ay) / (L + 1e-6), (bx - ax) / (L + 1e-6)
+            off = (rs.rand() - 0.5) * L * amp
+            q += [((ax + bx) / 2 + nx * off, (ay + by) / 2 + ny * off), (bx, by)]
+        pts = q
+    return pts
+
+
+def glowpair(im, name, wide=5.0):
+    """Enregistre un dessin au trait en deux images blanches : le coeur net, et son halo. Le jeu teinte le halo et garde le coeur blanc."""
+    core = arr(im)
+    glow = np.clip(gaussian_filter(core, wide) * 2.6 + gaussian_filter(core, 2.0) * 0.9, 0, 1)
+    white = np.zeros(core.shape + (3,)) + 255
+    save(white, np.clip(core * 1.15, 0, 1), name + '_c')
+    save(white, glow, name + '_g')
+
+
+def storm_ring(k, n=256):
+    """Anneau d'eclairs du Champ d'orage : une boucle brisee, des branches qui s'echappent, des arcs secondaires."""
+    rs = np.random.RandomState(200 + k)
+    im, d, ss = canvas(n, n)
+    c, R, m = n / 2.0, n * 0.4, 28
+    S = lambda pts: [(px * ss, py * ss) for px, py in pts]
+    base = []
+    for i in range(m):
+        a = i * 2 * math.pi / m + (rs.rand() - 0.5) * 0.08
+        rr = R * (1 + (rs.rand() - 0.5) * 0.09)
+        base.append((c + math.cos(a) * rr, c + math.sin(a) * rr))
+    loop = []
+    for i in range(m):
+        seg = jag(rs, base[i], base[(i + 1) % m], 2, 0.55)
+        loop += seg[:-1]
+    d.line(S(loop + [loop[0]]), fill=255, width=int(2.3 * ss), joint='curve')
+    for b in range(10):                                       # branches
+        i = rs.randint(len(loop))
+        x0, y0 = loop[i]
+        a = math.atan2(y0 - c, x0 - c) + (0 if rs.rand() < 0.6 else math.pi) + (rs.rand() - 0.5) * 1.3
+        L = R * (0.12 + 0.2 * rs.rand())
+        d.line(S(jag(rs, (x0, y0), (x0 + math.cos(a) * L, y0 + math.sin(a) * L), 3, 0.5)), fill=255, width=int(1.5 * ss), joint='curve')
+    for b in range(4):                                        # arcs secondaires, plus fins
+        a0, span, rr = rs.rand() * 6.283, 0.6 + rs.rand() * 0.9, R * (0.9 + 0.2 * rs.rand())
+        pts = []
+        for q in range(7):
+            a = a0 + span * q / 6.0
+            r2 = rr * (1 + (rs.rand() - 0.5) * 0.07)
+            pts.append((c + math.cos(a) * r2, c + math.sin(a) * r2))
+        arc = []
+        for q in range(6):
+            arc += jag(rs, pts[q], pts[q + 1], 2, 0.5)[:-1]
+        d.line(S(arc), fill=200, width=int(1.2 * ss), joint='curve')
+    glowpair(im, 'stormring%d' % k)
+
+
+def storm_web(k, n=256):
+    """Arcs qui traversent le champ d'un bord a l'autre, sans passer par le centre (le mage reste lisible)."""
+    rs = np.random.RandomState(220 + k)
+    im, d, ss = canvas(n, n)
+    c, R = n / 2.0, n * 0.39
+    S = lambda pts: [(px * ss, py * ss) for px, py in pts]
+    for b in range(6):
+        a1 = b * 1.047 + rs.rand() * 0.6
+        a2 = a1 + 1.1 + rs.rand() * 1.2
+        p0, p1 = (c + math.cos(a1) * R, c + math.sin(a1) * R), (c + math.cos(a2) * R, c + math.sin(a2) * R)
+        line = jag(rs, p0, p1, 5, 0.42)
+        d.line(S(line), fill=255, width=int(1.8 * ss), joint='curve')
+        for f in range(2):                                    # fourches
+            x0, y0 = line[rs.randint(4, len(line) - 4)]
+            a = rs.rand() * 6.283
+            L = R * (0.12 + 0.16 * rs.rand())
+            d.line(S(jag(rs, (x0, y0), (x0 + math.cos(a) * L, y0 + math.sin(a) * L), 3, 0.5)), fill=220, width=int(1.2 * ss), joint='curve')
+    glowpair(im, 'stormweb%d' % k, 4.0)
+
+
+def storm_haze(n=256):
+    """Air charge du Champ d'orage : une brume en volutes, plus dense vers le bord."""
+    x, y = grid(n, n)
+    r = np.hypot(x, y)
+    th = np.arctan2(y, x)
+    n1, n2 = noise(n, n, 210, 2.2), noise(n, n, 211, 1.7)
+    swirl = 0.5 + 0.5 * np.sin(5 * th + 8 * r + n1 * 7)
+    rim = np.exp(-((r - 0.76) / 0.17) ** 2)
+    inner = smooth(0.12, 0.7, r) * 0.4
+    v = np.clip((rim * 0.85 + inner) * (0.45 + 0.4 * swirl + 0.35 * n2) * smooth(0.98, 0.82, r), 0, 1)
+    save(np.zeros((n, n, 3)) + 255, v * 0.85, 'stormhaze')
+
+
+CRYSTAL = [(0, (26, 16, 84)), (0.3, (86, 58, 204)), (0.55, (64, 178, 232)), (0.8, (176, 240, 250)), (1, (255, 255, 255))]
+GOLD = [(0, (96, 52, 8)), (0.4, (206, 140, 34)), (0.75, (255, 214, 96)), (1, (255, 250, 214))]
+
+
+def faceted(w, h, faces, edges, outline, seed, bands=()):
+    """Cristal a facettes : chaque face a sa lumiere, des reflets internes, des aretes claires ; des anneaux d'or peuvent le ceindre."""
+    ss = 4
+    S = lambda pts: [(px * ss, py * ss) for px, py in pts]
+    sh = Image.new('L', (w * ss, h * ss), 0)
+    mk = Image.new('L', (w * ss, h * ss), 0)
+    ds, dm = ImageDraw.Draw(sh), ImageDraw.Draw(mk)
+    for pts, val in faces:
+        ds.polygon(S(pts), fill=int(val * 255))
+        dm.polygon(S(pts), fill=255)
+    ed = Image.new('L', (w * ss, h * ss), 0)
+    de = ImageDraw.Draw(ed)
+    for pts in edges:
+        de.line(S(pts), fill=255, width=int(1.5 * ss), joint='curve')
+    ol = Image.new('L', (w * ss, h * ss), 0)
+    ImageDraw.Draw(ol).line(S(outline + [outline[0]]), fill=255, width=int(2.2 * ss), joint='curve')
+    shade, mask, edge, line = arr(sh), arr(mk), arr(ed), arr(ol)
+    x, y = grid(w, h)
+    n1 = noise(w, h, seed, 2.4)
+    streak = gaussian_filter(np.random.RandomState(seed).rand(h, w).astype(np.float32), (18, 1.2))
+    streak = (streak - streak.min()) / (streak.max() - streak.min())
+    core = np.exp(-(x / 0.42) ** 2) * np.exp(-(y / 0.8) ** 2)            # lumiere au coeur du cristal
+    v = shade * (0.66 + 0.3 * streak) + (n1 - 0.5) * 0.12 + core * 0.16 - 0.1 * (y * 0.5 + 0.5)
+    spec = np.exp(-(((x + 0.18) - y * 0.12) / 0.07) ** 2) * smooth(-0.75, -0.2, y) * smooth(0.55, 0.0, y) * 0.5   # reflet en biais
+    v = np.clip(v + spec, 0, 1)
+    rgb = ramp(v, CRYSTAL)
+    rgb = rgb * (1 - edge[..., None] * 0.85) + np.array([224, 250, 255]) * edge[..., None] * 0.85
+    for (pts, thick) in bands:
+        bm = Image.new('L', (w * ss, h * ss), 0)
+        ImageDraw.Draw(bm).line(S(pts), fill=255, width=int(thick * ss), joint='curve')
+        b = arr(bm)
+        ys = [p[1] for p in pts]
+        yy = (np.arange(h)[:, None] + 0.5 - (min(ys) - thick / 2)) / (max(ys) - min(ys) + thick)      # 0 en haut de l'anneau, 1 en bas
+        gv = np.clip(0.95 - 0.75 * yy + 0.25 * np.sin(x * 46) * 0 + (0.5 - np.abs(x)) * 0.25, 0, 1)
+        gv = gv * (0.85 + 0.15 * np.sign(np.sin((x + 1) * 34)))                                       # petites encoches gravees
+        rgb = rgb * (1 - b[..., None]) + ramp(gv, GOLD) * b[..., None]
+        mask = np.maximum(mask, b)
+    rgb = rgb * (1 - line[..., None]) + np.array([20, 12, 60]) * line[..., None]
+    al = np.maximum(mask, line)
+    halo = np.clip(gaussian_filter(al, 6) * 1.1, 0, 1) * 0.5                                          # aura autour du cristal
+    rgb = np.where(al[..., None] > 0.03, rgb, np.array([120, 210, 255]))
+    return rgb, np.maximum(al, halo)
+
+
+def relic(w=160, h=336):
+    """Totem magique : un grand cristal arcanique qui flotte, ceint de deux anneaux d'or ; sa lumiere interieure, un eclat satellite, un anneau de runes."""
+    T, B = (80, 8), (80, 328)
+    L1, C1, C2, R1 = (34, 98), (60, 108), (100, 108), (126, 98)
+    L2, C3, C4, R2 = (38, 232), (62, 244), (98, 244), (122, 232)
+    faces = [([T, L1, C1], 0.86), ([T, C1, C2], 1.0), ([T, C2, R1], 0.6),
+             ([L1, C1, C3, L2], 0.62), ([C1, C2, C4, C3], 0.82), ([C2, R1, R2, C4], 0.42),
+             ([L2, C3, B], 0.46), ([C3, C4, B], 0.6), ([C4, R2, B], 0.3)]
+    edges = [[T, C1, C3, B], [T, C2, C4, B], [L1, C1, C2, R1], [L2, C3, C4, R2]]
+    outline = [T, R1, R2, B, L2, L1]
+    bands = [([(33, 128), (60, 139), (100, 139), (127, 128)], 10), ([(36, 208), (62, 219), (98, 219), (124, 208)], 10)]
+    rgb, al = faceted(w, h, faces, edges, outline, 311, bands)
+    save(rgb, al, 'relic')
+    # lumiere interieure : un trait vertical, un coeur, une rune qui flotte au milieu
+    ss = 4
+    im, d, _ = canvas(w, h)
+    S = lambda pts: [(px * ss, py * ss) for px, py in pts]
+    d.line(S([(80, 40), (80, 296)]), fill=150, width=int(1.6 * ss))
+    for seg in ([(80, 150), (80, 196)], [(68, 162), (80, 150), (92, 162)], [(68, 184), (92, 172)]):
+        d.line(S(seg), fill=255, width=int(3.0 * ss), joint='curve')
+    g = arr(im)
+    x, y = grid(w, h)
+    corev = np.exp(-(x / 0.3) ** 2 - ((y - 0.02) / 0.42) ** 2)
+    a2 = np.clip(gaussian_filter(g, 1.0) + np.clip(gaussian_filter(g, 5) * 2.0, 0, 1) * 0.7 + corev * 0.55, 0, 1)
+    k = np.clip(gaussian_filter(g, 1.0), 0, 1)[..., None]
+    save(np.array([150, 232, 255]) * (1 - k) + 255 * k, a2, 'relic_glow')
+    # eclat satellite
+    sw, shh = 40, 88
+    t2, b2, l, c1, c2, r = (20, 4), (20, 84), (6, 40), (15, 46), (25, 46), (34, 40)
+    rgb, al = faceted(sw, shh, [([t2, l, c1], 0.85), ([t2, c1, c2], 1.0), ([t2, c2, r], 0.55), ([l, c1, b2], 0.5), ([c1, c2, b2], 0.65), ([c2, r, b2], 0.3)],
+                      [[t2, c1, b2], [t2, c2, b2], [l, c1, c2, r]], [t2, r, b2, l], 312)
+    save(rgb, al, 'relic_shard')
+    # anneau de runes (blanc, a teinter) : deux cercles fins et des signes entre les deux
+    n = 256
+    im, d, _ = canvas(n, n)
+    c = n / 2.0
+    for rr, wd in ((118, 2.2), (94, 1.6)):
+        d.ellipse([(c - rr) * ss, (c - rr) * ss, (c + rr) * ss, (c + rr) * ss], outline=255, width=int(wd * ss))
+    rs = np.random.RandomState(313)
+    for q in range(18):
+        a = q * 2 * math.pi / 18
+        ca, sa = math.cos(a), math.sin(a)
+        P = lambda u, vv: ((c + ca * (106 + vv) - sa * u) * ss, (c + sa * (106 + vv) + ca * u) * ss)
+        kind = rs.randint(4)
+        segs = [[(-5, -8), (-5, 8)], [(-5, -8), (5, 0), (-5, 8)]] if kind == 0 else [[(0, -8), (0, 8)], [(-6, -2), (0, -8), (6, -2)]] if kind == 1 \
+            else [[(-5, -8), (5, 8)], [(5, -8), (-5, 8)]] if kind == 2 else [[(-5, 8), (-5, -8), (5, -8), (5, 8)]]
+        for seg in segs:
+            d.line([P(u, vv) for u, vv in seg], fill=255, width=int(2.0 * ss), joint='curve')
+    g = arr(im)
+    a3 = np.clip(g + np.clip(gaussian_filter(g, 3) * 1.6, 0, 1) * 0.55, 0, 1)
+    save(np.zeros((n, n, 3)) + 255, a3, 'runering')
+
+
 def ember(n=32):
     x, y = grid(n, n)
     r = np.hypot(x, y)
@@ -506,6 +700,12 @@ def main():
         cloud('smoke%d' % k, [(0, (24, 22, 26)), (0.5, (70, 66, 70)), (1, (130, 126, 128))], 120 + k * 3, n=128, alpha=0.7)
         cloud('miasma%d' % k, [(0, (22, 8, 40)), (0.4, (78, 34, 130)), (0.75, (120, 92, 190)), (1, (150, 210, 130))], 130 + k * 3, alpha=0.62)
     ember()
+    for k in range(3):
+        storm_ring(k)
+    for k in range(2):
+        storm_web(k)
+    storm_haze()
+    relic()
 
 
 if __name__ == '__main__':

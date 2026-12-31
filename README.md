@@ -111,7 +111,7 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 
 - Toutes les 3 minutes, en solo : le chrono s'arrête, une arène ronde (rayon 900) se referme autour du joueur et tout
   le reste devient une zone noire qui blesse. Après le boss, une vague de 30 s (chaque monstre vaincu retire 0,25 s),
-  puis un pilier apparaît : le rejoindre attire tout le butin et ouvre un choix d'artefact. Essai : `run.sh arena 720 1600`.
+  puis, trois secondes plus tard, un totem magique tombe du ciel tout près du mage (voir 2.42) : le rejoindre attire tout le butin et ouvre un choix d'artefact. Essai : `run.sh arena 720 1600`.
 - Multijoueur : chaque joueur envoie ses projectiles, zones et lasers ; les autres les voient (réglage « Sorts des coéquipiers »).
 
 ## Équilibrage (version 2.28)
@@ -175,3 +175,11 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - En qualité basse (réglage, ou automatique sur un téléphone lent), les couches de lumière ajoutée de ces effets ne sont pas dessinées.
 - Parties à plusieurs : la variante d'éveil voyage avec chaque tir et chaque zone ; le numéro de version du salon passe à 6.
 - Banc d'essai : `./run.sh sevo 720 1600` (chaque sort avec chaque éveil : dégâts, captures) et `./run.sh sevoflow 720 1600` (niveau 7, choix, reprise, fusion, règles propres à certains éveils).
+
+## Champ d'orage, monstres sans tirs, totem magique (2.42)
+
+- Champ d'orage redessiné : air chargé qui tourne au sol, brume d'orage au bord, anneau d'éclairs peint (trois boucles qui se relaient, cœur blanc et halo teinté), arcs qui traversent le champ à chaque décharge, et de petits éclairs qui tombent du ciel sur six ennemis du champ (huit avec la Surtension). Les dégâts ne changent pas. La Paralysie garde sa teinte de glace, une fusion d'éveil la teinte de son élément.
+- Plus aucun monstre ne tire. Le Diablotin, l'Œil maudit et le Cultiste foncent au contact et ont environ deux fois plus de vie ; tous les monstres et les boss ont 35 % de vie en plus (`Data.HP_UP`).
+- Boss : les salves de projectiles sont remplacées par des zones annoncées au sol (onde autour de lui, fissure qui avance vers le mage) ; la charge, les zones visées et les renforts restent.
+- Totem de fin de vague : il arrive trois secondes après la vague (« Le totem arrive · 3 »), choisit sa place à cet instant tout près du mage, tombe en 0,8 s, souffle et sonne les monstres autour. C'est un grand cristal arcanique qui flotte au-dessus d'un cercle de runes, ceint de deux anneaux, entouré d'éclats en orbite, sous une colonne de lumière.
+- Banc d'essai : `./run.sh champ 720 1600`, `./run.sh totem 720 1600`, `./run.sh equil 360 800 8` (parties automatiques : survie sans invincibilité, monstres vaincus et en vie à 6:00).

@@ -2266,7 +2266,9 @@ public class GameView extends View {
             if (wave) ui.text(Math.max(0, (int) Math.ceil(g.waveLeft)) + " s", 612, 166, 30, col, Ui.RIGHT, Ui.TITLE);
             ui.bar(228, 180, 384, 20, Math.max(0f, Math.min(1f, f)), col);
         } else if (g.arena == 4) {
-            ui.textO("Rejoins le pilier", VW / 2, 168, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            // le totem arrive trois secondes apres la vague, puis il faut le rejoindre
+            if (g.pillarWait > 0) ui.textO(Lang.RAW + Lang.tr("Le totem arrive") + " · " + (int) Math.ceil(g.pillarWait), VW / 2, 168, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+            else if (g.pillarDrop <= 0) ui.textO("Rejoins le totem", VW / 2, 168, 38, Ui.GOLD, Ui.CENTER, Ui.TITLE);
         }
         if (g.bannerT > 0 && g.state == Game.RUN) {
             float a = Math.min(1f, g.bannerT * 2.5f);

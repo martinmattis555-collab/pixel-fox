@@ -121,17 +121,19 @@ final class Data {
             "Cultiste", "Démon",
             "Tréant corrompu", "Roi liche", "Seigneur démon", "Colosse gardien", "Titan de glace"};
     static final String[] ENEMY_DESC = {"Lente et fragile.", "Rapide, arrive en nuée.", "Guerrier mort-vivant.", "Lente mais résistante.",
-            "Flotte en zigzag.", "Lance des boules de feu.", "Charge par bonds.", "Explose en mourant.", "Ralentit au contact.",
-            "Très résistant.", "Tire des orbes d'ombre.", "Laisse un nuage de spores.", "Charge avec son épée.", "Chasse en meute.",
-            "Tire un trait d'ombre.", "Brute très solide qui fonce au contact.",
+            "Flotte en zigzag.", "Petit démon vif et coriace.", "Charge par bonds.", "Explose en mourant.", "Ralentit au contact.",
+            "Très résistant.", "Flotte par-dessus les obstacles et encaisse bien.", "Laisse un nuage de spores.", "Charge avec son épée.", "Chasse en meute.",
+            "Fanatique endurant qui fonce au contact.", "Brute très solide qui fonce au contact.",
             "Boss de la Forêt d'encre.", "Boss des Sables du temple.", "Boss des Terres corrompues.", "Boss de la Cour des runes.", "Boss des Monts gelés."};
+    /** Plus aucun monstre ne tire : en echange, tous ont plus de vie (les trois anciens tireurs ont vu la leur doubler dans le tableau). */
+    static final float HP_UP = 1.35f;
     /** pv, vitesse, degats, rayon, xp, comportement, taille affichee, vole(0/1). */
     static final float[][] EN = {
             {10, 50, 8, 15, 1, B_CHASE, 56, 0}, {6, 120, 6, 11, 1, B_CHASE, 56, 1}, {16, 70, 10, 13, 2, B_CHASE, 64, 0},
-            {30, 46, 14, 15, 3, B_CHASE, 66, 0}, {14, 86, 12, 13, 3, B_GHOST, 64, 1}, {14, 72, 9, 12, 3, B_RANGED, 58, 0},
+            {30, 46, 14, 15, 3, B_CHASE, 66, 0}, {14, 86, 12, 13, 3, B_GHOST, 64, 1}, {30, 76, 10, 12, 3, B_CHASE, 58, 0},
             {18, 62, 12, 15, 3, B_CHARGER, 64, 0}, {20, 76, 14, 14, 4, B_EXPLODER, 66, 0}, {34, 54, 12, 15, 5, B_CHASE, 68, 0},
-            {110, 38, 22, 21, 10, B_CHASE, 84, 0}, {22, 54, 10, 15, 5, B_RANGED, 66, 1}, {18, 56, 9, 14, 3, B_SPORE, 60, 0},
-            {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {16, 54, 10, 13, 5, B_RANGED3, 66, 0},
+            {110, 38, 22, 21, 10, B_CHASE, 84, 0}, {46, 62, 11, 15, 5, B_CHASE, 66, 1}, {18, 56, 9, 14, 3, B_SPORE, 60, 0},
+            {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {40, 58, 11, 13, 5, B_CHASE, 66, 0},
             {210, 76, 26, 20, 14, B_BRUTE, 86, 0},
             {1800, 46, 30, 46, 150, B_BOSS, 240, 0}, {1600, 54, 30, 40, 150, B_BOSS, 230, 1}, {2000, 60, 34, 44, 150, B_BOSS, 240, 0},
             {1800, 42, 32, 48, 150, B_BOSS, 250, 0}, {2100, 48, 34, 46, 150, B_BOSS, 240, 0}};

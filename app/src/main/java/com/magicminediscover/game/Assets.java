@@ -29,6 +29,11 @@ final class Assets {
     static final int BOOM_N = 6;
     final Bitmap[][] boom = new Bitmap[8][BOOM_N];
     final Bitmap[] vBolt = new Bitmap[3], vSpark = new Bitmap[2], vSmoke = new Bitmap[2], vMiasma = new Bitmap[2];
+    // Champ d'orage : anneaux d'eclairs et arcs en deux images blanches (coeur net, halo a teinter), brume d'air charge
+    final Bitmap[] vRingC = new Bitmap[3], vRingG = new Bitmap[3], vWebC = new Bitmap[2], vWebG = new Bitmap[2];
+    final Bitmap vHaze;
+    // totem magique de fin de vague : cristal arcanique, sa lumiere interieure, eclat satellite, anneau de runes (blanc, a teinter)
+    final Bitmap vRelic, vRelicGlow, vShard, vRuneRing;
     final Bitmap vFireball, vMissile, vShadow, vLight, vLance, vCrystal, vSpike, vMeteor, vWave, vWhirl, vVortex, vVoid, vPillar, vHalo, vRays, vDome, vOrb, vShock,
             vLava, vFrost, vEmber;
     Typeface title, body, bold;
@@ -67,7 +72,20 @@ final class Assets {
         }
         for (int i = 0; i < 3; i++) splat[i] = get("fx/splat" + i);
         for (int e = 0; e < 8; e++) for (int k = 0; k < BOOM_N; k++) boom[e][k] = get("vfx/boom" + e + "_" + k);
-        for (int i = 0; i < 3; i++) vBolt[i] = get("vfx/bolt" + i);
+        for (int i = 0; i < 3; i++) {
+            vBolt[i] = get("vfx/bolt" + i);
+            vRingC[i] = get("vfx/stormring" + i + "_c");
+            vRingG[i] = get("vfx/stormring" + i + "_g");
+        }
+        for (int i = 0; i < 2; i++) {
+            vWebC[i] = get("vfx/stormweb" + i + "_c");
+            vWebG[i] = get("vfx/stormweb" + i + "_g");
+        }
+        vHaze = get("vfx/stormhaze");
+        vRelic = get("vfx/relic");
+        vRelicGlow = get("vfx/relic_glow");
+        vShard = get("vfx/relic_shard");
+        vRuneRing = get("vfx/runering");
         for (int i = 0; i < 2; i++) {
             vSpark[i] = get("vfx/sparkweb" + i);
             vSmoke[i] = get("vfx/smoke" + i);

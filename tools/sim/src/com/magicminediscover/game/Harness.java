@@ -741,18 +741,42 @@ public class Harness {
             shot("a_vague");
             System.out.printf("vague : 5 s plus tard il reste %.1f s sur %.0f (%d monstres vaincus)%n", g.waveLeft, w0, g.kills - k0);
             while (g.arena == 3 && steps++ < 20000) { bot(g, 0.0166f, true); stay(g); }
-            System.out.printf("vague finie en %.1f s de jeu, phase %d (4 = pilier), chrono %s%n", steps * 0.0166f, g.arena, Data.clock((int) g.time));
+            System.out.printf("vague finie en %.1f s de jeu, phase %d (4 = totem), chrono %s, attente avant la chute %.1f s%n", steps * 0.0166f, g.arena, Data.clock((int) g.time), g.pillarWait);
+            // le totem : trois secondes d'attente pendant lesquelles le mage s'eloigne, puis la chute tout pres de lui
+            float wx = g.px, wy = g.py, waited = 0;
             g.joyX = g.joyY = 0;
-            for (int i = 0; i < 30; i++) { g.inv = 1; g.update(0.0166f); }
-            frame(0.001f);
-            shot("a_pilier");
+            while (g.pillarWait > 0 && waited < 6) {
+                g.inv = 1; g.hp = g.maxHp;
+                g.px += 150 * 0.0166f;                       // le mage marche pendant l'attente
+                g.update(0.0166f);
+                if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                waited += 0.0166f;
+                if (waited > 1.4f && waited < 1.42f) { frame(0.001f); shot("a_totem_attente"); }
+            }
+            float dxl = g.pillarX - g.px, dyl = g.pillarY - g.py;
+            System.out.printf("attente %.2f s, le mage a marche %.0f ; point de chute a %.0f du mage (pas de l'endroit ou la vague a fini : %.0f)%n",
+                    waited, Math.hypot(g.px - wx, g.py - wy), Math.hypot(dxl, dyl), Math.hypot(g.pillarX - wx, g.pillarY - wy));
+            float fell = 0;
+            boolean shotFall = false;
+            while (g.pillarDrop > 0 && fell < 3) {
+                g.inv = 1; g.hp = g.maxHp;
+                g.update(0.0166f);
+                if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                fell += 0.0166f;
+                if (!shotFall && g.pillarDrop < Game.TOTEM_DROP * 0.45f && g.pillarDrop > 0) { shotFall = true; frame(0.001f); shot("a_totem_chute"); }
+            }
+            int stunned = 0;
+            for (int i = 0; i < g.enemies.size(); i++) if (g.enemies.get(i).stun > 1f) stunned++;
+            System.out.printf("chute en %.2f s, monstres sonnes autour : %d, ramassage impossible avant la chute : %b%n", fell, stunned, g.arena == 4);
+            for (int i = 0; i < 70; i++) { g.inv = 1; g.hp = g.maxHp; g.joyX = g.joyY = 0; g.update(0.0166f); if (g.state != Game.RUN) bot(g, 0.0166f, true); frame(0.0166f); }
+            shot("a_totem");
             int before = g.artCount;
             g.px = g.pillarX;
             g.py = g.pillarY;
-            g.update(0.0166f);
+            for (int i = 0; i < 8 && g.arena == 4; i++) { g.update(0.0166f); if (g.state == Game.LEVELUP || g.state == Game.EVOLVE) bot(g, 0.0166f, true); }
             for (int i = 0; i < 40; i++) frame(0.016f);
             shot("a_artefact");
-            System.out.println("sur le pilier : etat " + g.state + " (3 = choix d'artefact), phase " + g.arena + ", chrono reparti : " + (g.time > t0));
+            System.out.println("sur le totem : etat " + g.state + " (3 = choix d'artefact), phase " + g.arena + ", chrono reparti : " + (g.time > t0));
             g.chooseArtifact(0);
             System.out.println("artefacts : " + before + " -> " + g.artCount);
             for (int i = 0; i < 12000 && g.state != Game.DEAD; i++) bot(g, 0.0166f, true);
@@ -768,7 +792,8 @@ public class Harness {
             c.cd = 0.1f;
             int most = 0;
             for (int i = 0; i < 120; i++) { g.inv = 1; g.joyX = g.joyY = 0; g.update(0.0166f); most = Math.max(most, g.eshots.size()); }
-            System.out.println("cultiste : boules tirees d'un coup = " + most);
+            float d0 = 250, d1 = (float) Math.hypot(c.x - g.px, c.y - g.py);
+            System.out.println("cultiste : tirs = " + most + " (attendu 0), il avance vers le mage : " + (int) d0 + " -> " + (int) d1);
             System.exit(0);
         }
         if (mode.equals("sevo")) {
@@ -945,6 +970,117 @@ public class Harness {
             g.sbSpEvo(Data.S_STORM, 2);
             System.out.println("9. bac a sable : Orage niveau " + g.sp[Data.S_STORM] + ", eveil " + g.spEvo[Data.S_STORM] + " ; retour sous le niveau 7 retire l'eveil : "
                     + sevoDrop(g));
+            System.exit(0);
+        }
+        if (mode.equals("champ")) {
+            // Champ d'orage : sans eveil, Surtension, Paralysie, puis avec un sort absorbe (teinte de l'element) ; captures au repos et a la decharge
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            int errors = 0;
+            for (int var = 0; var < 4; var++) {
+                g.endless = true;
+                g.start(0);
+                for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                g.star = g.ray = 0;
+                g.sbNoSpawn = true;
+                g.sandbox = true;
+                g.field = 7;
+                g.fieldEvo = var < 3 ? var : 0;
+                String label = var == 0 ? "sans eveil" : var == 1 ? "Surtension" : var == 2 ? "Paralysie" : "";
+                if (var == 3) {
+                    for (int k = 0; k < Data.XFUSION.length; k++) if (Data.XFUSION[k][0] == 3 && Data.XFUSION[k][1] != 3) { g.fieldEvo = Data.XFUSION[k][1]; g.xf[3] = k + 1; label = "fusion " + Data.XFUSION_NAME[k]; break; }
+                }
+                g.enemies.clear();
+                for (int i = 0; i < 26; i++) {
+                    double an = i * 0.2417 * 2 + 0.3;
+                    float d = 70 + (i % 6) * 34;
+                    Game.Enemy e = g.spawn(3, g.px + (float) Math.cos(an) * d, g.py + (float) Math.sin(an) * d * 0.8f, false);
+                    e.hp = e.maxHp = 100000;
+                    e.spd = 0;
+                    e.dmg = 0;
+                }
+                int maxFx = 0, strikes = 0, stuns = 0;
+                boolean idle = false, hot = false;
+                try {
+                    for (int i = 0; i < 360; i++) {
+                        g.hp = g.maxHp;
+                        g.joyX = g.joyY = 0;
+                        int before = g.ffx.size();
+                        g.update(0.0166f);
+                        for (int k = before; k < g.ffx.size(); k++) if ((int) g.ffx.get(k)[0] == Game.FF_STRIKE) strikes++;
+                        maxFx = Math.max(maxFx, g.ffx.size());
+                        for (int k = 0; k < g.enemies.size(); k++) if (g.enemies.get(k).stun > 0.5f) stuns++;
+                        frame(0.0166f);
+                        if (i > 120 && !hot && g.fieldPulse > 0.1f) { hot = true; frame(0.02f); frame(0.02f); shot("champ_" + var + "_decharge"); }
+                        if (i > 150 && hot && !idle && g.fieldPulse <= 0 && g.ffx.isEmpty()) { idle = true; shot("champ_" + var + "_repos"); }
+                    }
+                } catch (Throwable t) {
+                    errors++;
+                    System.out.println("ERREUR " + label + " : " + t);
+                    t.printStackTrace(System.out);
+                }
+                float lost = 0;
+                for (int i = 0; i < g.enemies.size(); i++) lost += 100000 - g.enemies.get(i).hp;
+                System.out.println(String.format("%-28s rayon %3d  degats en 6 s %6d  eclairs tombes %3d  effets max %2d  ennemis figes (images) %4d  captures %s/%s",
+                        label, (int) g.fieldR(), (int) lost, strikes, maxFx, stuns, hot, idle));
+            }
+            System.out.println("erreurs : " + errors);
+            System.exit(0);
+        }
+        if (mode.equals("equil")) {
+            // equilibre : parties automatiques sans invincibilite (duree de survie), puis avec (monstres vaincus, niveau, monstres en vie, tirs ennemis)
+            int n = a.length > 3 ? Integer.parseInt(a[3]) : 6;
+            float sumT = 0;
+            int sumK = 0, sumL = 0, shots = 0, bosses = 0;
+            long sumE = 0, samples = 0;
+            for (int k = 0; k < n; k++) {
+                v.sv.cls = k % 3;
+                v.sv.classes = 63;
+                v.g.start(k % Data.N_REALM);
+                Game g = v.g;
+                while (g.time < 420 && g.state != Game.DEAD) { bot(g, 0.0166f, false); shots = Math.max(shots, g.eshots.size()); }
+                sumT += g.time;
+                System.out.printf("  sans invincibilite : royaume %d, tient %.0f s, niveau %d, %d vaincus%n", k % Data.N_REALM, g.time, g.level, g.kills);
+            }
+            for (int k = 0; k < n; k++) {
+                v.sv.cls = k % 3;
+                v.sv.classes = 63;
+                v.g.start(k % Data.N_REALM);
+                Game g = v.g;
+                while (g.time < 360 && g.state != Game.DEAD) { bot(g, 0.0166f, true); sumE += g.enemies.size(); samples++; shots = Math.max(shots, g.eshots.size()); }
+                sumK += g.kills;
+                sumL += g.level;
+                bosses += g.bossCount;
+                System.out.printf("  invincible : royaume %d, niveau %d a 6:00, %d vaincus, boss vaincus %d%n", k % Data.N_REALM, g.level, g.kills, g.bossCount);
+            }
+            System.out.printf("MOYENNES sur %d parties : survie %.0f s | a 6:00 invincible : %d vaincus, niveau %d, %d monstres en vie en moyenne, %.1f boss vaincus | tirs ennemis a l'ecran (max) %d%n",
+                    n, sumT / n, sumK / n, sumL / n, sumE / Math.max(1, samples), bosses / (float) n, shots);
+            System.exit(0);
+        }
+        if (mode.equals("totem")) {
+            // totem magique seul a l'ecran : attente, chute, pose (captures pour juger son dessin)
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            g.endless = true;
+            g.start(0);
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            g.star = 0;
+            g.sbNoSpawn = true;
+            g.sandbox = true;
+            for (int i = 0; i < 30; i++) { g.update(0.0166f); frame(0.0166f); }
+            g.enemies.clear();
+            g.arena = 4;
+            g.pillarWait = 0.05f;
+            g.pillarDrop = g.pillarAge = 0;
+            boolean a1 = false, a2 = false;
+            for (int i = 0; i < 400; i++) {
+                g.hp = g.maxHp; g.joyX = g.joyY = 0;
+                g.update(0.0166f);
+                frame(0.0166f);
+                if (!a1 && g.pillarDrop > 0 && g.pillarDrop < Game.TOTEM_DROP * 0.3f) { a1 = true; shot("totem_chute"); }
+                if (!a2 && g.pillarWait <= 0 && g.pillarDrop <= 0 && g.pillarAge > 1.6f) { a2 = true; shot("totem_pose"); }
+            }
+            System.out.println("totem : chute vue " + a1 + ", pose vu " + a2 + ", distance au mage " + (int) Math.hypot(g.pillarX - g.px, g.pillarY - g.py));
             System.exit(0);
         }
         if (mode.equals("ffx")) {

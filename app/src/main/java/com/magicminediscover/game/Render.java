@@ -585,6 +585,7 @@ final class Render {
             }
         }
         spellGround(c, g, t);
+        fieldGround(c, g, t);
         blizFx(c, g, t);
         // sanctuaire
         if (g.shrineOn) {
@@ -849,30 +850,94 @@ final class Render {
             }
             return;
         }
-        // pilier : colonne d'encre gravee de runes, eclat dore au sommet, colonne de lumiere
-        float x = g.pillarX, y = g.pillarY, bob = 4 * (float) Math.sin(t * 3f);
-        tint(pa, Pal.GOLD, 0.5f + 0.2f * (float) Math.sin(t * 5f));
-        spr(c, as.glow, x, y - 4, 190, 90, 0, pa);
-        spr(c, as.streak, x, y - 250, 500, 34, 90, pa);
-        plain(pb, 0.5f);
-        spr(c, as.shadow, x, y + 2, 78, 26, 0, pb);
-        pf.setStyle(Paint.Style.FILL);
-        pf.setColor(0xFF0C0E12);
-        c.drawRect(x - 30, y - 12, x + 30, y + 6, pf);
-        c.drawRect(x - 21, y - 108, x + 21, y - 8, pf);
-        c.drawRect(x - 28, y - 122, x + 28, y - 104, pf);
-        pf.setColor(0xFF39414C);
-        c.drawRect(x - 15, y - 102, x + 15, y - 14, pf);
-        pf.setColor(0xFF4C5664);
-        c.drawRect(x - 15, y - 102, x - 3, y - 14, pf);
-        pf.setColor(Pal.alpha(0xFFFFD866, 0.75f + 0.25f * (float) Math.sin(t * 6f)));
-        for (int i = 0; i < 4; i++) c.drawRect(x - 8 + (i % 2) * 5, y - 92 + i * 20, x + 4 + (i % 2) * 5, y - 86 + i * 20, pf);
-        tint(pa, Pal.GOLD, 0.8f);
-        spr(c, as.glow, x, y - 150 + bob, 110, 110, 0, pa);
-        tint(pb, Pal.INK, 1);
-        spr(c, as.star, x, y - 150 + bob, 58, 58, t * 80, pb);
-        tint(pb, Pal.GOLD, 1);
-        spr(c, as.star, x, y - 150 + bob, 44, 44, t * 80, pb);
+        totem(c, g, t);
+    }
+
+    /** Anneau de runes vu de biais : la moitie arriere (avant le cristal) ou la moitie avant (apres), pour qu'il semble l'entourer. */
+    private void runeRing(Canvas c, float x, float y, float size, float rot, int pal, float alpha, boolean front) {
+        c.save();
+        if (front) c.clipRect(x - size, y, x + size, y + size);
+        else c.clipRect(x - size, y - size, x + size, y);
+        c.scale(1f, 0.32f, x, y);
+        tint(pb, pal, alpha);
+        spr(c, as.vRuneRing, x, y, size, size, rot, pb);
+        c.restore();
+    }
+
+    /**
+     * Totem magique de fin de vague : un grand cristal arcanique qui tombe du ciel pres du mage, puis flotte au-dessus d'un cercle de runes,
+     * ceint de deux anneaux, entoure d'eclats en orbite, sous une colonne de lumiere.
+     */
+    private void totem(Canvas c, Game g, float t) {
+        if (g.pillarWait > 0) return;
+        float x = g.pillarX, y = g.pillarY, W = 104, H = 218;
+        if (g.pillarDrop > 0) {
+            // chute : le cercle se dessine au sol, le cristal arrive de plus en plus vite dans une trainee de lumiere
+            float u = 1 - g.pillarDrop / Game.TOTEM_DROP, drop = (1 - u * u) * 1250;
+            c.save();
+            c.scale(1f, 0.8f, x, y);
+            tint(pb, Pal.GOLD, 0.35f + 0.6f * u);
+            spr(c, as.circle, x, y, 230 * (1.5f - 0.5f * u), 230 * (1.5f - 0.5f * u), t * 160, pb);
+            pic(c, as.vHalo, x, y, 210 * (1.6f - 0.6f * u), 210 * (1.6f - 0.6f * u), -t * 120, 0.4f + 0.5f * u, false);
+            c.restore();
+            plain(pb, 0.2f + 0.4f * u);
+            spr(c, as.shadow, x, y + 2, 100 * (0.4f + 0.6f * u), 34 * (0.4f + 0.6f * u), 0, pb);
+            float cy = y - 30 - H / 2 - drop;
+            tint(pa, Pal.LIGHT + Data.GLACE, 0.7f);
+            spr(c, as.streak, x, cy - 250, 560, 46, 90, pa);
+            tint(pa, Pal.WHITE, 0.6f);
+            spr(c, as.streak, x, cy - 190, 400, 18, 90, pa);
+            spr(c, as.glow, x, cy, 220, 260, 0, pa);
+            pic(c, as.vRelic, x, cy, W, H, 0, 1f, false);
+            pic(c, as.vRelicGlow, x, cy, W, H, 0, 1f, true);
+            return;
+        }
+        // pose : il rebondit un instant en touchant le sol, puis flotte
+        float age = g.pillarAge, settle = (float) (Math.exp(-age * 5.0) * Math.cos(age * 13.0));
+        float hover = 34 + 8 * (float) Math.sin(t * 2.2f) - 26 * settle, cy = y - hover - H / 2, pulse = 0.7f + 0.3f * (float) Math.sin(t * 4f);
+        float open = Math.min(1f, age * 2.5f);
+        // cercle magique au sol : runes dorees et bleutees qui tournent en sens inverse, halo, rayons
+        c.save();
+        c.scale(1f, 0.8f, x, y);
+        tint(pa, Pal.LIGHT + Data.GLACE, 0.16f * open);
+        spr(c, as.glow, x, y, 380, 380, 0, pa);
+        tint(pb, Pal.GOLD, 0.95f * open);
+        spr(c, as.circle, x, y, 250 * open, 250 * open, t * 26, pb);
+        tint(pb, Pal.LIGHT + Data.GLACE, 0.8f * open);
+        spr(c, as.circle, x, y, 170 * open, 170 * open, -t * 44, pb);
+        pic(c, as.vHalo, x, y, 290 * open, 290 * open, -t * 30, 0.6f * open, false);
+        pic(c, as.vRays, x, y, 330, 330, t * 18, 0.2f * open, true);
+        c.restore();
+        plain(pb, 0.45f);
+        spr(c, as.shadow, x, y + 2, 84, 28, 0, pb);
+        // colonne de lumiere qui monte du cristal
+        pic(c, as.vPillar, x, cy - 330, 96, 760, 0, 0.5f * open * pulse, true);
+        tint(pa, Pal.LIGHT + Data.GLACE, 0.45f * pulse);
+        spr(c, as.glow, x, cy, 250, 300, 0, pa);
+        // eclats en orbite et anneaux de runes : ce qui passe derriere, le cristal, puis ce qui passe devant
+        for (int pass = 0; pass < 2; pass++) {
+            boolean front = pass == 1;
+            runeRing(c, x, cy - 46, 176, t * 70, Pal.GOLD, 0.95f * open, front);
+            runeRing(c, x, cy + 50, 150, -t * 95, Pal.LIGHT + Data.GLACE, 0.9f * open, front);
+            for (int k = 0; k < 4; k++) {
+                double an = t * 1.5 + k * 1.5708;
+                float sn = (float) Math.sin(an);
+                if ((sn > 0) != front) continue;
+                float sx = x + (float) Math.cos(an) * 78, sy = cy + sn * 22 + 6 * (float) Math.sin(t * 3 + k);
+                pic(c, as.vShard, sx, sy, 20 + 5 * sn, 44 + 11 * sn, 8 * (float) Math.sin(t * 2 + k), 1f, false);
+            }
+            if (!front) {
+                pic(c, as.vRelic, x, cy, W, H, 0, 1f, false);
+                pic(c, as.vRelicGlow, x, cy, W, H, 0, pulse, true);
+                pic(c, as.vRelicGlow, x, cy, W, H, 0, 0.45f, false);
+            }
+        }
+        // etincelles qui montent dans la lumiere
+        for (int k = 0; k < 8; k++) {
+            float u = (t * 0.45f + k / 8f) % 1f;
+            tint(pa, (k & 1) == 0 ? Pal.GOLD : Pal.WHITE, (1 - u) * open);
+            spr(c, as.star, x + (float) Math.sin(k * 2.1f + t * 1.3f) * (30 + 14 * u), cy + H * 0.3f - u * 330, 20 - 10 * u, 20 - 10 * u, t * 120 + k * 40, pa);
+        }
     }
 
     private void rocksFx(Canvas c, Game g, float t) {
@@ -985,38 +1050,85 @@ final class Render {
     }
 
     /** Champ d'orage : anneau d'eclairs qui crepite autour du mage. */
+    /** Nombre au hasard stable (0 a 1) pour un instant donne : les eclairs changent sans rien memoriser. */
+    private static float hash(int n) {
+        double h = Math.sin(n * 12.9898 + 4.1414) * 43758.5453;
+        return (float) (h - Math.floor(h));
+    }
+
+    /** Couleur du Champ d'orage : la foudre, la glace pour la Paralysie, ou l'element du sort qu'il a absorbe. */
+    private static int fieldElem(Game g) {
+        int fe = g.xelem(3);
+        return fe >= 0 ? fe : g.fieldEvo == 2 ? Data.GLACE : Data.FOUDRE;
+    }
+
+    /** Champ d'orage, partie au sol (sous les personnages) : air charge, brume d'orage au bord, arcs qui traversent, anneau d'eclairs. */
+    private void fieldGround(Canvas c, Game g, float t) {
+        if (g.field <= 0 || g.fieldEvo == 3) return;
+        float r = g.fieldR(), x = g.px, y = g.py, hot = Math.min(1f, g.fieldPulse / 0.18f);
+        int el = fieldElem(g), glow = Pal.ELEM + el, light = Pal.LIGHT + el;
+        c.save();
+        c.scale(1f, 0.8f, x, y);
+        // air charge : deux nappes de brume lumineuse qui tournent en sens inverse
+        float hs = r * 2.33f;
+        tint(pb, glow, 0.20f + 0.2f * hot);
+        spr(c, as.vHaze, x, y, hs, hs, t * 14, pb);
+        tint(pb, light, 0.14f + 0.14f * hot);
+        spr(c, as.vHaze, x, y, hs * 0.82f, hs * 0.82f, -t * 22 + 70, pb);
+        // brume d'orage sombre accrochee au bord
+        for (int k = 0; k < 8; k++) {
+            double an = k * 0.785 + t * 0.12;
+            pic(c, as.vSmoke[k & 1], x + (float) Math.cos(an) * r * 0.98f, y + (float) Math.sin(an) * r * 0.98f, r * 0.62f, r * 0.62f, k * 47 + t * 8, 0.3f, false);
+        }
+        // arcs qui traversent le champ : discrets au repos, eclatants a chaque decharge
+        float wp = t / 0.3f, wf = wp - (float) Math.floor(wp), wa = (0.14f + 0.86f * hot) * (float) Math.sin(Math.PI * wf), ws = r * 2 / 0.78f;
+        int wi = (int) Math.floor(wp);
+        tint(pb, glow, wa * 0.85f);
+        spr(c, as.vWebG[wi & 1], x, y, ws, ws, hash(wi) * 360, pb);
+        tint(pb, Pal.WHITE, wa);
+        spr(c, as.vWebC[wi & 1], x, y, ws, ws, hash(wi) * 360, pb);
+        // anneau d'eclairs : deux boucles qui naissent et meurent en se relayant, jamais deux fois la meme
+        int rings = g.fieldEvo == 1 ? 3 : 2;
+        for (int k = 0; k < rings; k++) {
+            float ph = t / 0.24f + k / (float) rings, f = ph - (float) Math.floor(ph), al = (float) Math.sin(Math.PI * f);
+            int id = (int) Math.floor(ph) * rings + k;
+            float rs = r * 2 / 0.8f * (k == 2 ? 0.9f : 1f), rot = hash(id + 77) * 360;
+            if (el == Data.FOUDRE && quality < 2) {
+                // un lisere violet sous le halo, comme les vrais eclairs
+                tint(pb, Pal.ELEM + Data.OMBRE, al * 0.45f);
+                spr(c, as.vRingG[id % 3], x, y, rs * 1.035f, rs * 1.035f, rot, pb);
+            }
+            tint(pb, glow, al * 0.9f);
+            spr(c, as.vRingG[id % 3], x, y, rs, rs, rot, pb);
+            tint(pb, Pal.WHITE, al);
+            spr(c, as.vRingC[id % 3], x, y, rs, rs, rot, pb);
+        }
+        c.restore();
+    }
+
+    /** Champ d'orage, par-dessus les personnages : la lueur de l'anneau et les etincelles qui sautent du bord. */
     private void fieldFx(Canvas c, Game g, float t) {
         if (g.field <= 0 || g.fieldEvo == 3) return;
-        float r = g.fieldR(), x = g.px, y = g.py, hot = g.fieldPulse > 0 ? 1f : 0f;
-        int fe = g.xelem(3);
-        int pal = fe >= 0 ? Pal.LIGHT + fe : g.fieldEvo == 2 ? Pal.LIGHT + Data.GLACE : Pal.LIGHT + Data.FOUDRE;
-        tint(pa, pal, 0.10f + 0.12f * hot);
-        spr(c, as.glow, x, y, r * 2.5f, r * 2.0f, 0, pa);
-        int col = fe >= 0 ? Data.ELEM_COL[fe] : g.fieldEvo == 2 ? 0xFFBFEFFF : 0xFFFFF3A0, segs = 40;
-        for (int layer = 0; layer < 2; layer++) {
-            float amp = layer == 0 ? 7 : 14, rr = r * (layer == 0 ? 1f : 0.96f);
-            int tick = (int) (t * (layer == 0 ? 16 : 11));
-            pl.setStyle(Paint.Style.STROKE);
-            pl.setStrokeCap(Paint.Cap.ROUND);
-            pl.setStrokeWidth(layer == 0 ? 4.5f + 2 * hot : 2);
-            pl.setColor(Pal.alpha(layer == 0 ? 0xFFFFFFFF : col, layer == 0 ? 0.95f : 0.7f));
-            float px0 = 0, py0 = 0, fx = 0, fy = 0;
-            for (int k = 0; k <= segs; k++) {
-                int kk = k % segs;
-                double a = kk * Math.PI * 2 / segs, h = Math.sin(kk * 78.233 + tick * 37.719 + layer * 11.3) * 43758.5453;
-                float off = (float) (h - Math.floor(h) - 0.5) * 2 * amp;
-                float qx = x + (float) Math.cos(a) * (rr + off), qy = y + (float) Math.sin(a) * (rr + off) * 0.8f;
-                if (k > 0) c.drawLine(px0, py0, qx, qy, pl);
-                px0 = qx;
-                py0 = qy;
-            }
+        float r = g.fieldR(), x = g.px, y = g.py, hot = Math.min(1f, g.fieldPulse / 0.18f);
+        int el = fieldElem(g);
+        tint(pa, Pal.LIGHT + el, 0.08f + 0.16f * hot);
+        spr(c, as.glow, x, y, r * 2.6f, r * 2.1f, 0, pa);
+        if (quality < 2) {
+            float ph = t / 0.24f, f = ph - (float) Math.floor(ph);
+            int rings = g.fieldEvo == 1 ? 3 : 2, id = (int) Math.floor(ph) * rings;
+            c.save();
+            c.scale(1f, 0.8f, x, y);
+            tint(pa, Pal.ELEM + el, (0.22f + 0.3f * hot) * (float) Math.sin(Math.PI * f));
+            spr(c, as.vRingG[id % 3], x, y, r * 2 / 0.8f, r * 2 / 0.8f, hash(id + 77) * 360, pa);
+            c.restore();
         }
         // petites branches qui sautent hors de l'anneau
+        int col = el == Data.FOUDRE ? 0xFFFFF3A0 : el == Data.GLACE ? 0xFFBFEFFF : Data.ELEM_COL[el];
         for (int k = 0; k < 7; k++) {
             int tick = (int) (t * 9) + k * 13;
-            double h = Math.sin(tick * 12.9898) * 43758.5453, a = (h - Math.floor(h)) * Math.PI * 2;
+            double a = hash(tick) * Math.PI * 2;
             float bx = x + (float) Math.cos(a) * r, by = y + (float) Math.sin(a) * r * 0.8f;
-            zig(c, bx, by, bx + (float) Math.cos(a) * 30, by + (float) Math.sin(a) * 24, 3, 9, col, 2.5f, k, t);
+            zig(c, bx, by, bx + (float) Math.cos(a) * 34, by + (float) Math.sin(a) * 27 - 10, 3, 9, col, 2.5f, k, t);
         }
     }
 
@@ -1215,6 +1327,10 @@ final class Render {
             } else if (kind == Game.FF_ZAP) {
                 tint(pa, Pal.LIGHT + Data.GLACE, fade);
                 spr(c, as.glow, x, y, 80, 80, 0, pa);
+                tint(pb, Pal.ELEM + Data.GLACE, fade);
+                spr(c, as.vRingG[seed % 3], x, y, 84, 84, seed * 40, pb);
+                tint(pb, Pal.WHITE, fade);
+                spr(c, as.vRingC[seed % 3], x, y, 84, 84, seed * 40, pb);
                 tint(pb, Pal.WHITE, fade);
                 spr(c, as.star, x, y - 14, 34, 34, seed * 30, pb);
             } else if (kind == Game.FF_SNOW) {
@@ -1285,6 +1401,13 @@ final class Render {
                 case Game.FF_VOID:
                     tint(pb, Pal.LIGHT + Data.ARCANE, fade);
                     spr(c, as.vShock, x, y, r * 2.7f * (0.2f + 0.9f * u), r * 2.7f * (0.2f + 0.9f * u), seed * 20, pb);
+                    break;
+                case Game.FF_STRIKE:
+                    // le sol s'electrise sous l'ennemi frappe
+                    tint(pb, Pal.ELEM + (par < 0 ? Data.FOUDRE : Math.min(7, par)), fade * 0.85f);
+                    spr(c, as.vWebG[seed & 1], x, y, 96, 96, seed * 50, pb);
+                    tint(pb, Pal.WHITE, fade);
+                    spr(c, as.vWebC[seed & 1], x, y, 96, 96, seed * 50, pb);
                     break;
                 default:
                     break;
@@ -1372,6 +1495,23 @@ final class Render {
                 // le bouclier eclate : la bulle s'ouvre, les rayons jaillissent
                 pic(c, as.vRays, x, y, r * 2.8f, r * 2.8f, t * 90 + seed, fade * 0.8f, true);
                 pic(c, as.vDome, x, y, r * 2f * (0.4f + 0.7f * u), r * 2f * (0.4f + 0.7f * u), 0, fade, false);
+                break;
+            }
+            case Game.FF_STRIKE: {
+                // petit eclair du Champ d'orage : il tombe sur l'ennemi, net pendant un instant, puis s'efface
+                float h = 220 + (seed % 5) * 24, w = h * 0.25f, al = u < 0.4f ? 1f : fade / 0.6f;
+                int v = seed % 3;
+                if (par < 0) {
+                    pic(c, as.vBolt[v], x, y - h / 2 + 4, w, h, 0, al, false);
+                    pic(c, as.vBolt[v], x, y - h / 2 + 4, w * 0.7f, h, 0, al * 0.5f, true);
+                } else {
+                    tint(pb, Pal.ELEM + Math.min(7, par), al);
+                    spr(c, as.vBolt[v], x, y - h / 2 + 4, w, h, 0, pb);
+                    tint(pa, Pal.WHITE, al * 0.8f);
+                    spr(c, as.vBolt[v], x, y - h / 2 + 4, w * 0.6f, h, 0, pa);
+                }
+                tint(pa, Pal.WHITE, fade * 0.8f);
+                spr(c, as.glow, x, y - 8, 96, 64, 0, pa);
                 break;
             }
             default: {
