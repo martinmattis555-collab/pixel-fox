@@ -84,6 +84,36 @@ final class Render {
         p.setAlpha(alpha >= 1f ? 255 : alpha <= 0f ? 0 : (int) (alpha * 255));
     }
 
+    /** Image peinte (deja en couleurs) : dessin normal, ou en lumiere qui s'ajoute. */
+    private void pic(Canvas c, Bitmap b, float cx, float cy, float w, float h, float rot, float alpha, boolean add) {
+        // en qualite basse (telephone lent), les couches de lumiere ajoutee sont laissees de cote
+        if (alpha <= 0.01f || w <= 0 || h <= 0 || (add && quality >= 2)) return;
+        Paint p = add ? pa : pb;
+        plain(p, alpha);
+        spr(c, b, cx, cy, w, h, rot, p);
+    }
+
+    /** Les explosions en volutes (feu, terre, ombre) occupent moins leur image : on les agrandit d'autant. */
+    private static final float[] BOOM_FIT = {1.3f, 1.05f, 1.08f, 1.18f, 1.34f, 1.32f, 1.03f, 1.14f};
+
+    /** Explosion animee d'un element : six images qui se fondent l'une dans l'autre, lueur et onde de choc. */
+    private void boom(Canvas c, int el, float x, float y, float r, float u, int seed) {
+        float fade = 1 - u, size = r * 2.6f * BOOM_FIT[el];
+        float ff = u * (Assets.BOOM_N - 0.8f), rise = el == Data.FEU ? r * 0.3f * u : 0;
+        int k = Math.min(Assets.BOOM_N - 1, (int) ff);
+        // les petits impacts (un tir qui touche) restent legers : une seule image, sans lueur ni fondu
+        if (r < 40) {
+            pic(c, as.boom[el][k], x, y, size, size, 0, 1f, false);
+            return;
+        }
+        if (quality < 2) {
+            tint(pa, Pal.LIGHT + el, fade * fade * 0.6f);
+            spr(c, as.glow, x, y, size * 0.9f, size * 0.9f, 0, pa);
+        }
+        pic(c, as.boom[el][k], x, y - rise, size, size, seed * 37 % 360, 1f, false);
+        if (quality < 2 && r >= 60 && k < Assets.BOOM_N - 1) pic(c, as.boom[el][k + 1], x, y - rise, size, size, seed * 37 % 360, ff - k, false);
+    }
+
     private void circle(Canvas c, float x, float y, float r, int color, float alpha) {
         pf.setStyle(Paint.Style.FILL);
         pf.setColor(Pal.alpha(color, alpha));
@@ -261,24 +291,39 @@ final class Render {
         for (int i = 0; i < g.shots.size(); i++) {
             Game.Shot s = g.shots.get(i);
             float ang = (float) Math.toDegrees(Math.atan2(s.vy, s.vx));
+            float sv = (float) Math.sqrt(s.vx * s.vx + s.vy * s.vy) + 0.01f, ux = s.vx / sv, uy = s.vy / sv;
             switch (s.kind) {
                 case 0:
-                    tint(pa, Pal.ELEM + Data.ARCANE, 0.9f);
-                    spr(c, as.streak, s.x, s.y, 46, 12, ang, pa);
-                    tint(pb, Pal.WHITE, 1);
-                    spr(c, as.star, s.x, s.y, 22, 22, t * 400, pb);
+                    if (s.look == 2) {
+                        // orbe perforant : une sphere d'arcane cerclee de blanc
+                        tint(pa, Pal.ELEM + Data.ARCANE, 0.55f);
+                        spr(c, as.glow, s.x, s.y, 120, 120, 0, pa);
+                        float os = 64 + 6 * (float) Math.sin(t * 14 + i);
+                        pic(c, as.vOrb, s.x, s.y, os, os, t * 300, 1f, false);
+                        tint(pb, Pal.WHITE, 0.9f);
+                        spr(c, as.ring[i & 1], s.x, s.y, 56, 56, -t * 260, pb);
+                    } else {
+                        float w = s.look == 1 ? 64 : 82;
+                        tint(pa, Pal.ELEM + Data.ARCANE, 0.5f);
+                        spr(c, as.glow, s.x, s.y, 58, 58, 0, pa);
+                        pic(c, as.vMissile, s.x - ux * w * 0.33f, s.y - uy * w * 0.33f, w, w * 0.375f, ang, 1f, false);
+                        tint(s.look == 3 ? pa : pb, Pal.WHITE, 1);
+                        spr(c, as.star, s.x, s.y, s.look == 3 ? 34 : 16, s.look == 3 ? 34 : 16, t * 400, s.look == 3 ? pa : pb);
+                    }
                     break;
-                case 1:
-                    tint(pb, Pal.INK, 1);
-                    spr(c, as.dot, s.x, s.y, 30, 30, 0, pb);
-                    tint(pb, Pal.ELEM + Data.FEU, 1);
-                    spr(c, as.dot, s.x, s.y, 24, 24, 0, pb);
-                    tint(pb, Pal.LIGHT + Data.FEU, 1);
-                    spr(c, as.dot, s.x - 2, s.y - 2, 12, 12, 0, pb);
+                case 1: {
+                    // boule de feu peinte : tete blanche, corps orange, queue qui flambe ; la comete porte un rocher
+                    float w = s.look == 2 ? 260 : s.look == 3 ? 84 : 122, fl = 0.9f + 0.12f * (float) Math.sin(t * 30 + i);
+                    tint(pa, Pal.ELEM + Data.FEU, s.look == 2 ? 0.7f : 0.45f);
+                    spr(c, as.glow, s.x, s.y, w * 0.9f, w * 0.9f, 0, pa);
+                    pic(c, as.vFireball, s.x - ux * w * 0.29f, s.y - uy * w * 0.29f, w, w * 0.5f * fl, ang, 1f, false);
+                    if (s.look == 2) pic(c, as.vMeteor, s.x, s.y, 58, 58, t * 240, 1f, false);
+                    tint(pa, Pal.WHITE, 0.55f);
+                    spr(c, as.glow, s.x, s.y, w * 0.3f, w * 0.3f, 0, pa);
                     break;
+                }
                 case 4: {
                     // lance plasma : trainee de feu, coeur d'eclair, tete blanche, arcs qui crepitent
-                    float ux = (float) Math.cos(Math.toRadians(ang)), uy = (float) Math.sin(Math.toRadians(ang));
                     tint(pa, Pal.ELEM + Data.FEU, 0.85f);
                     spr(c, as.streak, s.x - ux * 46, s.y - uy * 46, 150, 30, ang, pa);
                     tint(pa, Pal.LIGHT + Data.FOUDRE, 0.95f);
@@ -291,23 +336,39 @@ final class Render {
                     break;
                 }
                 case 2:
-                    tint(pb, Pal.INK, 1);
-                    spr(c, as.shard, s.x, s.y, 44, 16, ang, pb);
-                    tint(pb, Pal.LIGHT + Data.GLACE, 1);
-                    spr(c, as.shard, s.x, s.y, 36, 11, ang, pb);
+                    if (s.spell == Data.S_BOULDER) {
+                        // eclat de roche de l'Eboulement
+                        tint(pb, Pal.INK, 1);
+                        spr(c, as.shard, s.x, s.y, 44, 16, ang, pb);
+                        tint(pb, Pal.ELEM + Data.TERRE, 1);
+                        spr(c, as.shard, s.x, s.y, 36, 11, ang, pb);
+                    } else {
+                        // pic de glace a facettes ; le javelot polaire est immense et nimbe de givre
+                        float w = s.look == 2 ? 200 : s.frag ? 42 : 66;
+                        if (s.look == 2) {
+                            tint(pa, Pal.LIGHT + Data.GLACE, 0.6f);
+                            spr(c, as.glow, s.x, s.y, 170, 170, 0, pa);
+                        }
+                        pic(c, as.vLance, s.x, s.y, w, w / 3f, ang, 1f, false);
+                    }
                     break;
-                case 3:
-                    tint(pa, Pal.ELEM + Data.LUMIERE, 0.9f);
-                    spr(c, as.streak, s.x, s.y, s.pierce > 0 ? 70 : 44, s.pierce > 0 ? 16 : 11, ang, pa);
-                    tint(pb, Pal.LIGHT + Data.LUMIERE, 1);
-                    spr(c, as.star, s.x, s.y, s.pierce > 0 ? 28 : 20, s.pierce > 0 ? 28 : 20, t * 500, pb);
+                case 3: {
+                    float w = s.pierce > 0 ? 100 : 72;
+                    tint(pa, Pal.ELEM + Data.LUMIERE, 0.4f);
+                    spr(c, as.glow, s.x, s.y, w * 0.7f, w * 0.7f, 0, pa);
+                    pic(c, as.vLight, s.x - ux * w * 0.33f, s.y - uy * w * 0.33f, w, w * 0.375f, ang, 1f, false);
+                    tint(pb, Pal.WHITE, 1);
+                    spr(c, as.star, s.x, s.y, s.pierce > 0 ? 26 : 18, s.pierce > 0 ? 26 : 18, t * 500, pb);
                     break;
-                default:
-                    tint(pb, Pal.INK, 1);
-                    spr(c, as.dot, s.x, s.y, 24, 24, 0, pb);
-                    tint(pb, Pal.ELEM + Data.OMBRE, 1);
-                    spr(c, as.dot, s.x, s.y, 13, 13, 0, pb);
+                }
+                default: {
+                    // trait d'ombre des portails
+                    float w = 76;
+                    tint(pa, Pal.ELEM + Data.OMBRE, 0.4f);
+                    spr(c, as.glow, s.x, s.y, 52, 52, 0, pa);
+                    pic(c, as.vShadow, s.x - ux * w * 0.32f, s.y - uy * w * 0.32f, w, w * 0.375f, ang, 1f, false);
                     break;
+                }
             }
         }
         // projectiles ennemis
@@ -355,26 +416,100 @@ final class Render {
             Game.Zone z = g.zones.get(i);
             float a = Math.min(1f, Math.min(z.life * 2.5f, z.t * 4f));
             switch (z.kind) {
-                case Game.Z_WHIRL:
-                    tint(pb, Pal.ELEM + Data.EAU, a * 0.75f);
+                case Game.Z_WHIRL: {
+                    // tourbillon : deux nappes d'eau qui tournent a des vitesses differentes, ecume au bord
+                    float rr = z.r;
                     c.save();
                     c.scale(1f, 0.8f, z.x, z.y);
-                    spr(c, as.swirl, z.x, z.y, z.r * 2.2f, z.r * 2.2f, -t * 260, pb);
+                    if (z.look == 1) pic(c, as.vWhirl, z.x, z.y, rr * 3.0f, rr * 3.0f, -t * 130 + 40, a * 0.6f, false);
+                    pic(c, as.vWhirl, z.x, z.y, rr * 2.5f, rr * 2.5f, -t * 220 + i * 60, a, false);
+                    pic(c, as.vWhirl, z.x, z.y, rr * 1.6f, rr * 1.6f, -t * 400 + 90, a * 0.85f, false);
                     c.restore();
-                    tint(pb, Pal.LIGHT + Data.EAU, a * 0.8f);
-                    spr(c, as.ring[0], z.x, z.y, z.r * 2, z.r * 1.6f, t * 40, pb);
+                    tint(pb, Pal.LIGHT + Data.EAU, a * 0.7f);
+                    spr(c, as.ring[0], z.x, z.y, rr * 2, rr * 1.6f, t * 40, pb);
+                    if (z.look == 3) {
+                        // abysse : un gouffre noir au centre, qui bat avant d'imploser
+                        tint(pb, Pal.INK, a * 0.8f);
+                        spr(c, as.dot, z.x, z.y, rr * 0.7f, rr * 0.56f, 0, pb);
+                        tint(pa, Pal.ELEM + Data.EAU, a * (0.35f + 0.25f * (float) Math.sin(t * 9 + i)));
+                        spr(c, as.glow, z.x, z.y, rr * 2.4f, rr * 1.9f, 0, pa);
+                    }
                     break;
+                }
                 case Game.Z_MIASMA:
-                    tint(pb, Pal.ELEM + Data.OMBRE, a * 0.28f);
-                    spr(c, as.blot, z.x, z.y, z.r * 2.2f, z.r * 1.8f, z.t * 20, pb);
+                    // miasme : deux brumes peintes qui glissent l'une sur l'autre ; le venin vire au vert
+                    pic(c, as.vMiasma[0], z.x, z.y, z.r * 2.6f, z.r * 2.1f, z.t * 14 + i * 40, a * 0.62f, false);
+                    pic(c, as.vMiasma[1], z.x, z.y, z.r * 2.2f, z.r * 1.8f, -z.t * 20 + i * 70, a * 0.45f, false);
+                    if (z.look == 3) {
+                        tint(pb, Pal.GREEN, a * 0.4f);
+                        spr(c, as.vMiasma[1], z.x, z.y, z.r * 1.7f, z.r * 1.4f, z.t * 30, pb);
+                    }
                     break;
                 case Game.Z_BURN:
-                case Game.Z_LAVA:
-                    tint(pb, Pal.ELEM + Data.FEU, a * (z.kind == Game.Z_LAVA ? 0.8f : 0.45f));
-                    spr(c, as.blot, z.x, z.y, z.r * 2.2f, z.r * 1.8f, i * 70, pb);
-                    tint(pb, Pal.LIGHT + Data.FEU, a * 0.6f);
-                    spr(c, as.blot, z.x, z.y, z.r * 1.3f, z.r * 1.0f, i * 70 + 40, pb);
+                case Game.Z_LAVA: {
+                    boolean lava = z.kind == Game.Z_LAVA;
+                    if (!lava) {
+                        tint(pb, Pal.INK, a * 0.4f);
+                        spr(c, as.blot, z.x, z.y, z.r * 2.2f, z.r * 1.8f, i * 70, pb);
+                    }
+                    c.save();
+                    c.scale(1f, 0.8f, z.x, z.y);
+                    pic(c, as.vLava, z.x, z.y, z.r * (lava ? 2.4f : 2.0f), z.r * (lava ? 2.4f : 2.0f), i * 53, a * (lava ? 1f : 0.6f), false);
+                    c.restore();
+                    tint(pa, Pal.ELEM + Data.FEU, a * (0.38f + 0.12f * (float) Math.sin(t * 6 + i)));
+                    spr(c, as.glow, z.x, z.y, z.r * 2.8f, z.r * 2.2f, 0, pa);
+                    // langues de feu qui dansent
+                    int nf = lava ? 3 : 5;
+                    for (int k = 0; k < nf; k++) {
+                        double an = i * 1.3 + k * 6.283 / nf;
+                        float dist = z.r * 0.5f * (0.4f + ((k * 37 + i * 11) % 10) * 0.08f);
+                        float fx = z.x + (float) Math.cos(an) * dist, fy = z.y + (float) Math.sin(an) * dist * 0.8f;
+                        float hgt = z.r * (0.55f + 0.22f * (float) Math.sin(t * 9 + k * 2 + i)) * (lava ? 0.7f : 1f);
+                        tint(pb, Pal.ELEM + Data.FEU, a * 0.9f);
+                        spr(c, as.flame[k & 1], fx, fy - hgt * 0.45f, hgt * 0.7f, hgt, (float) Math.sin(t * 7 + k) * 8, pb);
+                        tint(pb, Pal.LIGHT + Data.FEU, a * 0.9f);
+                        spr(c, as.flame[(k + 1) & 1], fx, fy - hgt * 0.3f, hgt * 0.4f, hgt * 0.6f, (float) Math.sin(t * 8 + k) * 8, pb);
+                    }
                     break;
+                }
+                case Game.Z_FROST: {
+                    // sol gele : plaque de glace, cristaux sur le pourtour
+                    c.save();
+                    c.scale(1f, 0.8f, z.x, z.y);
+                    pic(c, as.vFrost, z.x, z.y, z.r * 2.3f, z.r * 2.3f, i * 31, a * 0.85f, false);
+                    c.restore();
+                    float grow = Math.min(1f, z.t * 5f);
+                    for (int k = 0; k < 6; k++) {
+                        double an = k * 1.047 + i;
+                        float size = (38 + (k & 1) * 12) * grow;
+                        pic(c, as.vCrystal, z.x + (float) Math.cos(an) * z.r * 0.82f, z.y + (float) Math.sin(an) * z.r * 0.66f - size * 0.4f, size, size, 0, a, false);
+                    }
+                    tint(pa, Pal.LIGHT + Data.GLACE, a * 0.22f);
+                    spr(c, as.glow, z.x, z.y, z.r * 2.6f, z.r * 2.1f, 0, pa);
+                    break;
+                }
+                case Game.Z_SPARK: {
+                    // sol charge : des arcs qui changent a chaque instant
+                    int fr = ((int) (t * 16) + i) & 1;
+                    c.save();
+                    c.scale(1f, 0.8f, z.x, z.y);
+                    pic(c, as.vSpark[fr], z.x, z.y, z.r * 2.4f, z.r * 2.4f, ((int) (t * 16) * 77 + i * 40) % 360, a, false);
+                    pic(c, as.vSpark[1 - fr], z.x, z.y, z.r * 2.0f, z.r * 2.0f, ((int) (t * 11) * 131 + i * 90) % 360, a * 0.5f, true);
+                    c.restore();
+                    tint(pa, Pal.ELEM + Data.FOUDRE, a * 0.22f);
+                    spr(c, as.glow, z.x, z.y, z.r * 2.6f, z.r * 2.1f, 0, pa);
+                    break;
+                }
+                case Game.Z_SUN: {
+                    // colonne solaire : halo dore au sol, rayons qui tournent, lumiere qui monte
+                    c.save();
+                    c.scale(1f, 0.8f, z.x, z.y);
+                    pic(c, as.vHalo, z.x, z.y, z.r * 2.5f, z.r * 2.5f, t * 60, a, false);
+                    pic(c, as.vRays, z.x, z.y, z.r * 3.0f, z.r * 3.0f, -t * 40 + i * 30, a * 0.6f, true);
+                    c.restore();
+                    pic(c, as.vPillar, z.x, z.y - 230, z.r * 1.2f, 500, 0, a * 0.6f, true);
+                    break;
+                }
                 case Game.Z_HOLE: {
                     // trou noir : brume violette, trois spirales en sens inverse, matiere qui tombe en spirale, coeur noir cercle de blanc
                     float rr = z.r, core = rr * (0.36f + 0.05f * (float) Math.sin(t * 9));
@@ -404,29 +539,52 @@ final class Render {
                     break;
                 }
                 case Game.Z_SING: {
-                    int col = Pal.ELEM + Data.ARCANE;
-                    tint(pb, col, a * 0.7f);
+                    // singularite : disque de matiere qui tourne autour d'un coeur noir cercle de lumiere
+                    float rr = z.r * (1f + 0.04f * (float) Math.sin(t * 9 + i));
+                    tint(pa, Pal.ELEM + Data.ARCANE, a * 0.35f);
+                    spr(c, as.glow, z.x, z.y - 6, rr * 3.2f, rr * 2.7f, 0, pa);
                     c.save();
-                    c.scale(1f, 0.8f, z.x, z.y);
-                    spr(c, as.swirl, z.x, z.y, z.r * 2.3f, z.r * 2.3f, t * 420, pb);
+                    c.scale(1f, 0.85f, z.x, z.y - 6);
+                    pic(c, as.vVoid, z.x, z.y - 6, rr * 2.8f, rr * 2.8f, t * 320 + i * 50, a, false);
                     c.restore();
-                    float core = z.r * (0.32f + 0.05f * (float) Math.sin(t * 9));
-                    tint(pb, col, a);
-                    spr(c, as.dot, z.x, z.y - 6, core * 2.5f, core * 2.5f, 0, pb);
-                    tint(pb, Pal.INK, a);
-                    spr(c, as.dot, z.x, z.y - 6, core * 2.1f, core * 2.1f, 0, pb);
+                    for (int k = 0; k < 8; k++) {
+                        float u = (t * 0.7f + k / 8f) % 1f, rad = rr * 1.25f * (1 - u);
+                        double an = k * 2.4 + t * 3.6 + u * 5;
+                        tint(pb, (k & 1) == 0 ? Pal.LIGHT + Data.ARCANE : Pal.WHITE, a * (0.3f + 0.7f * u));
+                        spr(c, as.dot, z.x + (float) Math.cos(an) * rad, z.y - 6 + (float) Math.sin(an) * rad * 0.85f, 11 - 6 * u, 11 - 6 * u, 0, pb);
+                    }
+                    if (z.look == 1) {
+                        tint(pb, Pal.LIGHT + Data.ARCANE, a * 0.6f);
+                        spr(c, as.ring[1], z.x, z.y - 6, rr * 2.3f, rr * 1.9f, -t * 90, pb);
+                    } else if (z.look == 2) {
+                        tint(pa, Pal.WHITE, a * (0.3f + 0.3f * (float) Math.sin(t * 14)));
+                        spr(c, as.glow, z.x, z.y - 6, rr * 1.4f, rr * 1.4f, 0, pa);
+                    }
                     break;
                 }
-                default:
-                    tint(pb, Pal.ELEM + Data.OMBRE, a);
-                    spr(c, as.ring[1], z.x, z.y - 22, 52, 78, t * 60, pb);
-                    tint(pb, Pal.INK, a);
-                    spr(c, as.dot, z.x, z.y - 22, 34, 56, 0, pb);
+                default: {
+                    // portail d'ombre : un ovale dresse ou tourne un vortex ; le portail beant est plus grand, le devorant aspire au sol
+                    float ps = (z.look == 1 ? 1.7f : 1f) * Math.min(1f, z.t * 4f), w = 84 * ps, h = 116 * ps, cy = z.y - 30 * ps;
+                    if (z.reach > 0) {
+                        c.save();
+                        c.scale(1f, 0.8f, z.x, z.y);
+                        tint(pb, Pal.ELEM + Data.OMBRE, a * 0.5f);
+                        spr(c, as.swirl, z.x, z.y, z.reach * 2.2f, z.reach * 2.2f, t * 240, pb);
+                        c.restore();
+                    }
+                    tint(pa, Pal.ELEM + Data.OMBRE, a * 0.4f);
+                    spr(c, as.glow, z.x, cy, w * 2.0f, h * 1.6f, 0, pa);
+                    c.save();
+                    c.scale(w / h, 1f, z.x, cy);
+                    pic(c, as.vVortex, z.x, cy, h, h, t * 220 + i * 40, a, false);
+                    c.restore();
                     tint(pb, Pal.LIGHT + Data.OMBRE, a);
-                    spr(c, as.star, z.x + 5, z.y - 30, 14, 14, t * 200, pb);
+                    spr(c, as.star, z.x + 5 * ps, cy - 4 * ps, 14 * ps, 14 * ps, t * 200, pb);
                     break;
+                }
             }
         }
+        spellGround(c, g, t);
         blizFx(c, g, t);
         // sanctuaire
         if (g.shrineOn) {
@@ -470,15 +628,19 @@ final class Render {
             Game.Strike s = g.strikes.get(i);
             float f = s.delay / Math.max(0.01f, s.max);
             if (s.kind == Game.K_METEOR) {
+                // meteore : la cible rougeoie, le rocher en fusion tombe en biais avec sa trainee de feu
+                float sc = s.spell != Data.S_METEOR ? 1f : s.look == 2 ? 2.6f : s.look == 1 ? 0.62f : 1f;
+                plain(pb, 0.2f + 0.5f * (1 - f));
+                spr(c, as.shadow, s.x, s.y, s.r * 1.7f * (1.4f - 0.6f * (1 - f)), s.r * 0.75f * (1.4f - 0.6f * (1 - f)), 0, pb);
+                tint(pa, Pal.ELEM + Data.FEU, 0.55f * (1 - f));
+                spr(c, as.glow, s.x, s.y, s.r * 2.4f, s.r * 1.9f, 0, pa);
                 tint(pb, Pal.ELEM + Data.FEU, 0.5f * (1 - f) + 0.15f);
                 spr(c, as.ring[i & 1], s.x, s.y, s.r * 2, s.r * 1.6f, 0, pb);
-                float mx = s.x + f * 260, my = s.y - f * 1100;
-                tint(pb, Pal.ELEM + Data.FEU, 1);
-                spr(c, as.flame[0], mx + 14, my - 30, 60, 100, -160, pb);
-                tint(pb, Pal.INK, 1);
-                spr(c, as.dot, mx, my, 44, 44, 0, pb);
-                tint(pb, Pal.ELEM + Data.TERRE, 1);
-                spr(c, as.part[Assets.CHIP], mx, my, 34, 34, 30, pb);
+                float mx = s.x + f * 260, my = s.y - f * 1100, w = 300 * sc;
+                pic(c, as.vFireball, mx + 0.0667f * w, my - 0.282f * w, w, 130 * sc, 103.3f, 1f, false);
+                pic(c, as.vMeteor, mx, my, 66 * sc, 66 * sc, t * 200 + i * 50, 1f, false);
+                tint(pa, Pal.LIGHT + Data.FEU, 0.5f);
+                spr(c, as.glow, mx, my, 120 * sc, 120 * sc, 0, pa);
             } else if (s.kind == Game.K_GEYSER) {
                 // le sol se fend et rougeoie avant l'eruption
                 tint(pb, Pal.ELEM + Data.FEU, 0.7f - 0.5f * f);
@@ -500,6 +662,13 @@ final class Render {
             } else if (s.kind == Game.K_BEAM) {
                 tint(pa, Pal.LIGHT + Data.LUMIERE, 0.5f * (1 - f));
                 spr(c, as.beam, s.x, s.y - 400, 14, 800, 0, pa);
+                c.save();
+                c.scale(1f, 0.8f, s.x, s.y);
+                pic(c, as.vHalo, s.x, s.y, s.r * 2.2f * (1f + 0.5f * f), s.r * 2.2f * (1f + 0.5f * f), t * 90 + i * 40, 0.85f * (1 - f), false);
+                c.restore();
+            } else if (s.kind == Game.K_SPIKE) {
+                tint(pb, Pal.INK, 0.8f * (1 - f));
+                spr(c, as.crack, s.x, s.y, s.r * 2f, s.r * 1.6f, i * 70, pb);
             }
         }
         // charge d'un boss
@@ -914,7 +1083,9 @@ final class Render {
             float[] f = g.ffx.get(i);
             int kind = (int) f[0], seed = (int) f[6];
             float x = f[1], y = f[2], r = f[3], u = 1 - f[4] / f[5], fade = 1 - u;
-            if (kind == Game.FF_ERUPT) {
+            if (kind >= Game.FF_BOOM) {
+                spellFx(c, kind, x, y, r, u, f[6], f.length > 7 ? (int) f[7] : 0, t);
+            } else if (kind == Game.FF_ERUPT) {
                 // colonne de lave qui jaillit puis retombe, onde de choc, bombes de lave
                 float h = 560 * Math.min(1f, u * 5f) * (u > 0.55f ? 1 - (u - 0.55f) / 0.45f : 1f);
                 tint(pa, Pal.ELEM + Data.FEU, 0.9f * fade);
@@ -1063,6 +1234,163 @@ final class Render {
     }
 
     /** Ce qui tourne autour des equipiers (rochers, etoiles, bouclier, tempete) : dessine comme pour soi, a leur place. */
+    /** Partie au sol des effets peints (ondes de choc, plaques, halos) : sous les personnages, aplatie comme le sol. */
+    private void spellGround(Canvas c, Game g, float t) {
+        for (int i = 0; i < g.ffx.size(); i++) {
+            float[] f = g.ffx.get(i);
+            int kind = (int) f[0];
+            if (kind < Game.FF_BOOM || f.length < 8) continue;
+            float x = f[1], y = f[2], r = f[3], u = 1 - f[4] / f[5], fade = 1 - u;
+            int seed = (int) f[6], par = (int) f[7];
+            if (kind == Game.FF_TIDE && par != 1) continue;
+            if (kind == Game.FF_SHIELD) y += 24;
+            c.save();
+            c.scale(1f, 0.8f, x, y);
+            switch (kind) {
+                case Game.FF_BOOM:
+                    if (r >= 40) {
+                        tint(pb, Pal.LIGHT + Math.max(0, Math.min(7, par)), fade * 0.6f);
+                        spr(c, as.vShock, x, y, r * 2.3f * (0.45f + 0.75f * u), r * 2.3f * (0.45f + 0.75f * u), seed * 40, pb);
+                    }
+                    break;
+                case Game.FF_NOVA: {
+                    float grow = Math.min(1f, u * 1.6f);
+                    pic(c, as.vFrost, x, y, r * 2.2f * Math.min(1f, u * 3 + 0.3f), r * 2.2f * Math.min(1f, u * 3 + 0.3f), seed * 30, fade * 0.8f, false);
+                    tint(pb, Pal.LIGHT + Data.GLACE, fade);
+                    spr(c, as.vShock, x, y, r * 2.4f * (0.2f + 0.8f * grow), r * 2.4f * (0.2f + 0.8f * grow), seed * 20, pb);
+                    tint(pb, Pal.WHITE, fade * 0.7f);
+                    spr(c, as.vShock, x, y, r * 2.4f * (0.1f + 0.72f * grow), r * 2.4f * (0.1f + 0.72f * grow), -seed * 20, pb);
+                    break;
+                }
+                case Game.FF_QUAKE:
+                    tint(pb, Pal.LIGHT + Data.TERRE, fade * 0.85f);
+                    spr(c, as.vShock, x, y, r * 2.4f * (0.3f + 0.8f * u), r * 2.4f * (0.3f + 0.8f * u), seed * 20, pb);
+                    tint(pb, Pal.INK, fade * 0.5f);
+                    spr(c, as.vShock, x, y, r * 2.4f * (0.2f + 0.7f * u), r * 2.4f * (0.2f + 0.7f * u), -seed * 20, pb);
+                    break;
+                case Game.FF_TIDE:
+                    tint(pb, Pal.LIGHT + Data.EAU, fade * 0.8f);
+                    spr(c, as.vShock, x, y, r * 2.3f * (0.25f + 0.75f * u), r * 2.3f * (0.25f + 0.75f * u), seed * 20, pb);
+                    break;
+                case Game.FF_BOLT:
+                    pic(c, as.vSpark[seed & 1], x, y, r * 2.8f, r * 2.8f, seed * 50, fade, false);
+                    break;
+                case Game.FF_PILLAR:
+                    pic(c, as.vHalo, x, y, r * 2.7f * (0.7f + 0.5f * u), r * 2.7f * (0.7f + 0.5f * u), t * 120 + seed, fade, false);
+                    pic(c, as.vRays, x, y, r * 3.6f, r * 3.6f, -t * 60 + seed, fade * 0.7f, true);
+                    break;
+                case Game.FF_SHIELD:
+                    pic(c, as.vHalo, x, y, r * 2.4f * (0.3f + 0.8f * u), r * 2.4f * (0.3f + 0.8f * u), t * 90, fade, false);
+                    break;
+                case Game.FF_VOID:
+                    tint(pb, Pal.LIGHT + Data.ARCANE, fade);
+                    spr(c, as.vShock, x, y, r * 2.7f * (0.2f + 0.9f * u), r * 2.7f * (0.2f + 0.9f * u), seed * 20, pb);
+                    break;
+                default:
+                    break;
+            }
+            c.restore();
+        }
+    }
+
+    /** Effets peints des sorts de base : explosion d'un element, nova, seisme, lame d'eau, eclair, colonne, pics, bouclier, implosion. */
+    private void spellFx(Canvas c, int kind, float x, float y, float r, float u, float ang, int par, float t) {
+        float fade = 1 - u;
+        int seed = (int) ang;
+        switch (kind) {
+            case Game.FF_BOOM:
+                boom(c, Math.max(0, Math.min(7, par)), x, y, r, u, seed);
+                break;
+            case Game.FF_NOVA: {
+                // onde de givre : plaque de glace, deux anneaux, couronne de cristaux qui poussent
+                float al = Math.min(1f, fade * 2.5f);
+                tint(pa, Pal.LIGHT + Data.GLACE, fade * fade * 0.5f);
+                spr(c, as.glow, x, y, r * 2.8f, r * 2.3f, 0, pa);
+                float size = (36 + r * 0.16f) * Math.min(1f, u * 4);
+                for (int k = 0; k < 10; k++) {
+                    double an = seed + k * 0.628;
+                    float rad = r * 0.86f * Math.min(1f, u * 2.2f + 0.25f), sz = size * (0.8f + (k % 3) * 0.2f);
+                    pic(c, as.vCrystal, x + (float) Math.cos(an) * rad, y + (float) Math.sin(an) * rad * 0.8f - sz * 0.4f, sz, sz, 0, al, false);
+                }
+                break;
+            }
+            case Game.FF_QUAKE: {
+                // seisme : le sol se fend, l'onde court, des pointes de roche se dressent puis retombent, la poussiere monte
+                float g = u < 0.2f ? u / 0.2f : 1f - (u - 0.2f) / 0.8f * 0.7f, sz = 44 + r * 0.2f;
+                for (int k = 0; k < 8; k++) {
+                    double an = seed + k * 0.785;
+                    float cx = x + (float) Math.cos(an) * r * 0.72f, cy = y + (float) Math.sin(an) * r * 0.58f, s2 = sz * (0.8f + (k % 3) * 0.2f);
+                    pic(c, as.vSpike, cx, cy - s2 * 0.42f * g, s2, s2 * g, 0, Math.min(1f, fade * 3f), false);
+                }
+                // poussiere : six bouffees sur le pourtour, le mage reste visible au centre
+                float ff = u * (Assets.BOOM_N - 0.8f);
+                int k = Math.min(Assets.BOOM_N - 1, (int) ff);
+                for (int q = 0; q < 6; q++) {
+                    double an = seed * 0.7 + q * 1.047;
+                    pic(c, as.boom[Data.TERRE][k], x + (float) Math.cos(an) * r * 0.62f, y + (float) Math.sin(an) * r * 0.5f - 10, r * 1.15f, r * 0.95f, q * 60 + seed, 0.7f, false);
+                }
+                break;
+            }
+            case Game.FF_TIDE: {
+                // lame d'eau : un croissant d'ecume qui file (ou revient pour le ressac) ; la maree haute en lance six
+                float uu = par == 2 ? 1 - u : u, al = Math.min(1f, fade * 2.2f);
+                int n = par == 1 ? 6 : 1;
+                for (int k = 0; k < n; k++) {
+                    double a = ang + k * 6.283 / n;
+                    float d = r * (0.25f + 0.75f * uu), size = r * (0.7f + 0.75f * uu) * (par == 1 ? 0.72f : 1f);
+                    float cx = x + (float) Math.cos(a) * (d - 0.435f * size), cy = y + (float) Math.sin(a) * (d - 0.435f * size);
+                    pic(c, as.vWave, cx, cy, size, size, (float) Math.toDegrees(a), al, false);
+                    pic(c, as.vWave, cx, cy, size, size, (float) Math.toDegrees(a), al * 0.3f, true);
+                }
+                break;
+            }
+            case Game.FF_BOLT: {
+                // eclair peint qui tombe du ciel, sol electrise ; la foudre de titan est bien plus large
+                float sc = par == 2 ? 2.3f : 1f, h = par == 2 ? 880 : 760, w = h * 0.25f * sc, al = u < 0.45f ? 1f : fade / 0.55f;
+                int v = seed % 3;
+                tint(pa, Pal.WHITE, fade * 0.9f);
+                spr(c, as.glow, x, y, r * 3.4f, r * 2.6f, 0, pa);
+                pic(c, as.vBolt[v], x, y - h / 2 + 6, w, h, 0, al, false);
+                if ((((int) (t * 40)) & 1) == 0) pic(c, as.vBolt[(v + 1) % 3], x, y - h / 2 + 6, w * 0.9f, h, 0, al * 0.7f, true);
+                break;
+            }
+            case Game.FF_PILLAR: {
+                // rayon celeste : halo et rayons au sol, colonne de lumiere qui s'affine
+                float h = 920, w = r * 2.1f * (1 - u * 0.5f), al = Math.min(1f, fade * 1.8f);
+                pic(c, as.vPillar, x, y - h / 2 + 24, w, h, 0, al, false);
+                pic(c, as.vPillar, x, y - h / 2 + 24, w * 0.6f, h, 0, al * 0.7f, true);
+                tint(pa, Pal.WHITE, fade * 0.8f);
+                spr(c, as.glow, x, y, r * 2.6f, r * 2f, 0, pa);
+                break;
+            }
+            case Game.FF_SPIKE: {
+                float g = u < 0.2f ? u / 0.2f : 1f - (u - 0.2f) / 0.8f * 0.6f, sz = r * 2.4f;
+                pic(c, as.vSpike, x, y - sz * 0.42f * g, sz, sz * g, 0, Math.min(1f, fade * 3f), false);
+                break;
+            }
+            case Game.FF_SHIELD: {
+                // le bouclier eclate : la bulle s'ouvre, les rayons jaillissent
+                pic(c, as.vRays, x, y, r * 2.8f, r * 2.8f, t * 90 + seed, fade * 0.8f, true);
+                pic(c, as.vDome, x, y, r * 2f * (0.4f + 0.7f * u), r * 2f * (0.4f + 0.7f * u), 0, fade, false);
+                break;
+            }
+            default: {
+                // implosion d'une singularite : le disque se referme, puis l'onde et l'eclair blanc
+                float sh = Math.max(0f, 1 - u * 3f);
+                if (sh > 0) pic(c, as.vVoid, x, y - 6, r * 2.8f * sh, r * 2.4f * sh, t * 600, 1f, false);
+                for (int k = 0; k < 10; k++) {
+                    float len = r * (0.5f + 1.3f * u), an = k * 36 + seed * 9;
+                    double ar = Math.toRadians(an);
+                    tint(pa, (k & 1) == 0 ? Pal.LIGHT + Data.ARCANE : Pal.WHITE, 0.8f * fade);
+                    spr(c, as.streak, x + (float) Math.cos(ar) * len * 0.6f, y + (float) Math.sin(ar) * len * 0.5f, len, 10, an, pa);
+                }
+                tint(pa, Pal.WHITE, fade * fade);
+                spr(c, as.glow, x, y, r * 3f, r * 3f, 0, pa);
+                break;
+            }
+        }
+    }
+
     private void mateAuras(Canvas c, Game g, float t) {
         float px = g.px, py = g.py, area = g.areaMul, beam = g.beamLife, nova = g.novaT;
         int rock = g.sp[Data.S_BOULDER], rockEvo = g.rockEvo, star = g.star, starEvo = g.starEvo, bliz = g.sp[Data.F_BLIZZARD], proj = g.projBonus, ava = g.sp[Data.F_AVALANCHE];
@@ -1142,10 +1470,21 @@ final class Render {
         if (g.down) return;
         float x = g.px, y = g.py, s = 78;
         if (g.sp[Data.S_SHIELD] > 0 && g.shieldUp) {
+            // bulle doree a alveoles ; une seconde bulle pour le Double rempart, un halo au sol pour l'Aura benie
+            float pul = 1f + 0.05f * (float) Math.sin(t * 4);
+            if (g.spEvo[Data.S_SHIELD] == 3) {
+                float ar = 115 * g.areaMul;
+                c.save();
+                c.scale(1f, 0.8f, x, y);
+                pic(c, as.vHalo, x, y, ar * 2.3f, ar * 2.3f, t * 50, 0.75f, false);
+                pic(c, as.vRays, x, y, ar * 2.7f, ar * 2.7f, -t * 30, 0.3f, true);
+                c.restore();
+            }
             tint(pa, Pal.LIGHT + Data.LUMIERE, 0.2f);
-            spr(c, as.glow, x, y - 28, 130, 130, 0, pa);
-            tint(pb, Pal.LIGHT + Data.LUMIERE, 0.85f);
-            spr(c, as.ring[1], x, y - 28, 92, 100, t * 50, pb);
+            spr(c, as.glow, x, y - 28, 140, 140, 0, pa);
+            if (g.shieldN > 1) pic(c, as.vDome, x, y - 28, 136 * pul, 144 * pul, 0, 0.5f, false);
+            pic(c, as.vDome, x, y - 28, 106 * pul, 114 * pul, 0, 0.8f, false);
+            pic(c, as.vDome, x, y - 28, 106 * pul, 114 * pul, 0, 0.25f, true);
         }
         if (g.buffT > 0) {
             tint(pb, Pal.GOLD, 0.7f);
@@ -1212,9 +1551,9 @@ final class Render {
                     int seg = Math.max(2, Math.min(16, (int) (len / 46)));
                     float nx = -dy / len, ny = dx / len;
                     int seed = f.seed + (int) (t * 30);
-                    for (int pass = 0; pass < 2; pass++) {
-                        pl.setStrokeWidth(pass == 0 ? 9 : 3.5f);
-                        pl.setColor(pass == 0 ? Pal.alpha(Pal.C[f.col], 0.75f * k + 0.2f) : Pal.alpha(0xFFFFFFFF, Math.min(1f, k * 2)));
+                    for (int pass = 0; pass < 3; pass++) {
+                        pl.setStrokeWidth(pass == 0 ? 22 : pass == 1 ? 9 : 3.5f);
+                        pl.setColor(pass == 0 ? Pal.alpha(Pal.C[f.col], 0.22f * k + 0.06f) : pass == 1 ? Pal.alpha(Pal.C[f.col], 0.75f * k + 0.2f) : Pal.alpha(0xFFFFFFFF, Math.min(1f, k * 2)));
                         float px = f.x, py = f.y;
                         for (int s = 1; s <= seg; s++) {
                             float u = s / (float) seg;

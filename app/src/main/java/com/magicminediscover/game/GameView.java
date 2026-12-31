@@ -1485,6 +1485,7 @@ public class GameView extends View {
             String[] t = {"Survivre", "Tu incarnes un mage face à des vagues de monstres sans fin. Glisse le doigt n'importe où pour te déplacer : tes sorts se lancent tout seuls.",
                     "Monter en niveau", "Ramasse les cristaux d'expérience laissés par les monstres. À chaque niveau, choisis un nouveau sort, une amélioration ou un passif. Tu peux apprendre autant de pouvoirs que tu veux, mais les bonus qui s'empilent rapportent de moins en moins. Les sorts montent jusqu'au niveau 7, les passifs jusqu'au niveau 5. Les cristaux jaunes valent le double des bleus, les blancs le triple.",
                     "Les huit éléments", "Feu : enflamme. Glace : ralentit et gèle. Foudre : frappe plus fort les ennemis trempés. Eau : trempe et repousse. Terre : étourdit et brise les ennemis gelés (dégâts doublés). Ombre : maudit (+25 % de dégâts subis). Lumière : critiques plus fréquents. Arcane : projectiles à tête chercheuse.",
+                    "Éveils", "Chaque sort s'éveille au niveau 7 : il te propose trois pouvoirs et tu en gardes un. Le sort change alors de forme et d'effet.",
                     "Sorts légendaires", "Deux sorts précis au niveau maximal (7) préparent une fusion : au niveau suivant, une rangée dorée te la propose. La prendre remplace les deux sorts. Voir l'onglet Fusions.",
                     "Coffres et artefacts", "Chaque coffre propose trois artefacts : choisis-en un. Son bonus dure jusqu'à la fin de la partie. Il existe quatre raretés, et les coffres des boss sont plus généreux.",
                     "Boss et royaumes", "Un boss arrive toutes les 3 minutes et donne une relique unique. Tiens 12:00 dans un royaume pour ouvrir le suivant.",
@@ -1503,13 +1504,15 @@ public class GameView extends View {
             for (int i = 0; i < Data.N_BASE; i++) {
                 int el = Data.SPELL_ELEM[i];
                 ui.enter(i);
-                ui.panel(24, y, 672, 118);
+                ui.panel(24, y, 672, 154);
                 ui.icon("sp" + i, 84, y + 59, 88);
                 ui.text(Data.SPELL[i], 142, y + 48, 32, Ui.WHITE, Ui.LEFT, Ui.TITLE);
                 ui.text(Data.ELEM[el], 676, y + 46, 26, Data.ELEM_COL[el], Ui.RIGHT, Ui.TITLE);
                 ui.wrap(Data.SPELL_DESC[i], 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
+                String ev = Lang.RAW + Lang.tr("Éveils") + " : " + Lang.tr(Data.SEVO[i][0]) + ", " + Lang.tr(Data.SEVO[i][1]) + ", " + Lang.tr(Data.SEVO[i][2]);
+                ui.text(ev, 48, y + 138, ui.fit(ev, 21, 626, Ui.BODY), Ui.GOLD, Ui.LEFT, Ui.BODY);
                 ui.leave();
-                y += 142;
+                y += 178;
             }
             ui.panel(24, y, 672, 190, Ui.GOLD);
             ui.icon("ui_star", 84, y + 62, 88, Data.ELEM_COL[Data.LUMIERE]);
@@ -1534,7 +1537,7 @@ public class GameView extends View {
                 ui.wrap(pd[q] + " Au niveau 7, choisis un éveil : " + Data.EVO[3 + q][0] + ", " + Data.EVO[3 + q][1] + " ou " + Data.EVO[3 + q][2] + ".", 142, y + 80, 530, 22, Ui.GREY, Ui.BLUE, Ui.BODY);
                 y += 214;
             }
-            ui.wrap("Les Rochers gardiens s'éveillent aussi au niveau 7 : " + Data.EVO[2][0] + ", " + Data.EVO[2][1] + " ou " + Data.EVO[2][2] + ".", 40, y + 20, 640, 23, Ui.PALE, Ui.GOLD, Ui.BODY);
+            ui.wrap("Chaque sort s'éveille au niveau 7 : il propose trois pouvoirs, tu en choisis un.", 40, y + 20, 640, 23, Ui.PALE, Ui.GOLD, Ui.BODY);
             y += 90;
         } else if (wikiTab == 2) {
             int n = 0;
@@ -1840,11 +1843,25 @@ public class GameView extends View {
         float top = y + 180, room = VH - 104 - top;
         if (sbTab == 0) {
             // les seize sorts de base, sur deux colonnes
-            float h = Math.min(104, room / 8);
+            float h = Math.min(124, room / 8), eh = Math.min(38, h * 0.34f);
             for (int i = 0; i < Data.N_BASE; i++) {
                 float cx = 14 + (i % 2) * 348, cy = top + (i / 2) * h;
-                int lv = sbCell(cx, cy, 344, h - 6, icSp[i], Data.ELEM_COL[Data.SPELL_ELEM[i]], Data.SPELL[i], g.sp[i], Data.SPELL_MAX);
+                int lv = sbCell(cx, cy, 344, h - 6 - eh, icSp[i], Data.ELEM_COL[Data.SPELL_ELEM[i]], Data.SPELL[i], g.sp[i], Data.SPELL_MAX);
                 if (lv != g.sp[i]) g.sbSpell(i, lv);
+                // les trois eveils du sort : un appui pose l'eveil (le sort passe au niveau 7), un second le retire
+                int evo = i == Data.S_BOULDER ? g.rockEvo : g.spEvo[i];
+                for (int k = 0; k < 3; k++) {
+                    float ex = cx + k * 115;
+                    boolean on = evo == k + 1;
+                    if (on) ui.panel(ex, cy + h - 8 - eh, 113, eh, Data.EVO_COL[k]);
+                    else ui.panel(ex, cy + h - 8 - eh, 113, eh);
+                    String en = Data.SEVO[i][k];
+                    ui.text(en, ex + 56, cy + h - 8 - eh / 2 + 7, ui.fit(en, 18, 104, Ui.BODY), on ? Data.EVO_COL[k] : Ui.GREY, Ui.CENTER, Ui.BODY);
+                    if (ui.hit(ex, cy + h - 9 - eh, 113, eh + 2)) {
+                        if (i == Data.S_BOULDER) g.sbEvo(2, on ? 0 : k + 1);
+                        else g.sbSpEvo(i, on ? 0 : k + 1);
+                    }
+                }
             }
         } else if (sbTab == 1) {
             // les cinq pouvoirs a eveil : niveau, eveil au choix, puis les fusions de cet eveil
@@ -2692,7 +2709,8 @@ public class GameView extends View {
         ui.fill(0, 0, VW, VH, Pal.alpha(0xFF000000, 0.93f));
         float top = Math.max(90, VH * 0.11f), cy = top + 250, R = 150;
         int w = g.evoWhich;
-        ui.text(Data.EVO_TITLE[w], VW / 2, top, ui.fit(Data.EVO_TITLE[w], 72, 640, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
+        String head = w >= 10 ? Lang.RAW + Lang.tr("Éveil") + " · " + Lang.tr(Data.SPELL[w - 10]) : Data.EVO_TITLE[w];
+        ui.text(head, VW / 2, top, ui.fit(head, 72, 640, Ui.TITLE), Ui.GOLD, Ui.CENTER, Ui.TITLE);
         for (int i = 0; i < 3; i++) {
             double a = Math.toRadians(-90 + i * 120);
             float x = VW / 2 + (float) Math.cos(a) * R * 1.15f, y = cy + 30 + (float) Math.sin(a) * R;
@@ -2705,7 +2723,7 @@ public class GameView extends View {
             ui.icon(as.ring[i & 1], x, y, size, col);
             ui.icon(as.ring[(i + 1) & 1], x, y, size * 0.86f, Pal.alpha(col, 0.55f));
             c.restore();
-            ui.icon(Data.EVO_ICO[w][i], x, y, 62, col);
+            ui.icon(Data.evoIco(w, i), x, y, 62, col);
             ui.leave();
             if (ui.hit(x - 92, y - 92, 184, 184)) evoSel = i;
         }
@@ -2714,14 +2732,35 @@ public class GameView extends View {
             ui.text("Ce sort a atteint le niveau 7.", VW / 2, ty + 30, 30, Ui.WHITE, Ui.CENTER, Ui.BOLD);
             ui.text("Touche un anneau pour découvrir son pouvoir.", VW / 2, ty + 84, 26, Ui.PALE, Ui.CENTER, Ui.BODY);
         } else {
-            String[] d = Data.EVO_DESC[w][evoSel];
-            ui.text(Data.EVO[w][evoSel], VW / 2, ty, 52, Ui.WHITE, Ui.CENTER, Ui.TITLE);
+            String[] d = Data.evoDesc(w, evoSel);
+            ui.text(Data.evoName(w, evoSel), VW / 2, ty, ui.fit(Data.evoName(w, evoSel), 52, 660, Ui.TITLE), Ui.WHITE, Ui.CENTER, Ui.TITLE);
             ui.text(d[0], VW / 2, ty + 64, ui.fit(d[0], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
             ui.text(d[1], VW / 2, ty + 104, ui.fit(d[1], 25, 680, Ui.BODY), Ui.PALE, Ui.CENTER, Ui.BODY);
             ui.text(d[2], VW / 2, ty + 152, 27, Ui.BLUE, Ui.CENTER, Ui.BOLD);
             ui.text(d[3], VW / 2, ty + 192, 27, Ui.RED, Ui.CENTER, Ui.BOLD);
             // fusions que cet eveil rend possibles : le pouvoir absorbe un sort de niveau 7
             float fy = ty + 238;
+            if (w >= 10) {
+                // un sort de base : ses fusions ne dependent pas de l'eveil ; on rappelle lesquelles existent
+                int sp = w - 10, rows = 0;
+                ui.text("Ce sort peut aussi fusionner", VW / 2, fy, 24, Ui.GOLD, Ui.CENTER, Ui.TITLE);
+                fy += 12;
+                for (int[] f : Data.FUSION) {
+                    if (f[1] != sp && f[2] != sp) continue;
+                    int other = f[1] == sp ? f[2] : f[1];
+                    fuRow(fy, "sp" + f[0], Data.SPELL[f[0]], Lang.tr("avec") + " " + Lang.tr(Data.SPELL[other]) + " " + g.sp[other] + "/" + Data.SPELL_MAX, g.sp[other] >= Data.SPELL_MAX);
+                    fy += 44;
+                    rows++;
+                }
+                for (int k = 0; k < Data.XFUSION.length && rows < 4; k++) {
+                    int[] x = Data.XFUSION[k];
+                    if (x[2] != sp) continue;
+                    fuRow(fy, Data.POWER_ICO[x[0]], Data.XFUSION_NAME[k], Lang.tr("avec") + " " + Lang.tr(Data.POWER[x[0]]) + " (" + Lang.tr(Data.EVO[x[0]][x[1] - 1]) + ")", g.evoOf(x[0]) == x[1]);
+                    fy += 44;
+                    rows++;
+                }
+                if (rows == 0) ui.text("Aucune fusion pour ce sort.", VW / 2, fy + 30, 21, Ui.GREY, Ui.CENTER, Ui.BODY);
+            } else {
             ui.text("Fusions possibles avec cet éveil", VW / 2, fy, 24, Ui.GOLD, Ui.CENTER, Ui.TITLE);
             fy += 14;
             for (int k = 0; k < Data.XFUSION.length; k++) {
@@ -2740,6 +2779,7 @@ public class GameView extends View {
                 ui.text(fd, 116, fy + 62, ui.fit(fd, 20, 548, Ui.BODY), Ui.GREY, Ui.LEFT, Ui.BODY);
                 fy += 84;
             }
+            }
         }
         float by = Math.min(VH - 108, ty + 430);
         ui.text("Apprendre", VW / 2, by + 52, 60, evoSel < 0 ? Ui.DIM : Ui.WHITE, Ui.CENTER, Ui.TITLE);
@@ -2749,6 +2789,15 @@ public class GameView extends View {
             evoSel = -1;
             stateT = time;
         }
+    }
+
+    /** Ligne fine de l'ecran d'eveil : une fusion qui reste possible pour ce sort, et avec quoi. */
+    private void fuRow(float y, String ico, String name, String with, boolean ready) {
+        if (ready) ui.panel(40, y, 640, 40, Ui.GOLD);
+        else ui.panel(40, y, 640, 40);
+        ui.icon(ico, 68, y + 20, 30, ready ? Ui.GOLD : Ui.PALE);
+        ui.text(name, 92, y + 28, ui.fit(name, 23, 250, Ui.TITLE), Ui.GOLD, Ui.LEFT, Ui.TITLE);
+        ui.text(Lang.RAW + with, 668, y + 28, ui.fit(Lang.RAW + with, 20, 310, Ui.BODY), ready ? Ui.GREEN : Ui.GREY, Ui.RIGHT, Ui.BODY);
     }
 
     /** Case noire au cadre de couleur (rarete) avec l'icone en couleur d'un artefact. */
@@ -2848,7 +2897,9 @@ public class GameView extends View {
         for (int i = 0; i < Data.N_SPELL; i++) {
             if (g.sp[i] <= 0) continue;
             ui.icon(icSp[i], x + step / 2, ry + 58 * u, Math.min(step * 0.9f, 56 * u), i >= Data.N_BASE ? Ui.GOLD : Ui.WHITE);
-            if (i < Data.N_BASE) ui.text(String.valueOf(g.sp[i]), x + step / 2 + 20, ry + 92 * u, 20, Ui.TEAL, Ui.CENTER, Ui.TITLE);
+            // niveau du sort : dore une fois le sort eveille
+            boolean woke = i < Data.N_BASE && (i == Data.S_BOULDER ? g.rockEvo > 0 : g.spEvo[i] > 0);
+            if (i < Data.N_BASE) ui.text(String.valueOf(g.sp[i]), x + step / 2 + 20, ry + 92 * u, 20, woke ? Ui.GOLD : Ui.TEAL, Ui.CENTER, Ui.TITLE);
             x += step;
         }
         if (g.star > 0) {

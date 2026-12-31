@@ -102,7 +102,7 @@ final class Data {
         if (ST[s][7] > 0) b.append(b.length() > 0 ? "  ·  " : "").append("Durée +").append(num(ST[s][7])).append(" s");
         if (cnt(s, lv) > cnt(s, lv - 1)) b.append(b.length() > 0 ? "  ·  " : "").append("+1 ").append(CNT_UNIT[s]);
         if (s == S_FIREBALL && lv == 3) b.append("  ·  laisse un sol en feu");
-        if (s == S_BOULDER && lv == SPELL_MAX) b.append("  ·  éveil : un pouvoir au choix parmi trois");
+        if (lv == SPELL_MAX) b.append("  ·  éveil : un pouvoir au choix parmi trois");
         return b.toString();
     }
 
@@ -230,6 +230,75 @@ final class Data {
             {"Les éclats naissent au hasard autour de toi, par trois.", "Chaque lancer en ajoute un, jusqu'au quatrième.", "Dégâts +33 %", "Éclats deux fois plus petits"}}};
     static final int[] EVO_COL = {0xFFFFE2A6, 0xFF53E6CF, 0xFFFF7FB0};
     static final String[][] EVO_ICO = {{"ui_sun", "ui_star", "sp1"}, {"sp4", "ray", "ui_clock"}, {"sp9", "sp8", "sp2"}, {"zone", "ui_clock", "sp0"}, {"ui_sun", "flash", "sp2"}};
+
+    // ---- eveils des sorts de base : au niveau 7, chaque sort propose lui aussi trois pouvoirs (les rochers gardent EVO[2])
+    static final String[][] SEVO = {
+            {"Fournaise", "Comète", "Essaim ardent"}, {"Pluie d'étoiles", "Astéroïde", "Cratère de lave"}, {"Rosace de givre", "Javelot polaire", "Éclats ricochants"},
+            {"Hiver éternel", "Double onde", "Brise-glace"}, {"Arc sans fin", "Trident", "Surcharge"}, {"Déchaînement", "Foudre de titan", "Sol chargé"},
+            {"Marée haute", "Tsunami", "Ressac"}, {"Maelström", "Tourbillons jumeaux", "Abysse"}, {"Répliques", "Faille béante", "Pics de pierre"},
+            EVO[2], {"Portail béant", "Nuée d'ombres", "Portail dévorant"}, {"Peste", "Brume épaisse", "Venin"},
+            {"Chœur céleste", "Colonne solaire", "Sentence"}, {"Riposte sacrée", "Double rempart", "Aura bénie"}, {"Salve", "Orbe perforant", "Charge instable"},
+            {"Horizon", "Effondrement", "Jumelles"}};
+    static final String[][][] SEVO_DESC = {{
+            {"L'explosion laisse un brasier plus large.", "Le sol brûle deux fois plus longtemps et deux fois plus fort.", "Sol en feu ×2 en durée et en dégâts", "Explosion inchangée"},
+            {"Les boules fusionnent en une comète géante.", "Elle traverse la foule et explose trois fois sur sa route.", "Dégâts +60 % · zone +50 %", "Une seule boule, plus lente"},
+            {"Les boules se divisent en un essaim rapide.", "Elles partent en éventail et couvrent tout l'avant.", "Deux fois plus de boules, plus une", "Dégâts −20 % et zone −15 % par boule"}}, {
+            {"Les météores tombent en averse.", "Neuf petits impacts au lieu de trois.", "Météores ×3", "Dégâts et zone −30 % par impact"},
+            {"Un seul rocher colossal tombe du ciel.", "Il écrase tout et étourdit les survivants.", "Dégâts ×3,5 · zone +90 %", "Un seul impact, long à tomber"},
+            {"Chaque impact ouvre un cratère de lave.", "La lave brûle ceux qui la traversent pendant 4 s.", "Flaque de lave à chaque impact", "Recharge 15 % plus longue"}}, {
+            {"Les pics partent dans toutes les directions.", "Trois fois plus de pics, tout autour de toi.", "Pics ×3", "Moins de pics sur une même cible"},
+            {"Tous les pics se fondent en un javelot géant.", "Il traverse tout et gèle ceux qu'il touche.", "Traverse tout · gèle 1 s", "Un seul tir"},
+            {"Chaque pic se brise au premier contact.", "Trois fragments repartent en éventail.", "3 fragments par pic", "Fragments à 60 % des dégâts"}}, {
+            {"Le gel dure deux fois plus longtemps.", "Le sol reste gelé 4 s : il ralentit et blesse.", "Gel ×2 · sol gelé", "Dégâts de l'onde inchangés"},
+            {"Une seconde onde part juste après la première.", "Elle est moitié plus large.", "Seconde onde à 70 % des dégâts", "Recharge 15 % plus longue"},
+            {"L'onde fait éclater les ennemis déjà gelés.", "Ils encaissent le triple, puis se libèrent.", "Dégâts ×3 sur les ennemis gelés · gel +40 %", "Un ennemi brisé n'est plus gelé"}}, {
+            {"L'éclair saute deux fois plus de fois.", "Chaque saut porte plus loin.", "Rebonds ×2 · portée +50 %", "Dégâts inchangés"},
+            {"Trois chaînes partent en même temps.", "Chacune vise une cible différente.", "Trois chaînes", "Chaînes 30 % plus courtes"},
+            {"Chaque ennemi touché est étourdi.", "Le dernier de la chaîne explose.", "Étourdit · explosion finale ×1,5", "Recharge 20 % plus longue"}}, {
+            {"Le ciel se déchaîne.", "Deux fois plus d'éclairs tombent.", "Éclairs ×2", "Dégâts −15 % par éclair"},
+            {"Tous les éclairs se réunissent en un seul.", "Il s'abat sur l'ennemi le plus coriace et l'étourdit.", "Dégâts ×5,4 · zone ×2,2", "Un seul éclair"},
+            {"Chaque éclair laisse un champ qui crépite.", "Il blesse ceux qui y restent pendant 3 s.", "Champ électrique à chaque éclair", "Dégâts de l'éclair inchangés"}}, {
+            {"La vague part dans toutes les directions.", "Elle repousse tout ce qui t'entoure.", "Frappe tout autour", "Portée −15 %"},
+            {"Une vague géante balaie l'avant.", "Elle repousse deux fois plus loin.", "Dégâts +60 % · portée +50 %", "Recharge 25 % plus longue"},
+            {"La vague revient après avoir frappé.", "Elle ramène les ennemis et les ralentit.", "Deuxième coup à 80 %", "Les ennemis reviennent vers toi"}}, {
+            {"Les tourbillons s'unissent en un seul, immense.", "Il aspire bien plus fort.", "Zone +90 % · dégâts +50 %", "Un seul tourbillon"},
+            {"Deux tourbillons de plus à chaque lancer.", "Ils couvrent tout le champ de bataille.", "+2 tourbillons", "Durée −20 %"},
+            {"Le tourbillon implose quand il se referme.", "Tout ce qu'il a aspiré encaisse le choc.", "Implosion finale ×6", "Aspiration inchangée"}}, {
+            {"Deux répliques suivent la secousse.", "Chacune est plus large que la précédente.", "3 secousses", "Répliques à 40 % des dégâts"},
+            {"Le sol s'ouvre plus loin et plus longtemps.", "Même les ennemis qui volent sont touchés.", "Zone +40 % · étourdissement ×2", "Recharge 20 % plus longue"},
+            {"Des pointes jaillissent sous les ennemis.", "Jusqu'à huit cibles, même loin de toi.", "8 pics à 120 % des dégâts", "Zone du séisme inchangée"}},
+            EVO_DESC[2], {
+            {"Les portails s'unissent en un seul, grand ouvert.", "Il tire deux fois plus vite et ses tirs traversent.", "Cadence ×2 · dégâts +30 %", "Un seul portail"},
+            {"Deux portails de plus à chaque lancer.", "Ils t'entourent de tirs.", "+2 portails", "Dégâts inchangés"},
+            {"Chaque portail aspire les ennemis proches.", "Il explose en se refermant.", "Aspire · explosion finale ×4", "Durée −20 %"}}, {
+            {"Un ennemi qui meurt dans le miasme le propage.", "Il laisse un petit nuage à son tour.", "Le miasme se répand", "Petits nuages de 3 s"},
+            {"Le miasme s'étend bien plus loin.", "Il ralentit tous ceux qui le traversent.", "Zone +45 % · ralentit", "Dégâts inchangés"},
+            {"Le miasme se concentre en un poison violent.", "Il ronge ceux qui y restent.", "Dégâts ×2,2", "Zone −15 %"}}, {
+            {"Deux fois plus de rayons tombent du ciel.", "Ils visent les ennemis les plus coriaces.", "Rayons ×2", "Dégâts −20 % par rayon"},
+            {"Le rayon devient une large colonne.", "Sa lumière reste 2,5 s et brûle.", "Zone +80 % · lumière qui reste", "Recharge 15 % plus longue"},
+            {"Le rayon achève les ennemis affaiblis.", "Sous 30 % de vie, ils meurent sur le coup.", "Exécute · +50 % sur élites et boss", "Zone inchangée"}}, {
+            {"Le bouclier explose bien plus fort en se brisant.", "Les ennemis proches sont étourdis 1 s.", "Explosion ×3 · zone +50 %", "Recharge inchangée"},
+            {"Tu portes deux boucliers à la fois.", "Le second se recharge pendant que le premier tient.", "Deux coups bloqués", "Recharge 30 % plus longue"},
+            {"Tant que le bouclier tient, il rayonne.", "Il brûle les ennemis proches et te soigne.", "Brûlure autour de toi · +1,5 vie/s", "S'éteint quand le bouclier tombe"}}, {
+            {"Deux fois plus de projectiles à chaque lancer.", "Ils poursuivent toujours leur cible.", "Projectiles ×2", "Dégâts −20 % par projectile"},
+            {"Les projectiles se fondent en gros orbes.", "Chaque orbe traverse jusqu'à quatre ennemis.", "Dégâts +40 % · traverse", "Ne poursuit plus sa cible"},
+            {"Chaque projectile explose à l'impact.", "L'explosion touche les ennemis voisins.", "Explosion à chaque coup", "Recharge 20 % plus longue"}}, {
+            {"La singularité s'étend et aspire de plus loin.", "Rien ne lui échappe.", "Zone +60 % · aspiration +60 %", "Dégâts inchangés"},
+            {"L'implosion finale est dévastatrice.", "Les survivants restent sonnés.", "Implosion ×2,4 · étourdit", "Recharge 20 % plus longue"},
+            {"Deux singularités s'ouvrent à la fois.", "La seconde vise un autre ennemi.", "Deux singularités", "Implosion −25 % chacune"}}};
+    static final String[][] SEVO_ICO = {{"el0", "sp1", "sp0"}, {"sp1", "sp8", "sp16"}, {"sp3", "sp2", "el1"}, {"ui_clock", "sp3", "sp2"}, {"sp4", "ray", "sp5"}, {"sp5", "flash", "zone"},
+            {"sp6", "el3", "sp7"}, {"sp7", "sp6", "sp15"}, {"sp8", "el4", "sp9"}, EVO_ICO[2], {"sp10", "sp14", "sp15"}, {"sp11", "el5", "ui_skull"},
+            {"sp12", "ui_sun", "ui_sword"}, {"ui_sword", "sp13", "ui_sun"}, {"sp14", "sp15", "sp0"}, {"sp15", "sp18", "ui_moon"}};
+    /** Recharge multipliee par l'eveil choisi (le defaut de certains eveils). */
+    static final float[][] SEVO_CD = {{1, 1, 1}, {1, 1, 1.15f}, {1, 1, 1}, {1, 1.15f, 1}, {1, 1, 1.2f}, {1, 1, 1}, {1, 1.25f, 1}, {1, 1, 1}, {1, 1.2f, 1}, {1, 1, 1},
+            {1, 1, 1}, {1, 1, 1}, {1, 1.15f, 1}, {1, 1.3f, 1}, {1, 1, 1.2f}, {1, 1.2f, 1}};
+
+    static float evoCd(int s, int ev) { return s < N_BASE && ev >= 1 && ev <= 3 ? SEVO_CD[s][ev - 1] : 1f; }
+
+    /** Eveils : w vaut 0 a 4 pour les pouvoirs (etoiles, rayon, rochers, champ, eclat), 10 + sort pour un sort de base. */
+    static String evoName(int w, int i) { return w >= 10 ? SEVO[w - 10][i] : EVO[w][i]; }
+    static String[] evoDesc(int w, int i) { return w >= 10 ? SEVO_DESC[w - 10][i] : EVO_DESC[w][i]; }
+    static String evoIco(int w, int i) { return w >= 10 ? SEVO_ICO[w - 10][i] : EVO_ICO[w][i]; }
 
     static String starText(int lv) {
         if (lv <= 1) return "Une étoile veille près de toi et tire sur l'ennemi le plus proche.";

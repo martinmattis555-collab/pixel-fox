@@ -21,6 +21,11 @@ public class Harness {
     static int arenaFrames;
 
     /** Bouton « Jouer avec ... » de l'ecran du choix du pouvoir. */
+    static boolean sevoDrop(Game g) {
+        g.sbSpell(Data.S_STORM, 6);
+        return g.spEvo[Data.S_STORM] == 0;
+    }
+
     static void tapPlayWith() {
         float vh = v.VH, py = 138 + 4 * 124 + 12, by = Math.min(vh - 96, py + 418 + Math.max(16, (vh - py - 418 - 80) / 2));
         tap(250, by + 40);
@@ -766,6 +771,182 @@ public class Harness {
             System.out.println("cultiste : boules tirees d'un coup = " + most);
             System.exit(0);
         }
+        if (mode.equals("sevo")) {
+            // eveils des sorts : chaque sort de base, sans eveil puis avec chacun des trois ; degats sur 10 s, objets crees, captures
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            int only = a.length > 3 ? Integer.parseInt(a[3]) : -1, errors = 0;
+            for (int sp = 0; sp < Data.N_BASE; sp++) {
+                if (sp == Data.S_BOULDER || (only >= 0 && sp != only)) continue;
+                float base = 0;
+                for (int ev = 0; ev <= 3; ev++) {
+                    g.endless = true;
+                    g.start(0);
+                    for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                    g.star = g.ray = 0;
+                    g.sbNoSpawn = true;
+                    g.sandbox = true;
+                    g.sp[sp] = 7;
+                    g.spEvo[sp] = ev;
+                    g.enemies.clear();
+                    for (int i = 0; i < 30; i++) {
+                        double an = i * 0.2417 * 2 + 0.3;
+                        float d = 90 + (i % 6) * 50;
+                        Game.Enemy e = g.spawn(3, g.px + (float) Math.cos(an) * d, g.py + (float) Math.sin(an) * d, false);
+                        e.hp = e.maxHp = 100000;
+                        e.spd = 0;
+                        e.dmg = sp == Data.S_SHIELD ? 4 : 0;
+                        if (sp == Data.S_SHIELD) e.spd = 60;
+                    }
+                    int maxShots = 0, maxStrikes = 0, maxZones = 0, casts = 0, zk = 0, looks = 0, fxKinds = 0, shieldMax = 0, kills0 = g.kills;
+                    boolean shotDone = false;
+                    try {
+                        for (int i = 0; i < 600; i++) {
+                            g.hp = g.maxHp;
+                            g.joyX = g.joyY = 0;
+                            g.update(0.0166f);
+                            if (g.state != Game.RUN) bot(g, 0.0166f, true);
+                            maxShots = Math.max(maxShots, g.shots.size());
+                            maxStrikes = Math.max(maxStrikes, g.strikes.size());
+                            maxZones = Math.max(maxZones, g.zones.size());
+                            shieldMax = Math.max(shieldMax, g.shieldN);
+                            for (int k = 0; k < g.zones.size(); k++) { zk |= 1 << g.zones.get(k).kind; looks |= 1 << g.zones.get(k).look; }
+                            for (int k = 0; k < g.shots.size(); k++) looks |= 1 << g.shots.get(k).look;
+                            for (int k = 0; k < g.ffx.size(); k++) fxKinds |= 1 << (int) g.ffx.get(k)[0];
+                            // capture : un instant ou le sort est bien visible
+                            boolean busy = g.shots.size() + g.strikes.size() + g.zones.size() > 0 || g.ffx.size() > 1;
+                            boolean mid = false;
+                            for (int k = 0; k < g.ffx.size(); k++) { float[] f = g.ffx.get(k); if (f[3] >= 40 && f[4] < f[5] * 0.8f && f[4] > f[5] * 0.45f) mid = true; }
+                            if (!shotDone && i > 120 && (mid || (busy && i > 300) || i > 520)) { shotDone = true; frame(0.001f); shot("sevo_" + sp + "_" + ev); }
+                        }
+                    } catch (Throwable t) {
+                        errors++;
+                        System.out.println("ERREUR " + Data.SPELL[sp] + " eveil " + ev + " : " + t);
+                        t.printStackTrace(System.out);
+                    }
+                    float lost = 0;
+                    for (int i = 0; i < g.enemies.size(); i++) lost += 100000 - g.enemies.get(i).hp;
+                    lost += (g.kills - kills0) * 100000f;
+                    if (ev == 0) base = Math.max(1, lost);
+                    System.out.println(String.format("%-18s %-20s degats %7d (x%.2f) tirs %2d frappes %2d zones %2d types de zone %4s variantes %4s effets %6s%s",
+                            Data.SPELL[sp], ev == 0 ? "sans eveil" : Data.SEVO[sp][ev - 1], (int) lost, lost / base, maxShots, maxStrikes, maxZones,
+                            Integer.toBinaryString(zk), Integer.toBinaryString(looks), Integer.toBinaryString(fxKinds), sp == Data.S_SHIELD ? " charges " + shieldMax : ""));
+                }
+            }
+            System.out.println("erreurs : " + errors);
+            System.exit(0);
+        }
+        if (mode.equals("sevoflow")) {
+            // eveils des sorts : declenchement au niveau 7, choix, partie gardee, fusion, bac a sable, regles propres a certains eveils
+            Game g = v.g;
+            v.screen = GameView.PLAY;
+            int bad = 0;
+            // 1. chaque sort, chaque eveil : niveau 6 -> 7 ouvre l'ecran d'eveil, le choix est retenu, le jeu reprend
+            for (int sp = 0; sp < Data.N_BASE; sp++) {
+                if (sp == Data.S_BOULDER) continue;
+                for (int e = 0; e < 3; e++) {
+                    g.endless = true;
+                    g.start(0);
+                    g.sbNoSpawn = true;
+                    g.sp[sp] = 6;
+                    g.state = Game.LEVELUP; g.pendingLv = 1; g.nChoice = 1; g.choice[0] = sp;
+                    g.choose(0);
+                    boolean open = g.state == Game.EVOLVE && g.evoWhich == 10 + sp && g.sp[sp] == 7;
+                    g.chooseEvo(e);
+                    boolean kept = g.spEvo[sp] == e + 1 && g.state == Game.RUN;
+                    // partie gardee : l'eveil revient a la reprise
+                    String snap = g.snapshot();
+                    g.start(0);
+                    boolean back = g.restore(snap) && g.spEvo[sp] == e + 1 && g.sp[sp] == 7 && g.state == Game.RUN;
+                    if (!open || !kept || !back) { bad++; System.out.println("ECHEC " + Data.SPELL[sp] + " eveil " + (e + 1) + " : ouvert " + open + " retenu " + kept + " repris " + back); }
+                }
+            }
+            System.out.println("1. niveau 7 -> eveil -> choix -> reprise, 15 sorts x 3 eveils : " + (bad == 0 ? "OK" : bad + " echecs"));
+            // 2. ecran d'eveil avec de vrais appuis (Boule de feu), capture
+            g.endless = true; g.start(0); g.sbNoSpawn = true;
+            g.sp[Data.S_FIREBALL] = 6; g.sp[Data.S_CHAIN] = 7; g.spEvo[Data.S_CHAIN] = 1; g.ray = 7; g.rayEvo = 1;
+            g.state = Game.LEVELUP; g.pendingLv = 1; g.nChoice = 1; g.choice[0] = Data.S_FIREBALL;
+            g.choose(0);
+            for (int i = 0; i < 12; i++) frame(0.05f);
+            shot("sevo_ecran0");
+            float top = Math.max(90, VH * 0.11f), cy = top + 250, R = 150;
+            double an = Math.toRadians(-90 + 1 * 120);
+            tap(360 + (float) Math.cos(an) * R * 1.15f, cy + 30 + (float) Math.sin(an) * R);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("sevo_ecran1");
+            float ty = cy + R + 150, by = Math.min(VH - 108, ty + 430);
+            tap(360, by + 40);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            System.out.println("2. ecran d'eveil au doigt : Comete choisie " + (g.spEvo[Data.S_FIREBALL] == 2) + ", jeu repris " + (g.state == Game.RUN));
+            // 3. partie gardee avant les eveils de sorts (4 blocs) : les sorts au niveau 7 choisissent leur eveil a la reprise
+            g.endless = true; g.start(0); g.sbNoSpawn = true;
+            g.sp[Data.S_METEOR] = 7; g.sp[Data.S_NOVA] = 7; g.sp[Data.S_WAVE] = 4;
+            String old = g.snapshot();
+            old = old.substring(0, old.lastIndexOf('|'));
+            g.start(0);
+            boolean r3 = g.restore(old);
+            boolean first = g.state == Game.EVOLVE && g.evoWhich == 10 + Data.S_METEOR;
+            g.chooseEvo(1);
+            boolean second = g.state == Game.EVOLVE && g.evoWhich == 10 + Data.S_NOVA;
+            g.chooseEvo(2);
+            System.out.println("3. ancienne partie gardee : reprise " + r3 + ", eveil du Meteore demande " + first + ", puis Nova " + second + ", puis jeu " + (g.state == Game.RUN)
+                    + ", eveils " + g.spEvo[Data.S_METEOR] + "/" + g.spEvo[Data.S_NOVA] + ", Raz-de-maree (niv. 4) sans eveil " + (g.spEvo[Data.S_WAVE] == 0));
+            // 4. fusion : les sorts fusionnes perdent leur eveil
+            g.endless = true; g.start(0); g.sbNoSpawn = true;
+            g.sp[Data.S_FIREBALL] = 7; g.spEvo[Data.S_FIREBALL] = 2; g.sp[Data.S_CHAIN] = 7; g.spEvo[Data.S_CHAIN] = 3;
+            g.state = Game.LEVELUP; g.pendingLv = 1; g.rollChoices();
+            int at = -1;
+            for (int k = 0; k < g.nFusion; k++) if (g.fusion[k] < 100 && Data.FUSION[g.fusion[k]][0] == Data.F_PLASMA) at = k;
+            if (at >= 0) g.fuse(at);
+            System.out.println("4. fusion Lance plasma proposee " + (at >= 0) + ", prise " + (g.sp[Data.F_PLASMA] == 1) + ", eveils des parents remis a zero " + (g.spEvo[Data.S_FIREBALL] == 0 && g.spEvo[Data.S_CHAIN] == 0));
+            // 5. bouclier : Double rempart charge deux boucliers, le bouclier simple un seul
+            for (int e = 0; e <= 2; e += 2) {
+                g.endless = true; g.start(0); g.sbNoSpawn = true; g.sandbox = true;
+                for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+                g.sp[Data.S_SHIELD] = 7; g.spEvo[Data.S_SHIELD] = e;
+                g.enemies.clear();
+                int max = 0; float t2 = -1;
+                for (int i = 0; i < 1500; i++) { g.update(0.0166f); if (g.shieldN > max) { max = g.shieldN; if (max == 2) t2 = i * 0.0166f; } }
+                System.out.println("5. bouclier " + (e == 0 ? "sans eveil" : "Double rempart") + " : charges max " + max + (t2 > 0 ? " (2e charge a " + String.format("%.1f", t2) + " s)" : ""));
+                if (e == 2) { frame(0.001f); shot("sevo_bouclier2"); }
+            }
+            // 6. brise-glace : un ennemi gele encaisse le triple ; 7. sentence : un ennemi sous 30 % meurt ; 8. peste : le miasme se propage
+            g.endless = true; g.start(0); g.sbNoSpawn = true; g.sandbox = true;
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            g.sp[Data.S_NOVA] = 7; g.spEvo[Data.S_NOVA] = 3;
+            g.enemies.clear();
+            Game.Enemy a1 = g.spawn(3, g.px + 60, g.py, false), a2 = g.spawn(3, g.px - 60, g.py, false);
+            a1.hp = a1.maxHp = a2.hp = a2.maxHp = 100000; a1.spd = a2.spd = 0; a1.dmg = a2.dmg = 0;
+            float first1 = 0, second1 = 0; int casts = 0; float prev = 100000;
+            for (int i = 0; i < 700 && casts < 2; i++) {
+                g.update(0.0166f);
+                if (a1.hp < prev - 1) { casts++; if (casts == 1) first1 = prev - a1.hp; else second1 = prev - a1.hp; prev = a1.hp; }
+            }
+            System.out.println("6. brise-glace : 1re onde " + (int) first1 + ", 2e onde sur l'ennemi gele " + (int) second1 + " (x" + String.format("%.2f", second1 / Math.max(1, first1)) + "), degele ensuite " + (a1.freeze <= 0));
+            g.start(0); g.sbNoSpawn = true; g.sandbox = true;
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            g.sp[Data.S_BEAM] = 7; g.spEvo[Data.S_BEAM] = 3;
+            g.enemies.clear();
+            Game.Enemy weak = g.spawn(3, g.px + 80, g.py, false), strong = g.spawn(3, g.px - 80, g.py, false);
+            weak.maxHp = 1000000; weak.hp = 290000; strong.hp = strong.maxHp = 1000000; weak.spd = strong.spd = 0; weak.dmg = strong.dmg = 0;
+            int k0 = g.kills;
+            for (int i = 0; i < 400; i++) g.update(0.0166f);
+            System.out.println("7. sentence : l'ennemi a 29 % de vie est acheve " + (g.kills - k0 >= 1 && !g.enemies.contains(weak)) + ", l'ennemi en pleine vie survit " + g.enemies.contains(strong));
+            g.start(0); g.sbNoSpawn = true; g.sandbox = true;
+            for (int i = 0; i < Data.N_SPELL; i++) g.sp[i] = 0;
+            g.sp[Data.S_MIASMA] = 7; g.spEvo[Data.S_MIASMA] = 1;
+            g.enemies.clear();
+            for (int i = 0; i < 6; i++) { Game.Enemy e = g.spawn(3, g.px + 40 + i * 6, g.py + (i - 3) * 14, false); e.hp = e.maxHp = 60; e.spd = 0; e.dmg = 0; }
+            int zmax = 0;
+            for (int i = 0; i < 300; i++) { g.update(0.0166f); zmax = Math.max(zmax, g.zones.size()); }
+            System.out.println("8. peste : nuages de miasme en meme temps " + zmax + " (un seul sans la peste), ennemis morts " + (6 - g.enemies.size()));
+            // 9. bac a sable : le panneau pose un eveil d'un appui
+            g.endless = true; g.startSandbox(0);
+            g.sbSpEvo(Data.S_STORM, 2);
+            System.out.println("9. bac a sable : Orage niveau " + g.sp[Data.S_STORM] + ", eveil " + g.spEvo[Data.S_STORM] + " ; retour sous le niveau 7 retire l'eveil : "
+                    + sevoDrop(g));
+            System.exit(0);
+        }
         if (mode.equals("ffx")) {
             // chaque fusion seule, avec des monstres autour, capturee au moment de son effet
             Game g = v.g;
@@ -1238,12 +1419,23 @@ public class Harness {
             shot("sb_sorts");
             float py0 = Math.max(10, (VH - 1250) / 2), top = py0 + 180, room = VH - 104 - top;
             // onglet Sorts : + sur la boule de feu (case 1), appui sur le nom du meteore (case 2) -> niveau 7
-            float hs = Math.min(104, room / 8);
+            float hs = Math.min(124, room / 8), eh = Math.min(38, hs * 0.34f);
             int fb0 = g.sp[1];
-            tap(14 + 348 + 344 - 35, top + hs / 2);
-            tap(14 + 348 + 344 - 35, top + hs / 2);
-            tap(14 + 100, top + hs + hs / 2);
+            tap(14 + 348 + 344 - 35, top + 40);
+            tap(14 + 348 + 344 - 35, top + 40);
+            tap(14 + 100, top + hs + 40);
             System.out.println("sorts : boule de feu " + fb0 + " -> " + g.sp[1] + ", meteore -> " + g.sp[2]);
+            // eveils des sorts : 2e eveil de la Nova (case 3, niveau 0 -> 7 d'un appui), puis un second appui le retire ; 3e eveil des rochers (case 9)
+            float ey3 = top + hs + hs - 8 - eh / 2, ey9 = top + 4 * hs + hs - 8 - eh / 2;
+            tap(14 + 348 + 115 + 56, ey3);
+            int nv = g.sp[Data.S_NOVA], ne = g.spEvo[Data.S_NOVA];
+            for (int i = 0; i < 3; i++) frame(0.05f);
+            shot("sb_eveils");
+            tap(14 + 348 + 115 + 56, ey3);
+            int ne2 = g.spEvo[Data.S_NOVA];
+            tap(14 + 348 + 115 + 56, ey3);
+            tap(14 + 348 + 2 * 115 + 56, ey9);
+            System.out.println("eveils des sorts : Nova niveau " + nv + " eveil " + ne + ", second appui -> " + ne2 + ", repose -> " + g.spEvo[Data.S_NOVA] + " ; rochers eveil " + g.rockEvo + " niveau " + g.sp[Data.S_BOULDER]);
             // onglet Pouvoirs : eveil 2 du rayon (ligne 1, puce 2), puis sa fusion
             tap(14 + 139 + 67, py0 + 137);
             float hp = Math.min(190, room / 5), ch = Math.min(52, (hp - 76) / 2);

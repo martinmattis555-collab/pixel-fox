@@ -151,13 +151,13 @@ final class Mp {
         fxb.put((byte) n);
         for (int i = 0; i < n; i++) {
             Game.Shot s = g.shots.get(i);
-            fxb.putShort(clamp(s.x - g.px)).putShort(clamp(s.y - g.py)).putShort(clamp(s.vx)).putShort(clamp(s.vy)).put((byte) s.kind).put((byte) s.elem).put((byte) Math.min(255, (int) s.r));
+            fxb.putShort(clamp(s.x - g.px)).putShort(clamp(s.y - g.py)).putShort(clamp(s.vx)).putShort(clamp(s.vy)).put((byte) (s.kind | (s.look << 4))).put((byte) s.elem).put((byte) Math.min(255, (int) s.r));
         }
         n = Math.min(16, g.zones.size());
         fxb.put((byte) n);
         for (int i = 0; i < n; i++) {
             Game.Zone z = g.zones.get(i);
-            fxb.putShort(clamp(z.x - g.px)).putShort(clamp(z.y - g.py)).putShort((short) Math.min(30000, (int) z.r)).put((byte) z.kind).put((byte) z.elem)
+            fxb.putShort(clamp(z.x - g.px)).putShort(clamp(z.y - g.py)).putShort((short) Math.min(30000, (int) z.r)).put((byte) (z.kind | (z.look << 4))).put((byte) z.elem)
                     .put((byte) Math.max(0, Math.min(255, (int) (z.life * 10)))).put((byte) Math.max(0, Math.min(255, (int) (z.t * 10))));
         }
         int at = fxb.position(), nl = 0;
@@ -191,7 +191,9 @@ final class Mp {
             s.y = oy + in.getShort();
             s.vx = in.getShort();
             s.vy = in.getShort();
-            s.kind = Math.min(9, in.get() & 255);
+            int sk = in.get() & 255;
+            s.kind = Math.min(9, sk & 15);
+            s.look = (sk >> 4) & 3;
             s.elem = Math.min(7, in.get() & 255);
             s.r = in.get() & 255;
             s.life = 1f;
@@ -203,7 +205,9 @@ final class Mp {
             z.x = ox + in.getShort();
             z.y = oy + in.getShort();
             z.r = in.getShort() & 0xFFFF;
-            z.kind = Math.min(9, in.get() & 255);
+            int zk = in.get() & 255;
+            z.kind = Math.min(10, zk & 15);
+            z.look = (zk >> 4) & 3;
             z.elem = Math.min(7, in.get() & 255);
             z.life = (in.get() & 255) / 10f;
             z.t = (in.get() & 255) / 10f;

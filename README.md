@@ -163,3 +163,15 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Niveaux d'un pouvoir : 1 commence avec lui, 2 un niveau de départ de plus, 3 dégâts +20 %, 4 recharge −15 %, 5 encore un niveau de départ et +5 % de dégâts de son élément dans toutes les parties.
 - ADN : la branche « Pouvoirs » (Gaz, Satellite, maîtrises d'élément) est retirée ; les points qui y étaient dépensés sont rendus.
 - La version 2.39 rangeait ces cartes par personnage : à la mise à jour, elles passent au pouvoir de ce personnage.
+
+## Éveils des sorts et effets peints (2.41)
+
+- Chaque sort de base s'éveille au niveau 7, comme les étoiles, le rayon, les rochers, le champ et l'éclat : trois pouvoirs au choix, un seul gardé. 15 sorts × 3 éveils (les rochers gardent les leurs), décrits dans `Data.SEVO` et `Data.SEVO_DESC`.
+- L'éveil change la règle du sort et son apparence : la Boule de feu devient une Comète qui traverse et explose trois fois, le Météore un Astéroïde, les Pics de glace un Javelot polaire, l'Orage une Foudre de titan, etc. Certains éveils allongent la recharge (`Data.SEVO_CD`).
+- Une fusion (de deux sorts, ou d'éveil) remplace toujours le sort : son éveil disparaît avec lui. L'écran d'éveil rappelle les fusions encore possibles pour ce sort.
+- Une partie gardée avant cette version qui contient déjà des sorts au niveau 7 leur fait choisir leur éveil à la reprise.
+- Bac à sable : sous chaque sort de l'onglet Sorts, ses trois éveils se posent ou se retirent d'un appui.
+- Effets peints : `tools/gen_vfx.py` génère `assets/vfx` (explosions animées en six images pour chacun des huit éléments, boule de feu, météore, pic à facettes, éclairs, lame d'eau, tourbillon, portail, singularité, colonne de lumière, bulle du bouclier, lave, givre…). Ces images portent déjà leurs couleurs, contrairement à `assets/fx` (silhouettes blanches teintées).
+- En qualité basse (réglage, ou automatique sur un téléphone lent), les couches de lumière ajoutée de ces effets ne sont pas dessinées.
+- Parties à plusieurs : la variante d'éveil voyage avec chaque tir et chaque zone ; le numéro de version du salon passe à 6.
+- Banc d'essai : `./run.sh sevo 720 1600` (chaque sort avec chaque éveil : dégâts, captures) et `./run.sh sevoflow 720 1600` (niveau 7, choix, reprise, fusion, règles propres à certains éveils).

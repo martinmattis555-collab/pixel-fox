@@ -19,8 +19,9 @@ final class Game {
 
     static final class Shot {
         float x, y, vx, vy, dmg, r, life, explode, trail;
-        int kind, elem, pierce, spell;
-        boolean homing, star;
+        int kind, elem, pierce, spell, look;
+        float wait;
+        boolean homing, star, frag;
         Enemy last;
     }
 
@@ -36,15 +37,15 @@ final class Game {
     }
 
     static final class Zone {
-        float x, y, r, life, max, dps, pull, implode, tick, t;
-        int kind, elem;
+        float x, y, r, life, max, dps, pull, implode, tick, t, reach;
+        int kind, elem, look;
         boolean follow, quiet;
     }
 
     static final class Strike {
         float x, y, r, delay, max, dmg, stun;
         boolean quiet;
-        int kind, elem, spell;
+        int kind, elem, spell, look;
     }
 
     static final class Hazard {
@@ -78,10 +79,12 @@ final class Game {
     static final int RUN = 0, LEVELUP = 1, DEAD = 2, CHEST = 3, EVOLVE = 4;
     static final int C_STAR = 102, C_RAY = 103, C_FIELD = 104, C_SLASH = 105;
     static final int FF_WAVE = 6, FF_FLASH = 7, FF_ZAP = 8;
+    /** Effets peints des sorts : explosion animee d'un element, nova, seisme, lame d'eau, eclair, colonne, pics, bouclier, implosion. */
+    static final int FF_BOOM = 9, FF_NOVA = 10, FF_QUAKE = 11, FF_TIDE = 12, FF_BOLT = 13, FF_PILLAR = 14, FF_SPIKE = 15, FF_SHIELD = 16, FF_VOID = 17;
     static final int FX_RING = 0, FX_BOLT = 1, FX_BEAM = 2, FX_SLASH = 3, FX_SHOCK = 4, FX_NOVA = 5;
     static final int D_SPLAT = 0, D_SCORCH = 1, D_FROST = 2, D_CRACK = 3, D_PUDDLE = 4, D_LAVA = 5;
-    static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7;
-    static final int K_METEOR = 0, K_BOLT = 1, K_BEAM = 2, K_GEYSER = 3;
+    static final int Z_BURN = 0, Z_WHIRL = 1, Z_MIASMA = 2, Z_SING = 3, Z_LAVA = 4, Z_HOLE = 6, Z_PORTAL = 7, Z_FROST = 8, Z_SPARK = 9, Z_SUN = 10;
+    static final int K_METEOR = 0, K_BOLT = 1, K_BEAM = 2, K_GEYSER = 3, K_SPIKE = 4;
     static final int PK_XP = 0, PK_COIN = 1, PK_GEM = 2, PK_HEART = 3, PK_MAGNET = 4, PK_CHEST = 5;
     static final int C_HEAL = 100, C_GOLD = 101, C_PASSIVE = 30;
     static final int CELL = 300;
@@ -109,6 +112,12 @@ final class Game {
     private int starTurn;
     /** Sort en cours d'eveil (0 etoiles, 1 rayon, 2 rochers), rayon arcanique (niveau, eveil), eveil des rochers. */
     int evoWhich, ray, rayEvo, rockEvo, field, fieldEvo, slash, slashEvo, slashStack;
+    /** Eveil choisi pour chaque sort de base (0 = aucun, 1 a 3) ; les rochers gardent le leur dans rockEvo. evoWhich vaut alors 10 + sort. */
+    final int[] spEvo = new int[Data.N_BASE];
+    /** Effets a retardement des eveils : {delai, type (1 onde de givre, 2 ressac, 3 replique), angle, rayon, degats, duree}. */
+    private final ArrayList<float[]> later = new ArrayList<>();
+    /** Charges du bouclier divin (deux avec l'eveil Double rempart). */
+    int shieldN;
     /** Bac a sable : partie d'essai ou tout se regle a la main ; rien n'y est gagne ni enregistre. */
     boolean sandbox, sbGod, sbNoSpawn, sbCall;
     /** Pouvoir choisi avant de jouer (0 a 19) et son niveau de carte, pris au depart de la partie. */
@@ -234,6 +243,9 @@ final class Game {
         nArt = artCount = chestQueue = 0;
         star = starEvo = starTurn = ray = rayEvo = rockEvo = 0;
         field = fieldEvo = slash = slashEvo = slashStack = 0;
+        Arrays.fill(spEvo, 0);
+        later.clear();
+        shieldN = 0;
         sandbox = sbGod = sbNoSpawn = sbCall = false;
         java.util.Arrays.fill(xf, 0);
         java.util.Arrays.fill(xtok, 0);
@@ -413,7 +425,16 @@ final class Game {
     }
 
     void ffx(int kind, float x, float y, float r, float life) {
-        if (ffx.size() < 40) ffx.add(new float[]{kind, x, y, r, life, life, rnd.nextFloat() * 100});
+        if (ffx.size() < 64) ffx.add(new float[]{kind, x, y, r, life, life, rnd.nextFloat() * 100});
+    }
+
+    /** Effet peint d'un sort : le dernier nombre porte l'element ou la variante. Les petits effets cedent la place quand l'ecran est charge. */
+    void vfx(int kind, float x, float y, float r, float life, int par) {
+        if (ffx.size() < (r < 40 ? 18 : 52)) ffx.add(new float[]{kind, x, y, r, life, life, rnd.nextFloat() * 100, par});
+    }
+
+    void vfxA(int kind, float x, float y, float r, float life, float ang, int par) {
+        if (ffx.size() < 52) ffx.add(new float[]{kind, x, y, r, life, life, ang, par});
     }
 
     private float fs() {
@@ -515,9 +536,8 @@ final class Game {
         fx(FX_RING, x, y, 0, 0, r, 0.32f, c);
         switch (elem) {
             case Data.FEU:
-                burst(x, y, n, 20, r * 1.6f, 0.45f, r * 0.55f, r * 0.15f, Assets.FLAME + rnd.nextInt(2), c, false, -120, 2.5f);
-                burst(x, y, n / 2, 10, r, 0.35f, r * 0.4f, r * 0.1f, Assets.FLAME, Pal.LIGHT + Data.FEU, false, -140, 2.5f);
-                burst(x, y, n / 2, 20, r, 0.7f, r * 0.5f, r * 0.8f, Assets.PUFF, Pal.DARK, false, -30, 2f);
+                // l'explosion peinte porte deja le feu et la fumee : seulement des etincelles qui s'envolent
+                burst(x, y, n, r, r * 3.2f, 0.5f, 13, 3, Assets.DOT, Pal.LIGHT + Data.FEU, true, -90, 2f);
                 decal(D_SCORCH, x, y, r * 0.8f, 7, Pal.INK);
                 break;
             case Data.GLACE:
@@ -535,7 +555,6 @@ final class Game {
                 break;
             case Data.TERRE:
                 burst(x, y, n, r * 1.2f, r * 2.8f, 0.5f, 18, 8, Assets.CHIP, c, false, 420, 1.2f);
-                burst(x, y, n / 2, 20, r, 0.6f, r * 0.5f, r * 0.9f, Assets.PUFF, Pal.GREY, false, -20, 2f);
                 decal(D_CRACK, x, y, r * 0.9f, 8, Pal.INK);
                 break;
             case Data.OMBRE:
@@ -611,6 +630,7 @@ final class Game {
             }
         }
         elemBurst(x, y, r, elem, big);
+        vfx(FF_BOOM, x, y, r, big ? 0.5f : 0.4f, elem);
         if (big) {
             shake = Math.max(shake, 0.25f);
             breakDecor(x, y, r);
@@ -620,16 +640,29 @@ final class Game {
 
     private void chain(float x, float y, int jumps, float dmg, float firstRange) {
         stamp++;
+        chainGo(x, y, jumps, dmg, firstRange, 170, 0, false);
+    }
+
+    /** Une chaine d'eclairs (sans changer de marque : plusieurs chaines d'un meme lancer ne frappent pas les memes ennemis). */
+    private void chainGo(float x, float y, int jumps, float dmg, float firstRange, float hop, float stun, boolean boom) {
         float cx = x, cy = y;
+        Enemy lastHit = null;
         for (int j = 0; j < jumps; j++) {
-            Enemy e = nearest(cx, cy, j == 0 ? firstRange : 170, stamp);
+            Enemy e = nearest(cx, cy, j == 0 ? firstRange : hop, stamp);
             if (e == null) break;
             e.mark = stamp;
             hurt(e, dmg, Data.FOUDRE);
+            if (stun > 0 && !e.boss) e.stun = Math.max(e.stun, stun);
             fx(FX_BOLT, cx, cy - (j == 0 ? 24 : 0), e.x, e.y - e.r, 0, 0.16f, Pal.ELEM + Data.FOUDRE);
             burst(e.x, e.y - e.r, 3, 80, 220, 0.18f, 26, 6, Assets.STREAK, Pal.LIGHT + Data.FOUDRE, true, 0, 2f);
             cx = e.x;
             cy = e.y - e.r;
+            lastHit = e;
+        }
+        if (boom && lastHit != null) {
+            // surcharge : la derniere cible eclate en decharge
+            explode(lastHit.x, lastHit.y, 95 * areaMul, dmg * 1.5f, Data.FOUDRE, false);
+            vfx(FF_BOLT, lastHit.x, lastHit.y, 60, 0.3f, 0);
         }
     }
 
@@ -637,11 +670,15 @@ final class Game {
         if (inv > 0 || state != RUN || down || (sandbox && sbGod)) return;
         if (mp != null) dmg *= Mp.DIFF_DMG[diff];
         if (shieldUp) {
-            shieldUp = false;
-            shieldCd = Data.cd(Data.S_SHIELD, sp[Data.S_SHIELD]) * cdMul;
+            shieldN = Math.max(0, shieldN - 1);
+            shieldUp = shieldN > 0;
             inv = 0.5f;
-            int lv = sp[Data.S_SHIELD];
-            explode(px, py, Data.area(Data.S_SHIELD, lv) * areaMul, Data.dmg(Data.S_SHIELD, lv), Data.LUMIERE, true);
+            int lv = sp[Data.S_SHIELD], sev = spEvo[Data.S_SHIELD];
+            // riposte sacree : explosion triple, plus large, qui etourdit
+            float sr = Data.area(Data.S_SHIELD, lv) * areaMul * (sev == 1 ? 1.5f : 1f);
+            explode(px, py, sr, Data.dmg(Data.S_SHIELD, lv) * pwDmg(Data.S_SHIELD) * (sev == 1 ? 3f : 1f), Data.LUMIERE, true);
+            if (sev == 1) stunAround(px, py, sr, 1f);
+            vfx(FF_SHIELD, px, py - 24, sr, 0.5f, sev);
             au.play(Audio.SHIELD);
             return;
         }
@@ -1085,31 +1122,151 @@ final class Game {
             if (lv <= 0 || s == Data.S_BOULDER || s == Data.S_SHIELD || s == Data.F_BLIZZARD || s == Data.F_AVALANCHE) continue;
             cd[s] -= dt;
             if (cd[s] > 0) continue;
-            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul * pwCd(s);
+            if (castSpell(s, lv)) cd[s] = Data.cd(s, lv) * cdMul * pwCd(s) * Data.evoCd(s, ev(s));
             else cd[s] = 0.25f;
         }
-        if (sp[Data.S_SHIELD] > 0 && !shieldUp) {
-            shieldCd -= dt;
-            if (shieldCd <= 0) {
-                shieldUp = true;
-                au.play(Audio.SHIELD, 0.5f);
+        int sl = sp[Data.S_SHIELD];
+        if (sl > 0) {
+            int sev = spEvo[Data.S_SHIELD];
+            if (shieldN < (sev == 2 ? 2 : 1)) {
+                shieldCd -= dt;
+                if (shieldCd <= 0) {
+                    shieldN++;
+                    shieldUp = true;
+                    shieldCd = Data.cd(Data.S_SHIELD, sl) * cdMul * pwCd(Data.S_SHIELD) * Data.evoCd(Data.S_SHIELD, sev);
+                    au.play(Audio.SHIELD, 0.5f);
+                }
+            }
+            if (sev == 3 && shieldUp) {
+                // aura benie : tant que le bouclier tient, il brule ce qui approche et soigne le mage
+                float ar = 115 * areaMul, tick = Data.dmg(Data.S_SHIELD, sl) * pwDmg(Data.S_SHIELD) * 0.6f * dt;
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    float dx = e.x - px, dy = e.y - py, rr = ar + e.r;
+                    if (dx * dx + dy * dy < rr * rr) dot(e, tick, Data.LUMIERE);
+                }
+                hp = Math.min(maxHp, hp + 1.5f * dt);
+            }
+        } else {
+            shieldUp = false;
+            shieldN = 0;
+        }
+        for (int i = later.size() - 1; i >= 0; i--) {
+            float[] l = later.get(i);
+            l[0] -= dt;
+            if (l[0] > 0) continue;
+            later.remove(i);
+            if (l[1] == 1) {
+                nova(px, py, l[3], l[4], l[5], false);
+                au.play(Audio.ICE, 0.6f);
+            } else if (l[1] == 2) {
+                tide(l[2], l[3], l[4], -240, false);
+                au.play(Audio.WATER, 0.5f);
+            } else quake(px, py, l[3], l[4], l[5], false);
+        }
+    }
+
+    /** Eveil d'un sort de base (0 = aucun). */
+    int ev(int s) {
+        return s < Data.N_BASE ? spEvo[s] : 0;
+    }
+
+    private void stunAround(float x, float y, float r, float t) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            float dx = e.x - x, dy = e.y - y, rr = r + e.r;
+            if (dx * dx + dy * dy < rr * rr && !e.boss) e.stun = Math.max(e.stun, t);
+        }
+    }
+
+    /** Onde de givre autour d'un point. Brise-glace : les ennemis deja geles encaissent le triple et se liberent. */
+    private void nova(float x, float y, float r, float dmg, float dur, boolean shatter) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            float dx = e.x - x, dy = e.y - y, rr = r + e.r;
+            if (dx * dx + dy * dy >= rr * rr) continue;
+            if (shatter && e.freeze > 0) {
+                e.freeze = 0;
+                hurt(e, dmg * 3f, Data.GLACE);
+                burst(e.x, e.y - e.r, 7, 90, 240, 0.35f, 28, 8, Assets.SHARD, Pal.LIGHT + Data.GLACE, false, 0, 3f);
+                vfx(FF_BOOM, e.x, e.y - e.r, 44, 0.35f, Data.GLACE);
+            } else {
+                hurt(e, dmg, Data.GLACE);
+                e.freeze = Math.max(e.freeze, e.boss ? dur * 0.3f : dur);
             }
         }
+        vfx(FF_NOVA, x, y, r, 0.6f, 0);
+        elemBurst(x, y, r * 0.6f, Data.GLACE, true);
+    }
+
+    /** Lame d'eau : en cone vers l'angle a, ou tout autour. Une poussee negative ramene les ennemis vers le mage (ressac). */
+    private void tide(double a, float reach, float dmg, float knock, boolean full) {
+        float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            float dx = e.x - px, dy = e.y - py, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
+            if (d < reach + e.r && (full || (dx * ca + dy * sa) / d > 0.55f)) {
+                hurt(e, dmg, Data.EAU);
+                if (knock < 0) e.slow = Math.max(e.slow, 1.5f);
+                if (!e.boss) {
+                    e.kx += dx / d * knock;
+                    e.ky += dy / d * knock;
+                }
+            }
+        }
+        vfxA(FF_TIDE, px, py - 20, reach, 0.5f, (float) a, full ? 1 : knock < 0 ? 2 : 0);
+        int drops = full ? 20 : 10;
+        for (int i = 0; i < drops; i++) {
+            double b = full ? rnd.nextDouble() * Math.PI * 2 : a + rf(-0.9f, 0.9f);
+            int k = ps.spawn(px, py - 20, (float) Math.cos(b) * rf(200, 520), (float) Math.sin(b) * rf(200, 520), 0.5f, 16, 4, Assets.DROP, Pal.LIGHT + Data.EAU, false);
+            if (k >= 0) ps.drag[k] = 2f;
+        }
+    }
+
+    /** Secousse autour d'un point : etourdit les ennemis au sol (et ceux qui volent avec la Faille beante). */
+    private void quake(float x, float y, float r, float dmg, float stun, boolean air) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            float dx = e.x - x, dy = e.y - y, rr = r + e.r;
+            if (dx * dx + dy * dy < rr * rr && (air || !e.flying)) {
+                hurt(e, dmg, Data.TERRE);
+                e.stun = Math.max(e.stun, e.boss ? stun * 0.3f : stun);
+            }
+        }
+        vfx(FF_QUAKE, x, y, r, 0.7f, air ? 1 : 0);
+        decal(D_CRACK, x, y, r * 0.9f, 8, Pal.INK);
+        burst(x, y, 16, r * 1.2f, r * 2.6f, 0.5f, 20, 8, Assets.CHIP, Pal.ELEM + Data.TERRE, false, 300, 1.5f);
+        breakDecor(x, y, r);
+        shake = Math.max(shake, 0.35f);
+        au.play(Audio.QUAKE, 0.8f);
     }
 
     private boolean castSpell(int s, int lv) {
         float dmg = Data.dmg(s, lv) * pwDmg(s), area = Data.area(s, lv) * areaMul, dur = Data.dur(s, lv) * durMul;
         int n = Data.cnt(s, lv);
-        int el = Data.SPELL_ELEM[s];
+        int el = Data.SPELL_ELEM[s], ev = ev(s);
         switch (s) {
             case Data.S_MISSILE: {
                 Enemy e = nearest(px, py, 430, 0);
                 if (e == null) return false;
                 n += projBonus;
                 double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
-                for (int j = 0; j < n; j++) {
-                    Shot sh = shot(0, s, a + (j - (n - 1) / 2f) * 0.3, 520, dmg, 7, 1.1f);
-                    sh.homing = true;
+                if (ev == 2) {
+                    // orbe perforant : un gros orbe pour deux projectiles, tout droit a travers la foule
+                    int orbs = Math.max(1, (n + 1) / 2);
+                    for (int j = 0; j < orbs; j++) {
+                        Shot sh = shot(0, s, a + (j - (orbs - 1) / 2f) * 0.32, 400, dmg * 1.4f, 16, 1.5f);
+                        sh.pierce = 3;
+                        sh.look = 2;
+                    }
+                } else {
+                    if (ev == 1) n *= 2;
+                    for (int j = 0; j < n; j++) {
+                        Shot sh = shot(0, s, a + (j - (n - 1) / 2f) * (ev == 1 ? 0.2 : 0.3), 520, dmg * (ev == 1 ? 0.8f : 1f), 7, 1.1f);
+                        sh.homing = true;
+                        sh.look = ev;
+                        if (ev == 3) sh.explode = 58 * areaMul;
+                    }
                 }
                 au.play(Audio.ARCANE, 0.35f);
                 return true;
@@ -1119,16 +1276,41 @@ final class Game {
                 if (e == null) return false;
                 n += projBonus;
                 double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
-                for (int j = 0; j < n; j++) shot(1, s, a + (j - (n - 1) / 2f) * 0.28, 330, dmg, 9, 1.6f).explode = area;
+                if (ev == 2) {
+                    // comete : une seule boule geante qui traverse la foule et explose trois fois
+                    Shot sh = shot(1, s, a, 300, dmg * (1.6f + 0.4f * projBonus), 17, 2.2f);
+                    sh.explode = area * 1.5f;
+                    sh.pierce = 2;
+                    sh.look = 2;
+                } else {
+                    if (ev == 3) n = n * 2 + 1;
+                    for (int j = 0; j < n; j++) {
+                        Shot sh = shot(1, s, a + (j - (n - 1) / 2f) * (ev == 3 ? 0.2 : 0.28), ev == 3 ? 380 : 330, dmg * (ev == 3 ? 0.8f : 1f), ev == 3 ? 7 : 9, 1.6f);
+                        sh.explode = area * (ev == 3 ? 0.85f : 1f);
+                        sh.look = ev;
+                    }
+                }
                 au.play(Audio.FIRE, 0.6f);
                 return true;
             }
             case Data.S_METEOR: {
                 if (enemies.isEmpty()) return false;
+                if (ev == 2) {
+                    // asteroide : un seul rocher colossal, long a tomber
+                    Enemy e = randomEnemy(520);
+                    if (e == null) return false;
+                    Strike k = strike(K_METEOR, s, e.x, e.y, area * 1.9f, 1.15f, dmg * 3.5f);
+                    k.stun = 1.2f;
+                    k.look = 2;
+                    return true;
+                }
+                if (ev == 1) n *= 3;
                 for (int j = 0; j < n; j++) {
                     Enemy e = randomEnemy(520);
                     if (e == null) return j > 0;
-                    strike(K_METEOR, s, e.x + rf(-20, 20), e.y + rf(-20, 20), area, 0.8f + j * 0.15f, dmg);
+                    Strike k = strike(K_METEOR, s, e.x + rf(-20, 20), e.y + rf(-20, 20), area * (ev == 1 ? 0.7f : 1f), ev == 1 ? 0.5f + j * 0.09f : 0.8f + j * 0.15f,
+                            dmg * (ev == 1 ? 0.7f : 1f));
+                    k.look = ev;
                 }
                 return true;
             }
@@ -1137,110 +1319,146 @@ final class Game {
                 if (e == null) return false;
                 n += projBonus;
                 double a = Math.atan2(e.y - e.r - (py - 26), e.x - px);
-                float spread = 0.16f;
-                for (int j = 0; j < n; j++) shot(2, s, a + (j - (n - 1) / 2f) * spread, 480, dmg, 6, 0.9f).pierce = 2;
+                if (ev == 2) {
+                    // javelot polaire : tous les pics en un seul, qui traverse tout et gele
+                    Shot sh = shot(2, s, a, 640, dmg * n, 15, 1.2f);
+                    sh.pierce = 99;
+                    sh.look = 2;
+                } else if (ev == 1) {
+                    // rosace de givre : trois fois plus de pics, tout autour du mage
+                    int m = n * 3;
+                    for (int j = 0; j < m; j++) shot(2, s, a + j * Math.PI * 2 / m, 480, dmg, 6, 0.9f).pierce = 2;
+                } else {
+                    for (int j = 0; j < n; j++) {
+                        Shot sh = shot(2, s, a + (j - (n - 1) / 2f) * 0.16f, 480, dmg, 6, 0.9f);
+                        sh.pierce = ev == 3 ? 0 : 2;
+                        sh.look = ev;
+                    }
+                }
                 au.play(Audio.ICE, 0.4f);
                 return true;
             }
             case Data.S_NOVA: {
                 if (nearest(px, py, area + 40, 0) == null) return false;
-                for (int i = 0; i < enemies.size(); i++) {
-                    Enemy e = enemies.get(i);
-                    float dx = e.x - px, dy = e.y - py, rr = area + e.r;
-                    if (dx * dx + dy * dy < rr * rr) {
-                        hurt(e, dmg, el);
-                        e.freeze = Math.max(e.freeze, e.boss ? dur * 0.3f : dur);
-                    }
-                }
-                fx(FX_NOVA, px, py, 0, 0, area, 0.4f, Pal.LIGHT + Data.GLACE);
-                elemBurst(px, py, area * 0.6f, el, true);
+                nova(px, py, area, dmg, dur * (ev == 1 ? 2f : ev == 3 ? 1.4f : 1f), ev == 3);
+                // hiver eternel : le sol reste gele et ralentit ; double onde : une seconde onde, plus large
+                if (ev == 1) zone(Z_FROST, el, px, py, area, 4f * durMul, dmg * 0.3f);
+                if (ev == 2) later.add(new float[]{0.45f, 1, 0, area * 1.5f, dmg * 0.7f, dur});
                 au.play(Audio.ICE, 0.8f);
                 return true;
             }
             case Data.S_CHAIN: {
                 if (nearest(px, py, 360, 0) == null) return false;
-                chain(px, py, n, dmg, 360);
+                stamp++;
+                if (ev == 2) {
+                    // trident : trois chaines partent vers trois cibles differentes
+                    int each = Math.max(2, Math.round(n * 0.7f));
+                    for (int q = 0; q < 3; q++) chainGo(px, py, each, dmg, 360, 170, 0, false);
+                } else chainGo(px, py, ev == 1 ? n * 2 : n, dmg, 360, ev == 1 ? 260 : 170, ev == 3 ? 0.5f : 0, ev == 3);
                 au.play(Audio.ZAP, 0.6f);
                 return true;
             }
             case Data.S_STORM: {
                 if (enemies.isEmpty()) return false;
+                if (ev == 2) {
+                    // foudre de titan : tous les eclairs en un seul, sur l'ennemi le plus coriace
+                    Enemy best = null;
+                    for (int i = 0; i < enemies.size(); i++) {
+                        Enemy e = enemies.get(i);
+                        float dx = e.x - px, dy = e.y - py;
+                        if (e.hp > 0 && dx * dx + dy * dy < 440 * 440 && (best == null || e.hp > best.hp)) best = e;
+                    }
+                    if (best == null) return false;
+                    Strike k = strike(K_BOLT, s, best.x, best.y, area * 2.2f, 0.12f, dmg * n * 0.9f);
+                    k.stun = 1f;
+                    k.look = 2;
+                    return true;
+                }
+                if (ev == 1) n *= 2;
                 boolean any = false;
                 for (int j = 0; j < n; j++) {
                     Enemy e = randomEnemy(440);
                     if (e == null) break;
-                    Strike k = strike(K_BOLT, s, e.x, e.y, area, 0.05f + j * 0.08f, dmg);
+                    Strike k = strike(K_BOLT, s, e.x, e.y, area, 0.05f + j * (ev == 1 ? 0.05f : 0.08f), dmg * (ev == 1 ? 0.85f : 1f));
                     k.stun = 0.3f;
+                    k.look = ev;
                     any = true;
                 }
                 return any;
             }
             case Data.S_WAVE: {
-                Enemy t = nearest(px, py, area, 0);
+                float reach = area * (ev == 1 ? 0.85f : ev == 2 ? 1.5f : 1f);
+                Enemy t = nearest(px, py, reach, 0);
                 if (t == null) return false;
                 double a = Math.atan2(t.y - py, t.x - px);
-                float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
-                for (int i = 0; i < enemies.size(); i++) {
-                    Enemy e = enemies.get(i);
-                    float dx = e.x - px, dy = e.y - py, d = (float) Math.sqrt(dx * dx + dy * dy) + 0.01f;
-                    if (d < area + e.r && (dx * ca + dy * sa) / d > 0.55f) {
-                        hurt(e, dmg, el);
-                        if (!e.boss) {
-                            e.kx += dx / d * 300;
-                            e.ky += dy / d * 300;
-                        }
-                    }
-                }
-                fx(FX_SLASH, px, py - 20, (float) a, 0, area, 0.4f, Pal.ELEM + Data.EAU);
-                for (int i = 0; i < 10; i++) {
-                    double b = a + rf(-0.9f, 0.9f);
-                    int k = ps.spawn(px, py - 20, (float) Math.cos(b) * rf(200, 520), (float) Math.sin(b) * rf(200, 520), 0.5f, 16, 4, Assets.DROP, Pal.LIGHT + Data.EAU, false);
-                    if (k >= 0) ps.drag[k] = 2f;
-                }
+                tide(a, reach, dmg * (ev == 2 ? 1.6f : 1f), ev == 2 ? 600 : 300, ev == 1);
+                // ressac : la vague revient et ramene les ennemis
+                if (ev == 3) later.add(new float[]{0.5f, 2, (float) a, reach, dmg * 0.8f, 0});
                 au.play(Audio.WATER, 0.7f);
                 return true;
             }
             case Data.S_WHIRL: {
                 boolean any = false;
+                if (ev == 1) n = 1;
+                else if (ev == 2) n += 2;
                 for (int j = 0; j < n; j++) {
                     Enemy e = j == 0 ? nearest(px, py, 400, 0) : randomEnemy(400);
                     if (e == null) break;
-                    zone(Z_WHIRL, el, e.x, e.y, area, dur, dmg);
-                    zones.get(zones.size() - 1).pull = 95;
+                    zone(Z_WHIRL, el, e.x, e.y, area * (ev == 1 ? 1.9f : 1f), dur * (ev == 2 ? 0.8f : 1f), dmg * (ev == 1 ? 1.5f : 1f));
+                    Zone z = zones.get(zones.size() - 1);
+                    z.pull = ev == 1 ? 170 : 95;
+                    z.look = ev;
+                    // abysse : le tourbillon implose en se refermant
+                    if (ev == 3) z.implode = dmg * 6f;
                     any = true;
                 }
                 if (any) au.play(Audio.WATER, 0.6f);
                 return any;
             }
             case Data.S_QUAKE: {
-                if (nearest(px, py, area + 30, 0) == null) return false;
-                for (int i = 0; i < enemies.size(); i++) {
-                    Enemy e = enemies.get(i);
-                    float dx = e.x - px, dy = e.y - py, rr = area + e.r;
-                    if (dx * dx + dy * dy < rr * rr && !e.flying) {
-                        hurt(e, dmg, el);
-                        e.stun = Math.max(e.stun, e.boss ? dur * 0.3f : dur);
+                float qr = area * (ev == 2 ? 1.4f : 1f);
+                if (nearest(px, py, qr + 30, 0) == null) return false;
+                quake(px, py, qr, dmg, dur * (ev == 2 ? 2f : 1f), ev == 2);
+                if (ev == 1) {
+                    // repliques : deux secousses de plus, de plus en plus larges
+                    later.add(new float[]{0.45f, 3, 0, qr * 1.3f, dmg * 0.4f, dur});
+                    later.add(new float[]{0.9f, 3, 0, qr * 1.6f, dmg * 0.4f, dur});
+                } else if (ev == 3) {
+                    // pics de pierre : des pointes jaillissent sous les huit ennemis les plus proches, meme loin
+                    stamp++;
+                    for (int j = 0; j < 8; j++) {
+                        Enemy e = nearest(px, py, 460, stamp);
+                        if (e == null) break;
+                        e.mark = stamp;
+                        Strike k = strike(K_SPIKE, s, e.x, e.y, 46, 0.15f + j * 0.06f, dmg * 1.2f);
+                        k.stun = 0.5f;
+                        k.quiet = true;
                     }
                 }
-                fx(FX_RING, px, py, 0, 0, area, 0.4f, Pal.ELEM + Data.TERRE);
-                decal(D_CRACK, px, py, area * 0.9f, 8, Pal.INK);
-                burst(px, py, 16, area * 1.2f, area * 2.6f, 0.5f, 20, 8, Assets.CHIP, Pal.ELEM + Data.TERRE, false, 300, 1.5f);
-                breakDecor(px, py, area);
-                shake = Math.max(shake, 0.35f);
-                au.play(Audio.QUAKE, 0.8f);
                 return true;
             }
             case Data.S_PORTAL: {
+                if (ev == 1) n = 1;
+                else if (ev == 2) n += 2;
                 for (int j = 0; j < n; j++) {
                     double a = rnd.nextDouble() * Math.PI * 2;
                     float d = rf(70, 150);
-                    zone(Z_PORTAL, el, px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d * 0.7f, 34, dur, dmg);
+                    zone(Z_PORTAL, el, px + (float) Math.cos(a) * d, py + (float) Math.sin(a) * d * 0.7f, 34, dur * (ev == 3 ? 0.8f : 1f), dmg * (ev == 1 ? 1.3f : 1f));
+                    Zone z = zones.get(zones.size() - 1);
+                    z.look = ev;
+                    if (ev == 3) {
+                        // portail devorant : il aspire, puis explose en se refermant
+                        z.reach = 130 * areaMul;
+                        z.pull = 80;
+                        z.implode = dmg * 4f;
+                    }
                 }
                 au.play(Audio.SHADOW, 0.6f);
                 return true;
             }
             case Data.S_MIASMA: {
-                zone(Z_MIASMA, el, px, py, area, dur, dmg);
+                zone(Z_MIASMA, el, px, py, area * (ev == 2 ? 1.45f : ev == 3 ? 0.85f : 1f), dur, dmg * (ev == 3 ? 2.2f : 1f));
+                zones.get(zones.size() - 1).look = ev;
                 au.play(Audio.SHADOW, 0.35f);
                 return true;
             }
@@ -1248,6 +1466,7 @@ final class Game {
                 if (enemies.isEmpty()) return false;
                 stamp++;
                 boolean any = false;
+                if (ev == 1) n *= 2;
                 for (int j = 0; j < n; j++) {
                     Enemy best = null;
                     for (int i = 0; i < enemies.size(); i++) {
@@ -1257,7 +1476,7 @@ final class Game {
                     }
                     if (best == null) break;
                     best.mark = stamp;
-                    strike(K_BEAM, s, best.x, best.y, area, 0.25f + j * 0.1f, dmg);
+                    strike(K_BEAM, s, best.x, best.y, area * (ev == 2 ? 1.8f : 1f), 0.25f + j * (ev == 1 ? 0.06f : 0.1f), dmg * (ev == 1 ? 0.8f : 1f)).look = ev;
                     any = true;
                 }
                 return any;
@@ -1265,10 +1484,15 @@ final class Game {
             case Data.S_SINGULARITY: {
                 Enemy e = nearest(px, py, 400, 0);
                 if (e == null) return false;
-                zone(Z_SING, el, e.x, e.y, area, dur, 5);
-                Zone z = zones.get(zones.size() - 1);
-                z.pull = 150;
-                z.implode = dmg;
+                for (int j = 0; j < (ev == 3 ? 2 : 1); j++) {
+                    Enemy t = j == 0 ? e : randomEnemy(400);
+                    if (t == null) break;
+                    zone(Z_SING, el, t.x + (j > 0 ? rf(-50, 50) : 0), t.y, area * (ev == 1 ? 1.6f : 1f), dur, 5);
+                    Zone z = zones.get(zones.size() - 1);
+                    z.pull = ev == 1 ? 240 : 150;
+                    z.implode = dmg * (ev == 2 ? 2.4f : ev == 3 ? 0.75f : 1f);
+                    z.look = ev;
+                }
                 au.play(Audio.ARCANE, 0.7f);
                 return true;
             }
@@ -1339,32 +1563,56 @@ final class Game {
                 s.trail = 0.035f;
                 int k;
                 if (s.kind == 1) k = ps.spawn(s.x, s.y, rf(-20, 20), rf(-20, 20), 0.3f, 22, 4, Assets.FLAME + rnd.nextInt(2), Pal.ELEM + Data.FEU, false);
-                else if (s.kind == 3) k = ps.spawn(s.x, s.y, 0, 0, 0.3f, 16, 2, Assets.DOT, Pal.ELEM + Data.OMBRE, false);
+                else if (s.kind == 5) k = ps.spawn(s.x, s.y, 0, 0, 0.3f, 16, 2, Assets.DOT, Pal.ELEM + Data.OMBRE, false);
+                else if (s.kind == 3) k = ps.spawn(s.x, s.y, 0, 0, 0.25f, 12, 2, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true);
+                else if (s.kind == 2 && s.look == 2) k = ps.spawn(s.x + rf(-8, 8), s.y + rf(-8, 8), 0, 0, 0.4f, 22, 4, Assets.STAR, Pal.WHITE, true);
                 else if (s.kind == 0) k = ps.spawn(s.x, s.y, 0, 0, 0.22f, 12, 2, Assets.DOT, Pal.LIGHT + Data.ARCANE, true);
                 else k = -1;
                 if (k >= 0) ps.rot[k] = rnd.nextFloat() * 360;
             }
             boolean dead = s.life <= 0;
-            for (int j = 0; j < enemies.size() && !dead; j++) {
+            s.wait -= dt;
+            for (int j = 0; j < enemies.size() && !dead && s.wait <= 0; j++) {
                 Enemy e = enemies.get(j);
                 if (e.hp <= 0 || e == s.last) continue;
                 float dx = e.x - s.x, dy = e.y - e.r * 0.8f - s.y, rr = e.r + s.r;
                 if (dx * dx + dy * dy < rr * rr) {
                     if (s.explode > 0) {
-                        explode(s.x, s.y, s.explode, s.dmg, s.elem, true);
+                        explode(s.x, s.y, s.explode, s.dmg, s.elem, s.spell != Data.S_MISSILE);
                         if (s.spell == Data.S_FIREBALL) {
-                            if (sp[Data.S_FIREBALL] >= 3) zone(Z_BURN, Data.FEU, s.x, s.y, s.explode * 0.75f, 2.5f * durMul, s.dmg * 0.3f);
+                            // brasier : le sol brule plus large, deux fois plus longtemps et deux fois plus fort
+                            boolean bra = s.look == 1;
+                            if (sp[Data.S_FIREBALL] >= 3) zone(Z_BURN, Data.FEU, s.x, s.y, s.explode * (bra ? 1.1f : 0.75f), (bra ? 5f : 2.5f) * durMul, s.dmg * (bra ? 0.6f : 0.3f));
                         }
                         if (s.spell == Data.F_PLASMA) {
                             chain(s.x, s.y, 5, s.dmg * 0.6f, 230);
                             ffx(FF_PLASMA, s.x, s.y, s.explode, 0.45f);
                         }
-                        dead = true;
+                        // la comete continue sa route et explose encore
+                        if (s.pierce-- > 0) {
+                            s.last = e;
+                            s.wait = 0.16f;
+                        } else dead = true;
                     } else {
                         hurt(e, s.dmg, s.elem);
                         if (s.star) xhit(0, e);
                         burst(s.x, s.y, 3, 40, 160, 0.25f, 14, 3, s.kind == 2 ? Assets.SHARD : Assets.STAR, Pal.LIGHT + s.elem, s.kind != 2, 0, 3f);
+                        vfx(FF_BOOM, s.x, s.y, 20 + s.r, 0.26f, s.elem);
                         s.last = e;
+                        if (s.spell == Data.S_SHARDS && s.look == 2) e.freeze = Math.max(e.freeze, e.boss ? 0.3f : 1f);
+                        if (s.spell == Data.S_SHARDS && s.look == 3 && !s.frag) {
+                            // eclats ricochants : le pic se brise en trois fragments qui repartent
+                            double base = Math.atan2(s.vy, s.vx);
+                            for (int q = -1; q <= 1; q++) {
+                                Shot f = shot(2, Data.S_SHARDS, base + q * 0.6 + rf(-0.1f, 0.1f), 460, s.dmg * 0.6f, 5, 0.6f);
+                                f.x = s.x;
+                                f.y = s.y;
+                                f.pierce = 1;
+                                f.frag = true;
+                                f.look = 3;
+                                f.last = e;
+                            }
+                        }
                         if (--s.pierce < 0) dead = true;
                     }
                 }
@@ -1381,12 +1629,27 @@ final class Game {
             if (z.kind == Z_PORTAL) {
                 z.tick -= dt;
                 if (z.tick <= 0) {
-                    z.tick = 0.45f;
+                    // portail beant : un seul portail, deux fois plus rapide, dont les tirs traversent
+                    z.tick = z.look == 1 ? 0.2f : 0.45f;
                     Enemy e = nearest(z.x, z.y, 380, 0);
                     if (e != null) {
-                        Shot s = shot(3, Data.S_PORTAL, Math.atan2(e.y - e.r - z.y + 20, e.x - z.x), 420, z.dps, 7, 1.2f);
+                        Shot s = shot(5, Data.S_PORTAL, Math.atan2(e.y - e.r - z.y + 20, e.x - z.x), 420, z.dps, 7, 1.2f);
                         s.x = z.x;
                         s.y = z.y - 20;
+                        if (z.look == 1) s.pierce = 2;
+                    }
+                }
+                if (z.reach > 0) {
+                    for (int j = 0; j < enemies.size(); j++) {
+                        Enemy e = enemies.get(j);
+                        float dx = z.x - e.x, dy = z.y - e.y, rr = z.reach + e.r, d2 = dx * dx + dy * dy;
+                        if (d2 > rr * rr) continue;
+                        e.curse = 4f;
+                        if (!e.boss) {
+                            float d = (float) Math.sqrt(d2) + 0.01f, mv = Math.min(d, z.pull * dt * (e.elite ? 0.5f : 1f));
+                            e.x += dx / d * mv;
+                            e.y += dy / d * mv;
+                        }
                     }
                 }
             } else {
@@ -1398,7 +1661,11 @@ final class Game {
                     if (d2 > rr * rr) continue;
                     dot(e, tick, z.elem);
                     if (z.elem == Data.EAU) e.wet = 5f;
-                    else if (z.elem == Data.OMBRE) e.curse = 4f;
+                    else if (z.elem == Data.GLACE) e.slow = Math.max(e.slow, 0.6f);
+                    else if (z.elem == Data.OMBRE) {
+                        e.curse = 4f;
+                        if (z.kind == Z_MIASMA && z.look == 2) e.slow = Math.max(e.slow, 0.4f);
+                    }
                     else if (z.elem == Data.FEU && e.burn <= 0) {
                         e.burn = 2f;
                         e.burnDps = Math.max(e.burnDps, z.dps * 0.5f);
@@ -1424,8 +1691,17 @@ final class Game {
                             k = ps.spawn(x, y, (float) -Math.sin(a) * 90, (float) Math.cos(a) * 70, 0.5f, 14, 4, Assets.DROP, Pal.LIGHT + Data.EAU, false);
                             break;
                         case Z_MIASMA:
-                            k = ps.spawn(x, y, rf(-12, 12), -14, 1.1f, 60, 100, Assets.PUFF, Pal.ELEM + Data.OMBRE, false);
-                            if (k >= 0) ps.a0[k] = 0.45f;
+                            k = ps.spawn(x, y, rf(-12, 12), -14, 1.1f, 60, 100, Assets.PUFF, z.look == 3 ? Pal.GREEN : Pal.ELEM + Data.OMBRE, false);
+                            if (k >= 0) ps.a0[k] = 0.3f;
+                            break;
+                        case Z_FROST:
+                            k = ps.spawn(x, y, 0, -18, 0.7f, 16, 4, Assets.STAR, Pal.WHITE, true);
+                            break;
+                        case Z_SPARK:
+                            k = ps.spawn(x, y, rf(-120, 120), rf(-160, -40), 0.2f, 22, 5, Assets.STREAK, Pal.LIGHT + Data.FOUDRE, true);
+                            break;
+                        case Z_SUN:
+                            k = ps.spawn(x, y, 0, -90, 0.6f, 14, 3, Assets.STAR, Pal.LIGHT + Data.LUMIERE, true);
                             break;
                         default:
                             k = ps.spawn(x, y, (z.x - x) * 1.6f, (z.y - y) * 1.6f, 0.5f, 14, 2, Assets.DOT, Pal.LIGHT + z.elem, true);
@@ -1434,7 +1710,12 @@ final class Game {
                 }
             }
             if (z.life <= 0) {
-                if (z.implode > 0) explode(z.x, z.y, z.r * 0.9f, z.implode, z.elem, !z.quiet);
+                if (z.implode > 0) explode(z.x, z.y, z.kind == Z_PORTAL ? z.reach : z.r * 0.9f, z.implode, z.elem, !z.quiet);
+                if (z.kind == Z_SING) {
+                    vfx(FF_VOID, z.x, z.y, z.r, 0.5f, z.look);
+                    // effondrement : ceux qui survivent restent sonnes
+                    if (z.look == 2) stunAround(z.x, z.y, z.r, 1.2f);
+                }
                 if (z.kind == Z_HOLE) {
                     ffx(FF_HOLE, z.x, z.y, z.r, 0.7f);
                     shake = Math.max(shake, 0.35f);
@@ -1451,15 +1732,45 @@ final class Game {
             if (s.delay > 0) continue;
             strikes.remove(i);
             if (s.kind == K_BOLT) {
-                fx(FX_BOLT, s.x + rf(-60, 60), s.y - 900, s.x, s.y, 0, 0.2f, Pal.ELEM + Data.FOUDRE);
+                vfx(FF_BOLT, s.x, s.y, Math.max(42, s.r), 0.32f, s.look);
                 if (!s.quiet) {
-                    flash = Math.max(flash, 0.12f);
+                    flash = Math.max(flash, s.look == 2 ? 0.22f : 0.12f);
                     flashCol = 0xFFFFFFFF;
                 }
+                if (s.look == 2) shake = Math.max(shake, 0.35f);
+                // sol charge : l'eclair laisse un champ qui crepite
+                if (s.look == 3 && s.spell == Data.S_STORM) zone(Z_SPARK, Data.FOUDRE, s.x, s.y, s.r * 1.4f, 3f * durMul, s.dmg * 0.4f);
             } else if (s.kind == K_BEAM) {
-                fx(FX_BEAM, s.x, s.y, 0, 0, s.r, 0.35f, Pal.LIGHT + Data.LUMIERE);
+                if (s.spell == Data.S_BEAM) vfx(FF_PILLAR, s.x, s.y, Math.max(40, s.r), 0.5f, s.look);
+                else fx(FX_BEAM, s.x, s.y, 0, 0, s.r, 0.35f, Pal.LIGHT + Data.LUMIERE);
+            } else if (s.kind == K_SPIKE) {
+                vfx(FF_SPIKE, s.x, s.y, s.r, 0.6f, 0);
             }
             explode(s.x, s.y, s.r, s.dmg, s.elem, !s.quiet);
+            if (s.kind == K_METEOR && s.spell == Data.S_METEOR) {
+                // cratere de lave : l'impact laisse une flaque brulante ; asteroide : la terre tremble
+                if (s.look == 3) zone(Z_LAVA, Data.FEU, s.x, s.y, s.r * 0.8f, 4f * durMul, s.dmg * 0.5f);
+                if (s.look == 2) {
+                    shake = Math.max(shake, 0.35f);
+                    vfx(FF_QUAKE, s.x, s.y, s.r, 0.7f, 0);
+                }
+            }
+            if (s.kind == K_BEAM && s.spell == Data.S_BEAM) {
+                // colonne solaire : la lumiere reste et brule ; sentence : les ennemis affaiblis sont acheves
+                if (s.look == 2) zone(Z_SUN, Data.LUMIERE, s.x, s.y, s.r, 2.5f * durMul, s.dmg * 0.5f);
+                if (s.look == 3) {
+                    for (int j = 0; j < enemies.size(); j++) {
+                        Enemy e = enemies.get(j);
+                        float dx = e.x - s.x, dy = e.y - s.y, rr = s.r + e.r;
+                        if (e.hp <= 0 || dx * dx + dy * dy >= rr * rr) continue;
+                        if (e.boss || e.elite) hurt(e, s.dmg * 0.5f, Data.LUMIERE);
+                        else if (e.hp < e.maxHp * 0.3f) {
+                            e.hp = 0;
+                            vfx(FF_BOOM, e.x, e.y - e.r, 40, 0.35f, Data.LUMIERE);
+                        }
+                    }
+                }
+            }
             if (s.stun > 0) {
                 for (int j = 0; j < enemies.size(); j++) {
                     Enemy e = enemies.get(j);
@@ -1653,6 +1964,22 @@ final class Game {
 
     private void onKill2(Enemy e) {
         kills++;
+        if (spEvo[Data.S_MIASMA] == 1 && sp[Data.S_MIASMA] > 0) {
+            int clouds = 0;
+            boolean in = false;
+            for (int i = 0; i < zones.size(); i++) {
+                Zone z = zones.get(i);
+                if (z.kind != Z_MIASMA) continue;
+                clouds++;
+                float dx = z.x - e.x, dy = z.y - e.y, rr = z.r + e.r;
+                if (dx * dx + dy * dy < rr * rr) in = true;
+            }
+            if (in && clouds < 14) {
+                zone(Z_MIASMA, Data.OMBRE, e.x, e.y, 58 * areaMul, 3f * durMul, Data.dmg(Data.S_MIASMA, sp[Data.S_MIASMA]) * pwDmg(Data.S_MIASMA));
+                zones.get(zones.size() - 1).look = 1;
+                vfx(FF_BOOM, e.x, e.y, 50, 0.4f, Data.OMBRE);
+            }
+        }
         if (arena == 3) waveLeft -= 0.25f;
         if (!sandbox) {
             sv.totalKills++;
@@ -2229,6 +2556,8 @@ final class Game {
         for (int v : pas) b.append(v).append(',');
         b.append('|');
         for (boolean v : art) b.append(v ? '1' : '0');
+        b.append('|');
+        for (int v : spEvo) b.append(v);
         return b.toString();
     }
 
@@ -2294,6 +2623,10 @@ final class Game {
             for (int i = 0; i < sp.length; i++) sp[i] = i < a.length && a[i].length() > 0 ? Math.max(0, Math.min(Data.SPELL_MAX, Integer.parseInt(a[i]))) : 0;
             for (int i = 0; i < pas.length; i++) pas[i] = i < p.length && p[i].length() > 0 ? Math.max(0, Math.min(Data.MAX_LV, Integer.parseInt(p[i]))) : 0;
             for (int i = 0; i < art.length; i++) art[i] = i < part[3].length() && part[3].charAt(i) == '1';
+            for (int i = 0; i < Data.N_BASE; i++) {
+                int q = part.length > 4 && i < part[4].length() ? part[4].charAt(i) - '0' : 0;
+                spEvo[i] = sp[i] >= Data.SPELL_MAX && i != Data.S_BOULDER && q >= 1 && q <= 3 ? q : 0;
+            }
             pendingLv = 0;
             chestQueue = 0;
             nChoice = 0;
@@ -2303,6 +2636,8 @@ final class Game {
             hp = Math.max(1, Math.min(maxHp, v[6]));
             inv = 3f;
             say("Partie reprise", Pal.C[Pal.GOLD]);
+            // une partie gardee avant les eveils de sorts : ses sorts deja au niveau 7 choisissent leur eveil a la reprise
+            nextEvo();
             return true;
         } catch (Exception e) {
             return false;
@@ -2324,6 +2659,7 @@ final class Game {
             int[] x = Data.XFUSION[fusion[k] - 100];
             sp[x[2]] = 0;
             cd[x[2]] = 0;
+            spEvo[x[2]] = 0;
             xf[x[0]] = fusion[k] - 100 + 1;
             xtok[x[0]] = 4f;
         } else {
@@ -2331,6 +2667,7 @@ final class Game {
             for (int j = 1; j <= 2; j++) {
                 sp[f[j]] = 0;
                 cd[f[j]] = 0;
+                spEvo[f[j]] = 0;
                 if (f[j] == Data.S_BOULDER) {
                     rockEvo = 0;
                     xf[2] = 0;
@@ -2370,20 +2707,35 @@ final class Game {
     /** Choix de l'eveil (0 a 2) du sort designe par evoWhich. */
     void chooseEvo(int i) {
         if (state != EVOLVE || i < 0 || i > 2) return;
-        if (evoWhich == 0) starEvo = i + 1;
+        if (evoWhich >= 10) {
+            spEvo[evoWhich - 10] = i + 1;
+            cd[evoWhich - 10] = 0.3f;
+        } else if (evoWhich == 0) starEvo = i + 1;
         else if (evoWhich == 1) rayEvo = i + 1;
         else if (evoWhich == 3) fieldEvo = i + 1;
         else if (evoWhich == 4) slashEvo = i + 1;
         else rockEvo = i + 1;
         starT = novaT = rayT = rockT = 0;
-        say(Data.EVO[evoWhich][i] + " !", Pal.C[Pal.GOLD]);
+        say(Lang.RAW + Lang.tr(Data.evoName(evoWhich, i)) + " !", Pal.C[Pal.GOLD]);
         flash = 0.4f;
         flashCol = 0xFFFFE9A8;
+        if (nextEvo()) return;
         if (pendingLv > 0) rollChoices();
         else {
             state = RUN;
             inv = Math.max(inv, 0.6f);
         }
+    }
+
+    /** Un sort de base deja au niveau 7 mais pas encore eveille (partie gardee avant les eveils de sorts) : on ouvre son eveil. */
+    private boolean nextEvo() {
+        for (int q = 0; q < Data.N_BASE; q++) {
+            if (q == Data.S_BOULDER || sp[q] < Data.SPELL_MAX || spEvo[q] != 0) continue;
+            evoWhich = 10 + q;
+            state = EVOLVE;
+            return true;
+        }
+        return false;
     }
 
     // ---- rochers gardiens : nombre, rayon du cercle et taille dependent de l'eveil
@@ -2608,6 +2960,7 @@ final class Game {
     void sbSpell(int i, int lv) {
         sp[i] = Math.max(0, Math.min(i >= Data.N_BASE ? 1 : Data.SPELL_MAX, lv));
         if (sp[i] == 0) cd[i] = 0;
+        if (i < Data.N_BASE && sp[i] < Data.SPELL_MAX) spEvo[i] = 0;
         if (i == Data.S_BOULDER && sp[i] < Data.SPELL_MAX) {
             rockEvo = 0;
             xf[2] = 0;
@@ -2628,6 +2981,16 @@ final class Game {
             xf[p] = 0;
         }
         recalc();
+    }
+
+    /** Eveil d'un sort de base (0 = aucun, 1 a 3) : le sort passe au niveau 7. */
+    void sbSpEvo(int i, int e) {
+        if (i < 0 || i >= Data.N_BASE || i == Data.S_BOULDER) return;
+        e = Math.max(0, Math.min(3, e));
+        if (e > 0 && sp[i] < Data.SPELL_MAX) sbSpell(i, Data.SPELL_MAX);
+        spEvo[i] = e;
+        cd[i] = 0;
+        if (i == Data.S_SHIELD) shieldN = Math.min(shieldN, 1);
     }
 
     private void sbEvoRaw(int p, int e) {
@@ -2671,6 +3034,8 @@ final class Game {
             sp[i] = max && i < Data.N_BASE ? Data.SPELL_MAX : 0;
             cd[i] = 0;
         }
+        Arrays.fill(spEvo, 0);
+        later.clear();
         for (int p = 0; p < 5; p++) {
             sbPower(p, max ? Data.STAR_MAX : 0);
             sbEvoRaw(p, 0);
@@ -3017,6 +3382,10 @@ final class Game {
             sp[id]++;
             if (id == Data.S_BOULDER && sp[id] >= Data.SPELL_MAX && rockEvo == 0) {
                 awaken(2);
+                return;
+            }
+            if (id < Data.N_BASE && id != Data.S_BOULDER && sp[id] >= Data.SPELL_MAX && spEvo[id] == 0) {
+                awaken(10 + id);
                 return;
             }
             if (id >= Data.N_BASE) {

@@ -25,6 +25,12 @@ final class Assets {
     final Bitmap[] ring = new Bitmap[2];
     final Bitmap[] flame = new Bitmap[2];
     final Bitmap[] splat = new Bitmap[3];
+    // effets peints des sorts (deja en couleurs) : explosions animees par element, projectiles, zones
+    static final int BOOM_N = 6;
+    final Bitmap[][] boom = new Bitmap[8][BOOM_N];
+    final Bitmap[] vBolt = new Bitmap[3], vSpark = new Bitmap[2], vSmoke = new Bitmap[2], vMiasma = new Bitmap[2];
+    final Bitmap vFireball, vMissile, vShadow, vLight, vLance, vCrystal, vSpike, vMeteor, vWave, vWhirl, vVortex, vVoid, vPillar, vHalo, vRays, vDome, vOrb, vShock,
+            vLava, vFrost, vEmber;
     Typeface title, body, bold;
 
     Assets(AssetManager am) {
@@ -60,6 +66,34 @@ final class Assets {
             flame[i] = get("fx/flame" + i);
         }
         for (int i = 0; i < 3; i++) splat[i] = get("fx/splat" + i);
+        for (int e = 0; e < 8; e++) for (int k = 0; k < BOOM_N; k++) boom[e][k] = get("vfx/boom" + e + "_" + k);
+        for (int i = 0; i < 3; i++) vBolt[i] = get("vfx/bolt" + i);
+        for (int i = 0; i < 2; i++) {
+            vSpark[i] = get("vfx/sparkweb" + i);
+            vSmoke[i] = get("vfx/smoke" + i);
+            vMiasma[i] = get("vfx/miasma" + i);
+        }
+        vFireball = get("vfx/fireball");
+        vMissile = get("vfx/missile");
+        vShadow = get("vfx/shadowbolt");
+        vLight = get("vfx/lightbolt");
+        vLance = get("vfx/lance");
+        vCrystal = get("vfx/crystal");
+        vSpike = get("vfx/rockspike");
+        vMeteor = get("vfx/meteor");
+        vWave = get("vfx/wave");
+        vWhirl = get("vfx/whirl");
+        vVortex = get("vfx/vortex");
+        vVoid = get("vfx/void");
+        vPillar = get("vfx/pillar");
+        vHalo = get("vfx/halo");
+        vRays = get("vfx/rays");
+        vDome = get("vfx/dome");
+        vOrb = get("vfx/orb");
+        vShock = get("vfx/shock");
+        vLava = get("vfx/lava");
+        vFrost = get("vfx/frostpatch");
+        vEmber = get("vfx/ember");
         part[DOT] = dot;
         part[GLOW] = glow;
         part[STAR] = star;
