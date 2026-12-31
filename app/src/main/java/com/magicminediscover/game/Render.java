@@ -19,7 +19,7 @@ import java.util.Arrays;
 /** Dessin du monde : sol, decors, creatures, sorts, particules, nuit, meteo. Style a plat, a l'encre. */
 final class Render {
     static final float TILE = 768f;
-    private static final boolean[][] DECOR_BIG = {{true, false}, {true, true}, {true, false}, {true, false}, {true, true}};
+    private static final boolean[][] DECOR_BIG = {{true, false}, {true, true}, {true, false}, {true, false}, {true, true}, {true, false}};
 
     private final Assets as;
     private final Paint pb = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -1774,7 +1774,7 @@ final class Render {
                 }
             } else {
                 int pal = kind == 2 ? Pal.INK : kind == 3 ? Pal.ELEM + Data.TERRE : Pal.WHITE;
-                float vx = kind == 3 ? 900 : kind == 4 ? 60 : -30, vy = kind == 3 ? 60 : kind == 4 ? 190 : -110;
+                float vx = kind == 3 ? 900 : kind == 4 ? 60 : kind == 5 ? 0 : -30, vy = kind == 3 ? 60 : kind == 4 ? 190 : kind == 5 ? -170 : -110;
                 tint(pb, pal, kind == 3 ? 0.4f : 0.75f);
                 for (int i = 0; i < n; i++) {
                     int h = Game.hash(i, 29);
@@ -1785,6 +1785,7 @@ final class Render {
                     x += (float) Math.sin(t * 2 + i) * 14 - 100;
                     y -= 100;
                     if (kind == 3) spr(c, as.streak, x, y, 70, 8, 4, pb);
+                    else if (kind == 5) spr(c, as.ring[i & 1], x, y, 9 + (h >>> 29) * 2, 9 + (h >>> 29) * 2, 0, pb);   // bulles
                     else spr(c, as.dot, x, y, 5 + (h >>> 29), 5 + (h >>> 29), 0, pb);
                 }
             }

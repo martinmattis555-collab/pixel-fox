@@ -859,9 +859,228 @@ def d_pine(t=0.0):
     return S
 
 
-ENEMIES = [slime, bat, skeleton, ghoul, spectre, imp, spider, fire_elem, ice_elem, golem, beholder, sporeling, knight, wolf, cultist, demon]
-BOSSES = [treant, lich, demon_lord, colossus, titan]
-DECOR = [[d_pillar, d_column], [d_deadtree, d_bigshroom], [d_thorns, d_bones], [d_obelisk, d_urn], [d_icespike, d_pine]]
+# ---------------------------------------------------------------- Abysses englouties : monstres, boss, decors
+def jelly(t=0.0):
+    """Meduse : cloche bombee qui bat, taches lumineuses, tentacules qui ondulent."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    y = 1.0 + 0.07 * w
+    q = 0.05 * w
+    c, glow = (150, 118, 236), (120, 244, 255)
+    S.add(ellipsoid((0, y, 0), (0.4 + q, 0.3 - q * 0.6, 0.38 + q)), c, k=0, spec=0.9, gloss=60)
+    S.add(ellipsoid((0, y - 0.16, 0), (0.36 + q, 0.1, 0.34 + q)), darker(c, 0.7), k=0.05)
+    for a in (20, 100, 180, 260, 330):
+        ra = np.radians(a)
+        S.add(sphere((0.3 * np.cos(ra), y + 0.16, 0.28 * np.sin(ra)), 0.06), glow, k=0.02, emis=0.9)
+    S.add(sphere((0, y + 0.3, 0), 0.07), glow, k=0.02, emis=0.9)
+    for i, a in enumerate((0, 60, 120, 180, 240, 300)):
+        ra = np.radians(a)
+        ca, sa = np.cos(ra), np.sin(ra)
+        ph = w * (1 if i % 2 else -1)
+        S.add(chain([(0.26 * ca, y - 0.2, 0.26 * sa), (0.3 * ca + 0.07 * ph, y - 0.52, 0.3 * sa), (0.22 * ca - 0.07 * ph, y - 0.84, 0.22 * sa)], 0.045, 0.012),
+              darker(c, 0.85), k=0.03)
+    for sz in (1, -1):
+        S.add(sphere((0.35, y + 0.0, 0.12 * sz), 0.05), (245, 250, 255), k=0.01, emis=0.7)
+        S.add(sphere((0.39, y + 0.0, 0.125 * sz), 0.024), (20, 14, 40), k=0)
+    return S
+
+
+def crab(t=0.0):
+    """Crabe cuirasse : carapace large, grosses pinces, yeux au bout de tiges."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    c = (198, 74, 54)
+    S.add(disp(ellipsoid((0, 0.38, 0), (0.33, 0.2, 0.46)), 0.014, 10), c, k=0, spec=0.6, gloss=40)
+    S.add(ellipsoid((0.02, 0.28, 0), (0.29, 0.12, 0.4)), (234, 198, 164), k=0.03)
+    for i, lx in enumerate((0.12, -0.04, -0.2)):
+        for sz in (1, -1):
+            ph = w * (1 if (i + (sz > 0)) % 2 == 0 else -1) * 0.08
+            S.add(capsule((lx, 0.32, 0.36 * sz), (lx + ph * 0.5, 0.46, 0.66 * sz), 0.05, 0.04), darker(c, 0.85), k=0.03, spec=0.5)
+            S.add(capsule((lx + ph * 0.5, 0.46, 0.66 * sz), (lx + ph, 0.02, 0.8 * sz), 0.04, 0.012), darker(c, 0.75), k=0.02, spec=0.5)
+    for sz in (1, -1):
+        lift = 0.05 * w * sz
+        S.add(capsule((0.2, 0.36, 0.34 * sz), (0.42, 0.46 + lift, 0.5 * sz), 0.07, 0.06), c, k=0.04, spec=0.5)
+        S.add(ellipsoid((0.58, 0.5 + lift, 0.5 * sz), (0.18, 0.12, 0.11)), darker(c, 1.1), k=0.04, spec=0.6)
+        S.add(capsule((0.6, 0.42 + lift, 0.5 * sz), (0.78, 0.4 + lift, 0.5 * sz), 0.05, 0.012), darker(c, 0.8), k=0.01)
+        S.add(capsule((0.64, 0.56 + lift, 0.5 * sz), (0.8, 0.5 + lift, 0.5 * sz), 0.05, 0.012), darker(c, 1.1), k=0.01)
+        S.add(capsule((0.26, 0.5, 0.1 * sz), (0.31, 0.68, 0.12 * sz), 0.025, 0.02), darker(c, 0.8), k=0.01)
+        S.add(sphere((0.32, 0.71, 0.12 * sz), 0.05), (245, 245, 235), k=0, emis=0.5)
+        S.add(sphere((0.36, 0.71, 0.125 * sz), 0.024), (16, 12, 12), k=0)
+    S.cut(ellipsoid((0.33, 0.3, 0), (0.05, 0.03, 0.12)), (70, 20, 16))
+    return S
+
+
+def piranha(t=0.0):
+    """Piranha d'encre : petit poisson a machoire dentue, qui nage au-dessus du sol."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    y = 0.8 + 0.04 * np.cos(PI2 * t)
+    c = (58, 98, 124)
+    S.add(ellipsoid((0, y, 0), (0.34, 0.21, 0.13)), c, k=0, spec=0.8, gloss=50)
+    S.add(ellipsoid((0.03, y - 0.09, 0), (0.28, 0.12, 0.115)), (214, 92, 70), k=0.05, spec=0.7)
+    S.add(ellipsoid((-0.44, y, 0.07 * w), (0.13, 0.21, 0.03), R=rot(ay=22 * w)), darker(c, 0.8), k=0.04)
+    S.add(ellipsoid((-0.04, y + 0.23, 0), (0.17, 0.09, 0.02)), darker(c, 0.8), k=0.03)
+    S.cut(ellipsoid((0.3, y - 0.05, 0), (0.11, 0.05, 0.15)), (60, 14, 20))
+    for sz in (1, -1):
+        S.add(sphere((0.2, y + 0.07, 0.105 * sz), 0.05), (255, 224, 70), k=0, emis=0.8)
+        S.add(sphere((0.235, y + 0.07, 0.115 * sz), 0.024), (12, 12, 12), k=0)
+        S.add(ellipsoid((0.02, y - 0.04, 0.15 * sz), (0.09, 0.02, 0.07), R=rot(ax=30 * sz)), darker(c, 0.8), k=0.02)
+        for dx in (0.24, 0.31):
+            S.add(capsule((dx, y - 0.0, 0.05 * sz), (dx + 0.01, y - 0.07, 0.05 * sz), 0.014, 0.004), (245, 245, 235), k=0)
+            S.add(capsule((dx + 0.02, y - 0.1, 0.05 * sz), (dx + 0.03, y - 0.04, 0.05 * sz), 0.014, 0.004), (245, 245, 235), k=0)
+    return S
+
+
+def eel(t=0.0):
+    """Murene : long corps qui serpente au sol, tete dressee, gueule ouverte."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    c = (74, 116, 84)
+    pts = [(-0.74, 0.09, 0.14 * w), (-0.46, 0.12, -0.16 * w), (-0.16, 0.2, 0.12 * w), (0.1, 0.46, 0.0), (0.24, 0.78, 0.0)]
+    S.add(chain(pts, 0.07, 0.15), c, k=0.05, spec=0.7, gloss=40)
+    S.add(ellipsoid((0.38, 0.84, 0), (0.21, 0.12, 0.13)), c, k=0.06, spec=0.7)
+    S.add(ellipsoid((0.36, 0.75, 0), (0.18, 0.06, 0.11)), (206, 196, 130), k=0.04)
+    S.cut(ellipsoid((0.5, 0.79, 0), (0.1, 0.035, 0.14)), (70, 16, 22))
+    for sz in (1, -1):
+        S.add(sphere((0.42, 0.9, 0.09 * sz), 0.04), (255, 226, 80), k=0, emis=0.9)
+        S.add(sphere((0.45, 0.9, 0.1 * sz), 0.018), (12, 12, 12), k=0)
+        for dx in (0.46, 0.53):
+            S.add(capsule((dx, 0.83, 0.05 * sz), (dx + 0.01, 0.77, 0.05 * sz), 0.013, 0.004), (245, 245, 235), k=0)
+    for (x, yy, z) in ((-0.5, 0.2, -0.1 * w), (-0.2, 0.31, 0.08 * w), (0.06, 0.6, 0.0), (0.2, 0.9, 0.0)):
+        S.add(ellipsoid((x, yy + 0.05, z), (0.12, 0.07, 0.015)), darker(c, 0.7), k=0.03)
+    for (x, yy, z) in ((-0.6, 0.12, 0.08), (-0.3, 0.2, -0.08), (0.0, 0.36, 0.1), (0.2, 0.66, -0.1)):
+        S.add(sphere((x, yy, z), 0.04), (210, 255, 120), k=0.02, emis=0.85)
+    return S
+
+
+def urchin(t=0.0):
+    """Oursin : boule herissee de piquants, qui sautille."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    y = 0.44 + 0.06 * abs(w)
+    S.add(sphere((0, y, 0), 0.25), (54, 38, 74), k=0, spec=0.6, gloss=30)
+    n = 26
+    for i in range(n):
+        z = 1 - 1.75 * (i + 0.5) / n
+        rr = np.sqrt(max(0.0, 1 - z * z))
+        a = i * 2.39996
+        d = (rr * np.cos(a), z, rr * np.sin(a))
+        L = 0.5 + 0.05 * w * (1 if i % 2 else -1)
+        S.add(capsule((d[0] * 0.2, y + d[1] * 0.2, d[2] * 0.2), (d[0] * L, y + d[1] * L, d[2] * L), 0.038, 0.006), (124, 84, 168), k=0.02, spec=0.5)
+    for sz in (1, -1):
+        S.add(sphere((0.22, y + 0.05, 0.09 * sz), 0.045), (255, 150, 50), k=0, emis=1.0)
+    return S
+
+
+def triton(t=0.0):
+    """Triton noye : colosse a peau d'algue, nageoires sur la tete et les bras, yeux blafards."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    c = (54, 122, 112)
+    j = biped(S, t, c, hip=0.56, sh=1.12, head=(0.1, 1.3), head_r=0.2, torso=(0.3, 0.34, 0.28), arm=0.1,
+              leg=0.1, stride=0.15, pose='low', lean=0.08, feet=(30, 60, 58))
+    hc = j['head']
+    y0 = j['y0']
+    S.add(ellipsoid((0.16, 0.86 + y0, 0), (0.2, 0.26, 0.2)), (176, 206, 170), k=0.05)
+    S.add(ellipsoid((hc[0] - 0.06, hc[1] + 0.2, 0), (0.2, 0.16, 0.025)), (60, 230, 200), k=0.04, emis=0.6)
+    for sz in (1, -1):
+        S.add(sphere((0.08, 1.14 + y0, 0.34 * sz), 0.17), darker(c, 1.12), k=0.06)
+        S.add(ellipsoid((hc[0] - 0.02, hc[1] + 0.02, 0.24 * sz), (0.11, 0.13, 0.02), R=rot(ay=26 * sz)), (36, 170, 150), k=0.03)
+        S.add(sphere((hc[0] + 0.17, hc[1] + 0.03, 0.08 * sz), 0.05), (190, 255, 240), k=0, emis=1.0)
+        S.add(ellipsoid((-0.06, 0.92 + y0, 0.44 * sz), (0.1, 0.16, 0.02), R=rot(ax=18 * sz)), (60, 230, 200), k=0.03, emis=0.6)
+        S.add(sphere((0.12 - 0.03 * sz, 1.26 + y0, 0.3 * sz), 0.05), (206, 200, 180), k=0.02)
+    S.cut(ellipsoid((hc[0] + 0.18, hc[1] - 0.09, 0), (0.06, 0.035, 0.11)), (16, 40, 40))
+    for sz in (1, -1):
+        S.add(capsule((hc[0] + 0.18, hc[1] - 0.11, 0.06 * sz), (hc[0] + 0.2, hc[1] - 0.04, 0.06 * sz), 0.016, 0.004), (240, 240, 226), k=0)
+    S.add(chain([(-0.18, 0.56, 0), (-0.44, 0.36, 0.08 * w), (-0.7, 0.3, 0.14 * w)], 0.08, 0.02), c, k=0.04)
+    S.add(ellipsoid((-0.8, 0.3, 0.16 * w), (0.1, 0.14, 0.02)), (36, 170, 150), k=0.03)
+    return S
+
+
+def angler(t=0.0):
+    """Poisson-lanterne : corps rond et sombre, gueule pleine d'aiguilles, leurre lumineux au bout d'une tige."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    y = 0.86 + 0.05 * np.sin(PI2 * t)
+    c = (60, 52, 80)
+    S.add(disp(ellipsoid((0, y, 0), (0.38, 0.32, 0.3)), 0.016, 10), c, k=0, spec=0.6, gloss=40)
+    S.add(ellipsoid((-0.46, y, 0.06 * w), (0.12, 0.23, 0.03), R=rot(ay=20 * w)), darker(c, 0.8), k=0.05)
+    S.cut(ellipsoid((0.3, y - 0.07, 0), (0.2, 0.1, 0.27)), (40, 10, 26))
+    for sz in (1, -1):
+        S.add(ellipsoid((-0.04, y - 0.06, 0.31 * sz), (0.12, 0.03, 0.11), R=rot(ax=24 * sz)), darker(c, 0.8), k=0.03)
+        S.add(sphere((0.2, y + 0.15, 0.17 * sz), 0.055), (240, 246, 250), k=0.01, emis=0.7)
+        S.add(sphere((0.24, y + 0.15, 0.185 * sz), 0.026), (10, 10, 14), k=0)
+        for dx, dz in ((0.36, 0.06), (0.3, 0.16), (0.2, 0.22)):
+            S.add(capsule((dx, y + 0.02, dz * sz), (dx + 0.02, y - 0.1, dz * sz), 0.016, 0.003), (240, 240, 226), k=0)
+            S.add(capsule((dx + 0.02, y - 0.16, dz * sz), (dx + 0.03, y - 0.05, dz * sz), 0.016, 0.003), (240, 240, 226), k=0)
+    tip = (0.6, y + 0.5 + 0.05 * w, 0)
+    S.add(chain([(0.1, y + 0.3, 0), (0.3, y + 0.64, 0), tip], 0.032, 0.014), darker(c, 1.2), k=0.03)
+    S.add(sphere(tip, 0.1), (140, 255, 214), k=0.01, emis=1.0)
+    return S
+
+
+def kraken(t=0.0):
+    """Kraken des abysses : tete bulbeuse, grands yeux jaunes, huit tentacules, deux bras dresses."""
+    S = Scene()
+    w = np.sin(PI2 * t)
+    c, glow = (126, 54, 100), (120, 255, 230)
+    S.add(disp(ellipsoid((-0.1, 1.52, 0), (0.52, 0.74, 0.5), R=rot(az=-12)), 0.03, 8), c, k=0, spec=0.7, gloss=40)
+    S.add(disp(sphere((0.04, 0.76, 0), 0.5), 0.02, 9), darker(c, 0.92), k=0.12, spec=0.6)
+    S.add(ellipsoid((0.3, 0.66, 0), (0.24, 0.3, 0.3)), (224, 174, 196), k=0.06)
+    for sz in (1, -1):
+        S.add(sphere((0.4, 1.04, 0.27 * sz), 0.12), (255, 226, 80), k=0.02, emis=0.9)
+        S.add(ellipsoid((0.5, 1.04, 0.29 * sz), (0.03, 0.09, 0.03)), (14, 10, 14), k=0)
+        ph = w * sz
+        arm = [(0.2, 0.84, 0.4 * sz), (0.62, 1.32, 0.78 * sz), (0.92, 1.8 + 0.14 * ph, 0.72 * sz), (1.1, 1.6 + 0.1 * ph, 0.54 * sz)]
+        S.add(chain(arm, 0.14, 0.06), c, k=0.06, spec=0.6)
+        S.add(ellipsoid(arm[-1], (0.14, 0.09, 0.1)), darker(c, 1.15), k=0.05)
+        for u in (0.35, 0.55, 0.75):
+            S.add(sphere((0.2 + 0.72 * u + 0.05, 0.84 + 0.96 * u - 0.1, (0.4 + 0.32 * u) * sz), 0.04), (236, 190, 210), k=0.01)
+    for i, a in enumerate((25, 70, 115, 160, 200, 245, 290, 335)):
+        ra = np.radians(a)
+        ca, sa = np.cos(ra), np.sin(ra)
+        ph = w * (1 if i % 2 else -1)
+        S.add(chain([(0.3 * ca, 0.5, 0.3 * sa), (0.72 * ca, 0.18, 0.72 * sa), (1.04 * ca, 0.3 + 0.16 * ph, 1.04 * sa), (1.16 * ca, 0.72 + 0.22 * ph, 1.16 * sa)], 0.16, 0.04),
+              c, k=0.08, spec=0.6)
+    S.cut(ellipsoid((0.5, 0.7, 0), (0.08, 0.07, 0.12)), (40, 12, 30))
+    for x, yy, z in ((0.2, 1.9, 0.3), (-0.3, 2.0, -0.2), (0.3, 1.5, -0.36), (-0.1, 2.2, 0.1), (0.36, 1.66, 0.12)):
+        S.add(sphere((x, yy, z), 0.07), glow, k=0.02, emis=0.9)
+    return S
+
+
+def d_coral(t=0.0):
+    """Grand corail a branches, pointes lumineuses, algues au pied."""
+    S = Scene()
+    c, tip = (228, 98, 112), (255, 206, 186)
+    S.add(chain([(0, 0.0, 0), (0.02, 0.5, 0), (-0.04, 0.96, 0.04)], 0.15, 0.09), c, k=0)
+    for (a, b, d) in (((0.02, 0.5, 0), (0.42, 0.9, 0.1), (0.5, 1.4, 0.16)), ((0.0, 0.6, 0), (-0.36, 1.0, -0.2), (-0.5, 1.5, -0.16)),
+                      ((-0.04, 0.96, 0.04), (0.14, 1.4, -0.14), (0.1, 1.9, -0.1)), ((-0.04, 0.96, 0.04), (-0.16, 1.44, 0.3), (-0.06, 1.8, 0.44)),
+                      ((0.02, 0.4, 0), (0.2, 0.62, -0.4), (0.3, 1.04, -0.5))):
+        S.add(chain([a, b, d], 0.09, 0.05), c, k=0.06)
+        S.add(sphere(d, 0.075), tip, k=0.03, emis=0.5)
+    for (x, z, hgt, ph) in ((0.5, 0.36, 0.7, 0.1), (-0.5, 0.3, 0.56, -0.1), (0.36, -0.2, 0.5, 0.08)):
+        S.add(chain([(x, 0, z), (x + ph, hgt * 0.5, z), (x - ph, hgt, z)], 0.04, 0.015), (52, 150, 112), k=0.02)
+    S.add(disp(ellipsoid((0.0, 0.06, 0.0), (0.46, 0.1, 0.4)), 0.02, 8), (70, 92, 104), k=0.05)
+    return S
+
+
+def d_clam(t=0.0):
+    """Benitier geant entrouvert sur sa perle lumineuse."""
+    S = Scene()
+    c = (178, 152, 196)
+    S.add(disp(ellipsoid((0, 0.14, 0), (0.44, 0.14, 0.38)), 0.02, 12), c, k=0)
+    S.add(disp(ellipsoid((-0.14, 0.46, 0), (0.44, 0.11, 0.38), R=rot(az=-40)), 0.02, 12), darker(c, 1.08), k=0)
+    S.add(ellipsoid((0.0, 0.2, 0), (0.34, 0.06, 0.3)), (244, 220, 230), k=0.02)
+    S.add(sphere((0.06, 0.32, 0), 0.13), (226, 255, 250), k=0.01, emis=0.8, spec=0.9, gloss=70)
+    S.add(disp(ellipsoid((-0.5, 0.07, 0.3), (0.14, 0.08, 0.12)), 0.02, 9), (70, 92, 104), k=0)
+    S.add(chain([(0.5, 0, -0.3), (0.56, 0.3, -0.3), (0.46, 0.56, -0.3)], 0.035, 0.012), (52, 150, 112), k=0.02)
+    return S
+
+
+ENEMIES = [slime, bat, skeleton, ghoul, spectre, imp, spider, fire_elem, ice_elem, golem, beholder, sporeling, knight, wolf, cultist, demon,
+           jelly, crab, piranha, eel, urchin, triton, angler]
+BOSSES = [treant, lich, demon_lord, colossus, titan, kraken]
+DECOR = [[d_pillar, d_column], [d_deadtree, d_bigshroom], [d_thorns, d_bones], [d_obelisk, d_urn], [d_icespike, d_pine], [d_coral, d_clam]]
 
 # decors : True = grand (cadrage large), False = petit
-DECOR_BIG = [[True, False], [True, True], [True, False], [True, False], [True, True]]
+DECOR_BIG = [[True, False], [True, True], [True, False], [True, False], [True, True], [True, False]]

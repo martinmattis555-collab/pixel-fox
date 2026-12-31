@@ -15,7 +15,7 @@ final class Save {
     final int[] pwLv = new int[Data.PW_N], pwCards = new int[Data.PW_N];
     final int[] best = new int[Data.N_REALM];
     final int[] bossKills = new int[Data.N_REALM];
-    final int[] seen = new int[Data.N_ENEMY + Data.N_BOSS];
+    final int[] seen = new int[Data.N_TYPE];
     boolean stick, numbers, shake;
     /** Volumes de 0 a 100 (0 = coupe), et nombre de points ADN deja achetes (leur prix monte a chaque achat). */
     int musicVol, soundVol, adnBought;

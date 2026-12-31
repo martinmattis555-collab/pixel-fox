@@ -34,7 +34,10 @@ def job(j):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    jobs = [('e', i) for i in range(16)] + [('b', i) for i in range(5)] + [('m', i) for i in range(12)] + [('p', i) for i in range(12)] + [('d', i) for i in range(10)]
+    jobs = [('e', i) for i in range(len(M.ENEMIES))] + [('b', i) for i in range(len(M.BOSSES))] + [('m', i) for i in range(12)] + [('p', i) for i in range(12)] + [('d', i) for i in range(2 * len(M.DECOR))]
+    if len(sys.argv) > 1:
+        # seulement certaines planches : python3 gen_sprites.py e16 e17 b5 d10
+        jobs = [(a[0], int(a[1:])) for a in sys.argv[1:]]
     t0 = time.time()
     with ProcessPoolExecutor(2) as ex:
         for n in ex.map(job, jobs):

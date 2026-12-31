@@ -739,7 +739,7 @@ public class GameView extends View {
         header("Royaumes");
         if (realmView < 0 || realmView >= Data.N_REALM) realmView = Math.max(0, Math.min(Data.N_REALM - 1, sv.realm));
         int i = realmView;
-        boolean open = i < sv.realmsOpen, done = sv.best[i] >= Data.CLASSIC;
+        boolean open = Data.realmOpen(i, sv.realmsOpen), done = sv.best[i] >= Data.CLASSIC;
         int acc = Data.REALM_ACCENT[i];
         ui.fill(0, 120, VW, VH - 120, Pal.alpha(Ui.INK, 0.86f));
         // nom et fleches
@@ -788,9 +788,9 @@ public class GameView extends View {
         ui.icon("ui_clock", VW / 2 - tw / 2 - 26, y + 52, 38, done ? Ui.GOLD : Ui.GREEN);
         ui.text(tm, VW / 2 + 22, y + 64, 34, done ? Ui.GOLD : Ui.GREEN, Ui.CENTER, Ui.TITLE);
         y += 104;
-        String story = open ? Data.REALM_STORY[i] : "Tiens 12:00 dans « " + Data.REALM[i - 1] + " » pour ouvrir ce royaume.";
+        String story = open ? Data.REALM_STORY[i] : "Tiens 12:00 dans « " + Data.REALM[Math.max(0, i - 1)] + " » pour ouvrir ce royaume.";
         y = wrapC(story, VW / 2, y + 26, 600, 27, open ? Ui.PALE : Ui.GREY) + 10;
-        if (open && !done) ui.text(i < Data.N_REALM - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant." : "Tiens 12:00 pour terminer le dernier royaume.", VW / 2, y + 26, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
+        if (open && !done) ui.text(i < Data.N_CHAIN - 1 ? "Tiens 12:00 pour ouvrir le royaume suivant." : i == Data.ABYSS ? "Royaume ouvert à tous : tiens 12:00 pour le terminer." : "Tiens 12:00 pour terminer le dernier royaume.", VW / 2, y + 26, 24, Ui.GREY, Ui.CENTER, Ui.BODY);
         else if (open) ui.text("Royaume terminé.", VW / 2, y + 26, 24, Ui.GOLD, Ui.CENTER, Ui.BODY);
         if (!open) return;
         // boutons
@@ -1571,8 +1571,9 @@ public class GameView extends View {
                 y += 152;
             }
         } else if (wikiTab == 3) {
-            for (int i = 0; i < Data.N_ENEMY + Data.N_BOSS; i++) {
-                boolean seen = sv.seen[i] > 0, bs = i >= Data.N_ENEMY;
+            for (int q = 0; q < Data.BESTIARY.length; q++) {
+                int i = Data.BESTIARY[q];
+                boolean seen = sv.seen[i] > 0, bs = Data.isBoss(i);
                 ui.enter(i);
                 if (bs) ui.panel(24, y, 672, 118, Ui.RED);
                 else ui.panel(24, y, 672, 118);
@@ -2144,19 +2145,23 @@ public class GameView extends View {
         }
         y += 90;
         // royaume : l'hote choisit parmi ceux qu'il a debloques
-        int open = Math.max(1, Math.min(Data.N_REALM, sv.realmsOpen));
-        boolean pick = lb.isHost() && open > 1;
+        int open = Math.max(1, Math.min(Data.N_CHAIN, sv.realmsOpen));
+        boolean pick = lb.isHost();
         ui.panel(24, y, 672, 80, Data.REALM_ACCENT[lb.realm]);
         ui.text(Data.REALM[lb.realm], VW / 2, y + 54, ui.fit(Data.REALM[lb.realm], 36, 440, Ui.TITLE), Data.REALM_ACCENT[lb.realm], Ui.CENTER, Ui.TITLE);
         if (pick) {
             ui.text("<", 70, y + 56, 46, Ui.WHITE, Ui.CENTER, Ui.TITLE);
             ui.text(">", 650, y + 56, 46, Ui.WHITE, Ui.CENTER, Ui.TITLE);
-            int r = Math.min(lb.realm, open - 1);
-            if (ui.hit(24, y, 200, 80)) lb.set(lb.diff, (r + open - 1) % open);
-            else if (ui.hit(224, y, 472, 80)) lb.set(lb.diff, (r + 1) % open);
+            // royaumes ouverts : ceux de la chaine deja debloques, plus les Abysses englouties
+            int dir = ui.hit(24, y, 200, 80) ? -1 : ui.hit(224, y, 472, 80) ? 1 : 0, r = lb.realm;
+            for (int q = 0; q < Data.N_REALM && dir != 0; q++) {
+                r = (r + dir + Data.N_REALM) % Data.N_REALM;
+                if (Data.realmOpen(r, sv.realmsOpen)) break;
+            }
+            if (dir != 0) lb.set(lb.diff, r);
         }
         y += 88;
-        String hint = lb.isHost() && open < Data.N_REALM ? "Tiens 12:00 en solo pour débloquer d'autres royaumes." : "Plus il y a de joueurs, plus les monstres sont nombreux et solides.";
+        String hint = lb.isHost() && open < Data.N_CHAIN ? "Tiens 12:00 en solo pour débloquer d'autres royaumes." : "Plus il y a de joueurs, plus les monstres sont nombreux et solides.";
         ui.wrap(hint, 40, y + 22, 640, 24, Ui.GREY, Ui.BODY);
         float by = Math.max(y + 70, VH - 200);
         if (lb.isHost()) {

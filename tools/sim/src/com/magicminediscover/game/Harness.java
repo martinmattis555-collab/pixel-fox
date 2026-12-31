@@ -1083,6 +1083,45 @@ public class Harness {
             System.out.println("totem : chute vue " + a1 + ", pose vu " + a2 + ", distance au mage " + (int) Math.hypot(g.pillarX - g.px, g.pillarY - g.py));
             System.exit(0);
         }
+        if (mode.equals("abyss")) {
+            // Abysses englouties : royaume ouvert sans rien avoir debloque, ses sept monstres, son boss, captures
+            Game g = v.g;
+            v.sv.realmsOpen = 1;
+            System.out.println("royaume " + Data.REALM[Data.ABYSS] + " ouvert avec un seul royaume debloque : " + Data.realmOpen(Data.ABYSS, 1) + " ; Foret d'encre toujours fermee : " + !Data.realmOpen(1, 1));
+            // ecran des royaumes : on va jusqu'au dernier avec la fleche, puis Jouer classique
+            v.screen = GameView.REALMS;
+            for (int i = 0; i < 5; i++) frame(0.05f);
+            for (int k = 0; k < 5; k++) { tap(620, 190); for (int i = 0; i < 3; i++) frame(0.05f); }
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            shot("abyss_royaume");
+            tap(195, VH - 100);
+            for (int i = 0; i < 6; i++) frame(0.05f);
+            System.out.println("Jouer classique depuis l'ecran : ecran " + v.screen + " (7 = jeu), royaume de la partie " + g.realm);
+            g.endless = true;
+            g.start(Data.ABYSS);
+            v.screen = GameView.PLAY;
+            int[] seenType = new int[Data.N_TYPE];
+            int errors = 0, bossType = -1;
+            boolean s1 = false, s2 = false, s3 = false;
+            try {
+                while (g.time < 400 && g.state != Game.DEAD) {
+                    bot(g, 0.0166f, true);
+                    for (int i = 0; i < g.enemies.size(); i++) seenType[g.enemies.get(i).type]++;
+                    if (g.boss != null) bossType = g.boss.type;
+                    if (!s1 && g.time > 70) { s1 = true; frame(0.001f); shot("abyss_debut"); }
+                    if (!s2 && g.boss != null && g.arena == 2 && g.time > 0) { float d = (float) Math.hypot(g.boss.x - g.px, g.boss.y - g.py); if (d < 260) { s2 = true; frame(0.001f); shot("abyss_boss"); } }
+                    if (!s3 && g.time > 300) { s3 = true; frame(0.001f); shot("abyss_foule"); }
+                    if (g.arena == 2 && g.boss != null && s2) g.boss.hp -= 30;
+                }
+            } catch (Throwable t) { errors++; System.out.println("ERREUR : " + t); t.printStackTrace(System.out); }
+            StringBuilder sb = new StringBuilder();
+            for (int t = 21; t <= 27; t++) sb.append(Data.ENEMY[t]).append(seenType[t] > 0 ? " oui, " : " NON, ");
+            System.out.println("monstres vus : " + sb);
+            System.out.println("boss : " + (bossType >= 0 ? Data.ENEMY[bossType] : "aucun") + ", vaincu " + g.bossCount + " fois ; partie a " + Data.clock((int) g.time) + ", niveau " + g.level + ", " + g.kills + " vaincus, erreurs " + errors);
+            // bestiaire et sauvegarde des monstres vus
+            System.out.println("vus enregistres : meduse " + v.sv.seen[21] + ", kraken " + v.sv.seen[28] + " ; relique du royaume : " + Data.REALM_RELIC[Data.ABYSS] + " (aucune), relique trouvee " + g.relicFound);
+            System.exit(0);
+        }
         if (mode.equals("ffx")) {
             // chaque fusion seule, avec des monstres autour, capturee au moment de son effet
             Game g = v.g;

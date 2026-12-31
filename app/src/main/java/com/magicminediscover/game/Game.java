@@ -883,7 +883,7 @@ final class Game {
     Enemy spawn(int type, float x, float y, boolean elite) {
         Enemy e = freeE.isEmpty() ? new Enemy() : freeE.remove(freeE.size() - 1);
         float[] d = Data.EN[type];
-        boolean bs = type >= Data.N_ENEMY;
+        boolean bs = Data.isBoss(type);
         // la vie des monstres monte de plus en plus vite avec le temps : une partie sans fin finit toujours par devenir tres dure
         float late = time / 720f;
         float mul = Data.REALM_MUL[realm] * (1 + time / 110f + (time / 400f) * (time / 400f) + 5f * late * late * late);
@@ -2021,7 +2021,7 @@ final class Game {
             if (!bossKilled) {
                 bossKilled = true;
                 int rel = Data.REALM_RELIC[realm];
-                if (!sandbox && !sv.hasRelic(rel)) {
+                if (!sandbox && rel >= 0 && !sv.hasRelic(rel)) {
                     sv.relics |= 1 << rel;
                     relicFound = true;
                     say("Relique : " + Data.RELIC[rel] + " !", Pal.C[Pal.GOLD]);
@@ -3511,7 +3511,7 @@ final class Game {
         if (mp == null && !sandbox && time >= Data.CLASSIC && !cleared) {
             // 12 minutes tenues : le royaume suivant s'ouvre ; en classique, c'est la victoire
             cleared = true;
-            if (sv.realmsOpen < Data.N_REALM && realm == sv.realmsOpen - 1) {
+            if (sv.realmsOpen < Data.N_CHAIN && realm == sv.realmsOpen - 1) {
                 sv.realmsOpen++;
                 say("Royaume suivant ouvert !", Pal.C[Pal.GOLD]);
             }

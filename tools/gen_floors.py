@@ -1,5 +1,5 @@
 """Genere les sols dessines des cinq royaumes (tuiles 1024 sans raccord) dans assets/floor."""
-import os, math
+import os, math, sys
 import numpy as np
 from PIL import Image
 from scipy.spatial import Voronoi
@@ -272,9 +272,47 @@ def floor_ice(seed=5):
     return T.finish(seed=seed, grain=0.035)
 
 
+def floor_abyss(seed=6):
+    """Royaume 5 : fond marin, dalles englouties, rides de sable, algues, etoiles de mer, bulles."""
+    rs = np.random.RandomState(seed)
+    T = Tile(N, 2, (72, 132, 146))
+    ink = (18, 46, 60)
+    for _ in range(11):                                        # dalles d'une cite engloutie
+        x, y, r = rs.rand() * N, rs.rand() * N, 64 + rs.rand() * 70
+        sd = int(x * 7 + y)
+        T.poly(blob_pts(x + 6, y + 7, r, np.random.RandomState(sd), rough=0.16), fill=(46, 98, 114))
+        T.poly(blob_pts(x, y, r, np.random.RandomState(sd), rough=0.16), fill=jit((122, 176, 180), rs, 6), outline=ink, width=3.0)
+        T.taper(walk(x, y, rs.rand() * 6.28, rs.randint(5, 10), 15, rs, 0.6), ink, 2.2, 0.8)
+        if rs.rand() < 0.6:
+            rune(T, rs.randint(0, 8), x + (rs.rand() - 0.5) * 30, y + (rs.rand() - 0.5) * 30, 26 + rs.rand() * 14, (40, 150, 160), 3.0, rs.rand() * 6.28)
+    for _ in range(54):                                        # rides de sable
+        hatch(T, rs.rand() * N, rs.rand() * N, 0.2 + rs.rand() * 0.25, rs.randint(3, 6), 44 + rs.rand() * 44, 11, (100, 158, 168), 2.0)
+    for _ in range(26):                                        # touffes d'algues
+        x, y = rs.rand() * N, rs.rand() * N
+        for k in range(4):
+            T.taper(walk(x + rs.randn() * 9, y + rs.randn() * 6, -1.57 + rs.randn() * 0.5, rs.randint(4, 8), 11, rs, 0.5), jit((36, 124, 96), rs, 10), 3.2, 0.8)
+    for _ in range(14):                                        # etoiles de mer
+        x, y, a0, L = rs.rand() * N, rs.rand() * N, rs.rand() * 6.28, 14 + rs.rand() * 8
+        col = jit((236, 132, 92), rs, 10)
+        for k in range(5):
+            a = a0 + k * 1.2566
+            T.taper([(x, y), (x + math.cos(a) * L, y + math.sin(a) * L)], col, 6.0, 1.2)
+        T.circle(x, y, 4, fill=(250, 190, 150))
+    for _ in range(26):                                        # coquillages
+        x, y = rs.rand() * N, rs.rand() * N
+        T.circle(x, y, 5 + rs.rand() * 4, fill=(228, 216, 204), outline=ink, width=1.6)
+    for _ in range(70):                                        # bulles
+        T.circle(rs.rand() * N, rs.rand() * N, 2 + rs.rand() * 5, outline=(190, 234, 240), width=1.5)
+    return T.finish(seed=seed, grain=0.035)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    for i, f in enumerate((floor_runes, floor_forest, floor_corrupt, floor_sand, floor_ice)):
+    todo = (floor_runes, floor_forest, floor_corrupt, floor_sand, floor_ice, floor_abyss)
+    only = int(sys.argv[1]) if len(sys.argv) > 1 else -1
+    for i, f in enumerate(todo):
+        if only >= 0 and i != only:
+            continue
         im = f()
         im.save(os.path.join(OUT, 'f%d.jpg' % i), quality=88)
         print('floor', i, im.size)

@@ -183,3 +183,12 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - Boss : les salves de projectiles sont remplacées par des zones annoncées au sol (onde autour de lui, fissure qui avance vers le mage) ; la charge, les zones visées et les renforts restent.
 - Totem de fin de vague : il arrive trois secondes après la vague (« Le totem arrive · 3 »), choisit sa place à cet instant tout près du mage, tombe en 0,8 s, souffle et sonne les monstres autour. C'est un grand cristal arcanique qui flotte au-dessus d'un cercle de runes, ceint de deux anneaux, entouré d'éclats en orbite, sous une colonne de lumière.
 - Banc d'essai : `./run.sh champ 720 1600`, `./run.sh totem 720 1600`, `./run.sh equil 360 800 8` (parties automatiques : survie sans invincibilité, monstres vaincus et en vie à 6:00).
+
+## Abysses englouties : sixième royaume (2.43)
+
+- Nouveau royaume sous-marin, ouvert à tous dès le début (`Data.ABYSS`, hors de la chaîne des cinq royaumes qui s'ouvrent l'un après l'autre). Difficulté ×1,4, or ×1,45.
+- Sept nouveaux monstres : Piranha d'encre, Méduse, Poisson-lanterne, Murène, Oursin, Crabe cuirassé, Triton noyé (types 21 à 27). Boss : Kraken des abysses (type 28). Aucun ne tire.
+- Les numéros de type ne bougent pas (0 à 15 monstres, 16 à 20 boss) : `Data.isBoss`, `Data.sprite`, `Data.BESTIARY` remplacent les calculs sur `N_ENEMY`.
+- Sol `floor/f5.jpg` (`tools/gen_floors.py 5`), décors corail et bénitier, bulles qui montent en guise de météo. Sprites : `python3 tools/gen_sprites.py e16 … e22 b5 d10 d11`.
+- Le Kraken ne lâche pas de relique. Salons à plusieurs : version 7.
+- Banc d'essai : `./run.sh abyss 720 1600`.

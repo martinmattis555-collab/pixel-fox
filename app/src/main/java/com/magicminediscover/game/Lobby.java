@@ -7,7 +7,7 @@ final class Lobby {
     /** Adresse du serveur relais (offre gratuite : il s'endort sans joueur et met environ une minute a repartir). */
     static final String URL = "wss://magic-minediscover-relay.onrender.com/";
     /** Version du protocole : seuls les joueurs de meme version se voient. A augmenter quand le jeu a plusieurs change. */
-    static final String VER = "6";
+    static final String VER = "7";
     static final int MAX = 4;
     static final String[] DIFF = {"Facile", "Normal", "Difficile"};
     static final int[] DIFF_COL = {Ui.GREEN, Ui.GOLD, Ui.RED};

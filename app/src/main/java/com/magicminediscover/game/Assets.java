@@ -17,7 +17,7 @@ final class Assets {
     private final HashMap<String, Bitmap> cache = new HashMap<String, Bitmap>();
     private final Bitmap empty = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
 
-    final Bitmap[] enemy = new Bitmap[Data.N_ENEMY + Data.N_BOSS];
+    final Bitmap[] enemy = new Bitmap[Data.N_TYPE];
     final Bitmap[] mage = new Bitmap[Data.N_CLASS];
     final Bitmap[][] decor = new Bitmap[Data.N_REALM][2];
     final Bitmap[] part = new Bitmap[24];
@@ -40,8 +40,7 @@ final class Assets {
 
     Assets(AssetManager am) {
         this.am = am;
-        for (int i = 0; i < Data.N_ENEMY; i++) enemy[i] = get("spr/e" + i);
-        for (int i = 0; i < Data.N_BOSS; i++) enemy[Data.N_ENEMY + i] = get("spr/b" + i);
+        for (int i = 0; i < Data.N_TYPE; i++) enemy[i] = get(Data.sprite(i));
         for (int i = 0; i < Data.N_CLASS; i++) mage[i] = get("spr/m" + i);
         for (int r = 0; r < Data.N_REALM; r++) for (int k = 0; k < 2; k++) decor[r][k] = get("spr/d" + r + "_" + k);
         glow = get("fx/glow");

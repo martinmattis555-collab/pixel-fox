@@ -116,15 +116,27 @@ final class Data {
     // ------------------------------------------------------------ ennemis
     static final int B_CHASE = 0, B_RANGED = 1, B_CHARGER = 2, B_EXPLODER = 3, B_GHOST = 4, B_SPORE = 5, B_RANGED3 = 6, B_BRUTE = 7, B_BOSS = 8;
     static final int N_ENEMY = 16, N_BOSS = 5;
+    /** Tous les types : 0 a 15 monstres, 16 a 20 boss, puis les Abysses englouties (21 a 27 monstres, 28 boss). Les numeros ne bougent jamais : la sauvegarde s'en sert. */
+    static final int N_TYPE = 29;
+    /** Ordre d'affichage du bestiaire : les monstres, puis les boss. */
+    static final int[] BESTIARY = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 21, 22, 23, 24, 25, 26, 27, 16, 17, 18, 19, 20, 28};
+
+    static boolean isBoss(int t) { return (t >= N_ENEMY && t < N_ENEMY + N_BOSS) || t == 28; }
+
+    /** Planche de sprites d'un type de monstre. */
+    static String sprite(int t) { return t < N_ENEMY ? "spr/e" + t : t < N_ENEMY + N_BOSS ? "spr/b" + (t - N_ENEMY) : t < 28 ? "spr/e" + (t - N_BOSS) : "spr/b5"; }
     static final String[] ENEMY = {"Gelée d'encre", "Chauve-souris", "Squelette", "Goule", "Spectre", "Diablotin", "Araignée",
             "Élémentaire de feu", "Élémentaire de glace", "Golem", "Œil maudit", "Sporelin", "Chevalier maudit", "Loup corrompu",
             "Cultiste", "Démon",
-            "Tréant corrompu", "Roi liche", "Seigneur démon", "Colosse gardien", "Titan de glace"};
+            "Tréant corrompu", "Roi liche", "Seigneur démon", "Colosse gardien", "Titan de glace",
+            "Méduse", "Crabe cuirassé", "Piranha d'encre", "Murène", "Oursin", "Triton noyé", "Poisson-lanterne", "Kraken des abysses"};
     static final String[] ENEMY_DESC = {"Lente et fragile.", "Rapide, arrive en nuée.", "Guerrier mort-vivant.", "Lente mais résistante.",
             "Flotte en zigzag.", "Petit démon vif et coriace.", "Charge par bonds.", "Explose en mourant.", "Ralentit au contact.",
             "Très résistant.", "Flotte par-dessus les obstacles et encaisse bien.", "Laisse un nuage de spores.", "Charge avec son épée.", "Chasse en meute.",
             "Fanatique endurant qui fonce au contact.", "Brute très solide qui fonce au contact.",
-            "Boss de la Forêt d'encre.", "Boss des Sables du temple.", "Boss des Terres corrompues.", "Boss de la Cour des runes.", "Boss des Monts gelés."};
+            "Boss de la Forêt d'encre.", "Boss des Sables du temple.", "Boss des Terres corrompues.", "Boss de la Cour des runes.", "Boss des Monts gelés.",
+            "Flotte en zigzag, sa cloche luit.", "Lent, sa carapace encaisse tout.", "Fragile mais très rapide, nage en banc.", "Se détend d'un coup pour mordre.",
+            "Explose en mourant.", "Colosse des fonds qui fonce au contact.", "Sa lanterne brille avant qu'on voie ses dents.", "Boss des Abysses englouties."};
     /** Plus aucun monstre ne tire : en echange, tous ont plus de vie (les trois anciens tireurs ont vu la leur doubler dans le tableau). */
     static final float HP_UP = 1.35f;
     /** pv, vitesse, degats, rayon, xp, comportement, taille affichee, vole(0/1). */
@@ -136,33 +148,43 @@ final class Data {
             {70, 60, 20, 15, 9, B_CHARGER, 72, 0}, {20, 135, 11, 14, 3, B_CHASE, 70, 0}, {40, 58, 11, 13, 5, B_CHASE, 66, 0},
             {210, 76, 26, 20, 14, B_BRUTE, 86, 0},
             {1800, 46, 30, 46, 150, B_BOSS, 240, 0}, {1600, 54, 30, 40, 150, B_BOSS, 230, 1}, {2000, 60, 34, 44, 150, B_BOSS, 240, 0},
-            {1800, 42, 32, 48, 150, B_BOSS, 250, 0}, {2100, 48, 34, 46, 150, B_BOSS, 240, 0}};
+            {1800, 42, 32, 48, 150, B_BOSS, 250, 0}, {2100, 48, 34, 46, 150, B_BOSS, 240, 0},
+            {18, 80, 11, 13, 3, B_GHOST, 64, 1}, {90, 44, 20, 19, 8, B_CHASE, 80, 0}, {8, 125, 7, 11, 1, B_CHASE, 56, 1}, {40, 64, 16, 14, 5, B_CHARGER, 70, 0},
+            {24, 70, 14, 14, 4, B_EXPLODER, 62, 0}, {200, 74, 26, 20, 14, B_BRUTE, 86, 0}, {34, 58, 13, 15, 4, B_CHASE, 70, 1},
+            {2000, 50, 32, 46, 150, B_BOSS, 250, 0}};
     /** Couleur (index d'element) des projectiles ennemis par type. */
     static final int[] EN_ELEM = {OMBRE, OMBRE, OMBRE, OMBRE, GLACE, FEU, OMBRE, FEU, GLACE, TERRE, OMBRE, EAU, OMBRE, OMBRE, OMBRE, FEU,
-            EAU, GLACE, FEU, ARCANE, GLACE};
+            EAU, GLACE, FEU, ARCANE, GLACE,
+            FOUDRE, EAU, EAU, EAU, OMBRE, EAU, EAU, EAU};
     static final float ANCHOR = 0.8375f, ANCHOR_BOSS = 0.8184f;
 
     // ------------------------------------------------------------ royaumes
-    static final int N_REALM = 5;
-    static final String[] REALM = {"Cour des runes", "Forêt d'encre", "Terres corrompues", "Sables du temple", "Monts gelés"};
+    static final int N_REALM = 6;
+    /** Les cinq premiers royaumes s'ouvrent a la chaine (tenir 12:00 ouvre le suivant) ; les Abysses englouties sont ouvertes a tous des le debut. */
+    static final int N_CHAIN = 5, ABYSS = 5;
+
+    static boolean realmOpen(int i, int realmsOpen) { return i == ABYSS || i < Math.min(N_CHAIN, realmsOpen); }
+    static final String[] REALM = {"Cour des runes", "Forêt d'encre", "Terres corrompues", "Sables du temple", "Monts gelés", "Abysses englouties"};
     static final String[] REALM_DESC = {"Des dalles anciennes gravées de runes.", "Un sous-bois noyé de racines.", "Une terre fendue de veines magenta.",
-            "Des dalles dorées à demi enfouies.", "Des plaques de glace sur une eau noire."};
+            "Des dalles dorées à demi enfouies.", "Des plaques de glace sur une eau noire.", "Une cité noyée sous les coraux."};
     /** Petite description de chaque royaume, affichee sous sa carte. */
     static final String[] REALM_STORY = {
             "Les dalles gardent les runes des premiers mages. La nuit, elles se rallument toutes seules.",
             "Un sous-bois où l'encre coule des arbres. Les racines bougent quand on a le dos tourné.",
             "Une terre fendue de veines mauves. Tout ce qui pousse ici a mal tourné.",
             "Un temple à demi avalé par le sable. Ses gardiens n'ont jamais quitté leur poste.",
-            "Des plaques de glace sur une eau noire. Le froid y mord plus fort que les bêtes."};
+            "Des plaques de glace sur une eau noire. Le froid y mord plus fort que les bêtes.",
+            "Une cité de mages engloutie par la mer. Ses dalles luisent encore sous les coraux, et quelque chose d'immense dort au fond."};
     /** Par royaume : types d'ennemis et temps d'apparition (s). */
-    static final int[][] ROSTER = {{0, 1, 2, 6, 14, 9, 12}, {0, 11, 1, 13, 6, 4, 3}, {0, 5, 13, 7, 10, 14, 15}, {1, 2, 6, 5, 12, 9, 15}, {1, 13, 8, 4, 9, 12, 15}};
+    static final int[][] ROSTER = {{0, 1, 2, 6, 14, 9, 12}, {0, 11, 1, 13, 6, 4, 3}, {0, 5, 13, 7, 10, 14, 15}, {1, 2, 6, 5, 12, 9, 15}, {1, 13, 8, 4, 9, 12, 15},
+            {23, 21, 27, 24, 25, 22, 26}};
     static final int[] ROSTER_T = {0, 20, 45, 75, 110, 150, 190};
-    static final int[] REALM_BOSS = {19, 16, 18, 17, 20};
-    static final float[] REALM_MUL = {1f, 1.25f, 1.55f, 1.9f, 2.3f};
-    static final float[] REALM_GOLD = {1f, 1.3f, 1.6f, 2f, 2.5f};
-    /** Teinte d'ambiance (meteo) : 0 pluie, 1 feuilles, 2 cendres, 3 sable, 4 neige. */
-    static final int[] REALM_WEATHER = {0, 1, 2, 3, 4};
-    static final int[] REALM_ACCENT = {0xFF30BE9A, 0xFF78E6C8, 0xFFD63CAC, 0xFFE2B046, 0xFF96DCF5};
+    static final int[] REALM_BOSS = {19, 16, 18, 17, 20, 28};
+    static final float[] REALM_MUL = {1f, 1.25f, 1.55f, 1.9f, 2.3f, 1.4f};
+    static final float[] REALM_GOLD = {1f, 1.3f, 1.6f, 2f, 2.5f, 1.45f};
+    /** Teinte d'ambiance (meteo) : 0 pluie, 1 feuilles, 2 cendres, 3 sable, 4 neige, 5 bulles qui montent. */
+    static final int[] REALM_WEATHER = {0, 1, 2, 3, 4, 5};
+    static final int[] REALM_ACCENT = {0xFF30BE9A, 0xFF78E6C8, 0xFFD63CAC, 0xFFE2B046, 0xFF96DCF5, 0xFF4FD8E8};
     static final float BOSS_TIME = 180f;
 
     // ------------------------------------------------------------ talents (recherche ADN)
@@ -392,8 +414,8 @@ final class Data {
             "−3 dégâts subis. Commence avec le Bouclier divin.", "Les ennemis gelés subissent +50 %. Glace et eau +20 %.", "Ressuscite une fois par partie."};
     /** Prix : positif = pieces, negatif = gemmes, 0 = butin de boss. */
     static final int[] RELIC_PRICE = {400, 400, 800, 600, 500, 800, -40, -40, 0, 0, 0, 0, 0, -60};
-    /** Relique lachee par le boss de chaque royaume. */
-    static final int[] REALM_RELIC = {11, 8, 10, 9, 12};
+    /** Relique lachee par le boss de chaque royaume (-1 : aucune). */
+    static final int[] REALM_RELIC = {11, 8, 10, 9, 12, -1};
     static final int RELIC_SLOTS = 3;
 
     // ------------------------------------------------------------ classes
