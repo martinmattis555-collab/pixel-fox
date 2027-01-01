@@ -192,6 +192,38 @@ public class Harness {
             W = Integer.parseInt(a[1]);
             H = Integer.parseInt(a[2]);
         }
+        if (mode.equals("loading")) {
+            // ecran de chargement : une vue qui charge en arriere-plan, dessinee comme sur le telephone
+            screen = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+            canvas = new Canvas(screen);
+            GameView lv = new GameView(new Context());
+            if (a.length > 3 && a[3].equals("fr")) Lang.set(Lang.FR);
+            lv.onSizeChanged(W, H, 0, 0);
+            float last = -1;
+            boolean mono = true, s0 = false, s1 = false, s2 = false;
+            int frames = 0;
+            long t0 = System.currentTimeMillis();
+            while (!lv.ready() && System.currentTimeMillis() - t0 < 60000) {
+                lv.onDraw(canvas);
+                frames++;
+                float p = lv.loadProgress();
+                if (p < last - 0.0001f) mono = false;
+                last = p;
+                if (!s0 && frames == 3) { s0 = true; javax.imageio.ImageIO.write(screen.im, "png", new java.io.File("shots/load_0.png")); }
+                if (!s1 && p > 0.5f) { s1 = true; javax.imageio.ImageIO.write(screen.im, "png", new java.io.File("shots/load_1.png")); }
+                if (!s2 && p > 0.93f) { s2 = true; javax.imageio.ImageIO.write(screen.im, "png", new java.io.File("shots/load_2.png")); }
+                lv.onTouchEvent(new android.view.MotionEvent(0, 360, 700));      // un appui pendant le chargement ne doit rien casser
+                lv.onBack();
+                Thread.sleep(14);
+            }
+            long ms = System.currentTimeMillis() - t0;
+            for (int i = 0; i < 12; i++) lv.onDraw(canvas);
+            javax.imageio.ImageIO.write(screen.im, "png", new java.io.File("shots/load_3.png"));
+            System.out.println("chargement : pret " + lv.ready() + " en " + ms + " ms, " + frames + " images dessinees, barre toujours croissante " + mono + ", arrivee a " + (int) (last * 100)
+                    + " %, images lues " + Assets.count + " (attendu environ " + Assets.EXPECT + "), ecran ensuite " + lv.screen + " (0 = accueil), captures " + s0 + "/" + s1 + "/" + s2);
+            System.exit(0);
+        }
+        GameView.syncLoad = true;
         v = new GameView(new Context());
         // les essais se font en francais, sauf demande contraire
         v.sv.lang = Lang.FR;

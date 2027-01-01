@@ -114,6 +114,15 @@ public final class Pc {
         try {
             sb.append("systeme=").append(System.getProperty("os.name")).append(" java=").append(System.getProperty("java.version")).append('\n');
             long[] t = new long[1];
+            // l'ecran de chargement d'abord : on dessine jusqu'a ce que le jeu soit pret
+            long w0 = System.currentTimeMillis();
+            int loadFrames = 0;
+            while (!view.ready() && System.currentTimeMillis() - w0 < 60000) {
+                SwingUtilities.invokeAndWait(Pc::step);
+                loadFrames++;
+                Thread.sleep(8);
+            }
+            sb.append("chargement ok : ").append(view.ready()).append(", ").append(loadFrames).append(" images d'ecran de chargement, ").append(System.currentTimeMillis() - w0).append(" ms, ").append(Assets.count).append(" images lues\n");
             for (int i = 0; i < 90; i++) SwingUtilities.invokeAndWait(Pc::step);
             sb.append("accueil ok : fenetre ").append(frame.getWidth()).append('x').append(frame.getHeight()).append(", zone de jeu ").append(screen.getWidth()).append('x').append(screen.getHeight())
                     .append(", echelle ecran ").append(dpi).append('\n');
@@ -331,7 +340,7 @@ public final class Pc {
             @Override
             public void windowDeactivated(WindowEvent e) {
                 // on met la partie en pause quand on change de fenetre, sans couper la musique
-                if (!switching && view.screen == GameView.PLAY && view.g.state == Game.RUN) view.paused = true;
+                if (!switching && view.ready() && view.screen == GameView.PLAY && view.g.state == Game.RUN) view.paused = true;
             }
         });
         try (InputStream in = new AssetManager().open("spr/p0.png")) {

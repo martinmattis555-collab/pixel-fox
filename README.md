@@ -199,3 +199,10 @@ Vérifier qu'aucun texte n'est oublié : `tools/sim/run.sh langcheck 360 800 <li
 - En partie, seul ou à plusieurs : couronne au-dessus du mage (visible des coéquipiers, bit 8 des drapeaux du joueur), bouton couronne en bas à droite pour le Jugement (tout l'écran foudroyé, un boss perd un quart de sa vie, soin complet, recharge de 8 s).
 - Crédits en bas des Paramètres : éditeur et créateur Martin Mattis, Communauté MineDiscover.
 - Banc d'essai : `./run.sh admin 720 1600 <code>`.
+
+## Écran de chargement (2.46)
+
+- Au lancement, le jeu affiche tout de suite un écran de chargement : cristal qui flotte dans son anneau de runes, titre, barre de progression avec pourcentage, étape en cours et une astuce qui change toutes les trois secondes.
+- Les images, les sons et le moteur se chargent en arrière-plan (`GameView.loadAll`) ; la barre suit le nombre d'images réellement lues (`Assets.count`) et n'avance jamais en arrière. L'accueil s'ouvre quand la barre atteint 100 %.
+- Tant que le chargement n'est pas fini, les appuis, la touche retour et le clavier sont ignorés (`GameView.ready()`).
+- Même écran sur PC. Essai : `./run.sh loading 720 1600` (captures `shots/load_0.png` à `load_3.png`). Les autres essais chargent tout d'un coup (`GameView.syncLoad`).

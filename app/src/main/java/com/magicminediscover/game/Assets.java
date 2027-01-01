@@ -38,6 +38,10 @@ final class Assets {
             vLava, vFrost, vEmber;
     Typeface title, body, bold;
 
+    /** Images lues depuis le debut du chargement, et combien on en attend a peu pres : sert a la barre de l'ecran de chargement. */
+    static volatile int count;
+    static final int EXPECT = 240;
+
     Assets(AssetManager am) {
         this.am = am;
         for (int i = 0; i < Data.N_TYPE; i++) enemy[i] = get(Data.sprite(i));
@@ -165,6 +169,7 @@ final class Assets {
         }
         if (b == null) b = empty;
         cache.put(key, b);
+        count++;
         return b;
     }
 

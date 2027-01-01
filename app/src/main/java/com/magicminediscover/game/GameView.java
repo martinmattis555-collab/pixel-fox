@@ -19,12 +19,27 @@ public class GameView extends View {
     private static final String[] QUALITY = {"Auto", "Haute", "Basse"};
 
     float VH = 1400f, sc = 1f;
-    final Assets as;
+    // charges en arriere-plan pendant l'ecran de chargement (sauf la sauvegarde, lue tout de suite) : a ne pas toucher avant ready()
+    Assets as;
     final Save sv;
-    final Audio au;
-    final Game g;
-    final Render rd;
-    final Ui ui;
+    Audio au;
+    Game g;
+    Render rd;
+    Ui ui;
+    /** Essais : tout charger d'un coup dans le constructeur, sans ecran de chargement. */
+    static boolean syncLoad;
+    private volatile boolean loaded, ready, dead;
+    private volatile String loadError;
+    private volatile int loadStep;
+    private float loadShown, loadT;
+    private android.graphics.Typeface loadFont, loadBody;
+    private Bitmap loadGem, loadGlow, loadRing;
+    private final Paint lp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final android.graphics.RectF lr = new android.graphics.RectF();
+    private static final String[] LOAD_STEP = {"Chargement des monstres…", "Chargement des sorts…", "Chargement des sons…", "Préparation des royaumes…", "C'est prêt !"};
+    private static final String[] LOAD_TIP = {"Au niveau 7, chaque sort s'éveille : trois pouvoirs au choix.", "Deux sorts au niveau 7 peuvent fusionner.",
+            "Après chaque vague, rejoins le totem : il attire tout le butin.", "Les cartes de la boutique font monter tes pouvoirs de départ.",
+            "Un boss arrive toutes les trois minutes."};
 
     int screen = HOME;
     boolean paused;
@@ -95,17 +110,61 @@ public class GameView extends View {
     private final int[] numV = {-1, -1, -1};
     private final String[] numS = {"", "", ""};
 
-    public GameView(Context c) {
+    public GameView(final Context c) {
         super(c);
-        as = new Assets(c.getAssets());
         sv = new Save(c.getSharedPreferences("magicminediscover", Context.MODE_PRIVATE));
         Lang.load(c);
         Lang.set(sv.lang);
-        au = new Audio(c.getAssets());
-        g = new Game(sv, au);
+        viewCls = sv.cls;
+        if (syncLoad) {
+            loadAll(c);
+            finishLoad();
+            return;
+        }
+        // de quoi dessiner l'ecran de chargement tout de suite : les polices et trois petites images
+        try {
+            loadFont = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/ProtestRevolution-Regular.ttf");
+            loadBody = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/Kalam-Bold.ttf");
+            loadGem = loadPic(c, "vfx/relic.png");
+            loadGlow = loadPic(c, "vfx/relic_glow.png");
+            loadRing = loadPic(c, "vfx/runering.png");
+        } catch (Throwable e) {
+            // l'ecran de chargement se passera de decor
+        }
+        Assets.count = 0;
+        Thread th = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    loadAll(c);
+                } catch (Throwable e) {
+                    loadError = describe(e);
+                }
+                // le jeu a ete ferme pendant le chargement : on rend les sons tout de suite
+                if (dead && au != null) au.release();
+                loaded = true;
+            }
+        }, "chargement");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    private static Bitmap loadPic(Context c, String path) throws java.io.IOException {
+        java.io.InputStream in = c.getAssets().open(path);
+        try {
+            return android.graphics.BitmapFactory.decodeStream(in, null, null);
+        } finally {
+            in.close();
+        }
+    }
+
+    /** Tout le chargement lourd : images, sons, moteur. Tourne en arriere-plan pendant que l'ecran de chargement s'affiche. */
+    private void loadAll(Context c) {
+        loadStep = 0;
+        as = new Assets(c.getAssets());
+        loadStep = 1;
         rd = new Render(as);
         ui = new Ui(as);
-        viewCls = sv.cls;
         for (int i = 0; i < Data.N_SPELL; i++) icSp[i] = as.get("ico/sp" + i);
         for (int i = 0; i < Data.N_PASSIVE; i++) icPa[i] = as.get("ico/pa" + i);
         icCoin = as.get("ico/ui_coin");
@@ -113,8 +172,138 @@ public class GameView extends View {
         icSun = as.get("ico/ui_sun");
         icMoon = as.get("ico/ui_moon");
         icPotion = as.get("ico/ui_potion");
+        loadStep = 2;
+        au = new Audio(c.getAssets());
+        loadStep = 3;
+        g = new Game(sv, au);
+        loadStep = 4;
+    }
+
+    /** Fin du chargement, sur le fil de l'affichage : reglages, taille de l'ecran, musique. */
+    private void finishLoad() {
+        g.viewW = VW;
+        g.viewH = VH;
         applySettings();
         au.music(0);
+        ready = true;
+    }
+
+    /** Pour les essais : avancement affiche par la barre de chargement (0 a 1). */
+    float loadProgress() {
+        return loadShown;
+    }
+
+    /** Le jeu est-il charge ? Avant cela, seul l'ecran de chargement repond. */
+    boolean ready() {
+        return ready;
+    }
+
+    private void loadText(Canvas c, String t, float x, float y, float size, int color, android.graphics.Typeface f) {
+        lp.setShader(null);
+        lp.setStyle(Paint.Style.FILL);
+        lp.setTypeface(f);
+        lp.setTextSize(size);
+        lp.setTextAlign(Paint.Align.CENTER);
+        lp.setColor(color);
+        c.drawText(t, x, y, lp);
+    }
+
+    /** Ecran de chargement : cristal qui flotte dans son anneau de runes, titre, barre de progression, pourcentage, etape en cours, astuce. */
+    private void loadingScreen(Canvas c, float dt) {
+        loadT += dt;
+        float target = loaded ? 1f : Math.min(0.97f, (Assets.count / (float) Assets.EXPECT) * 0.86f + loadStep * 0.03f);
+        loadShown = Math.min(target, loadShown + dt * 1.1f);
+        float cx = VW / 2f, t = loadT;
+        c.drawColor(0xFF0B0C11);
+        c.save();
+        c.scale(sc, sc);
+        lp.setAlpha(255);
+        lp.setColorFilter(null);
+        // lueur derriere le cristal
+        float gy = VH * 0.36f, bob = 10 * (float) Math.sin(t * 2.2f), pulse = 0.6f + 0.4f * (float) Math.sin(t * 3.4f);
+        lp.setStyle(Paint.Style.FILL);
+        for (int k = 5; k >= 1; k--) {
+            lp.setColor(0xFF2B8FA8);
+            lp.setAlpha((int) (14 + 6 * pulse));
+            c.drawCircle(cx, gy + bob, 60 + k * 46, lp);
+        }
+        lp.setAlpha(255);
+        // anneau de runes vu de biais : la moitie arriere, le cristal, puis la moitie avant
+        for (int pass = 0; pass < 2; pass++) {
+            if (loadRing != null) {
+                c.save();
+                if (pass == 0) c.clipRect(0, 0, VW, gy + bob + 30);
+                else c.clipRect(0, gy + bob + 30, VW, VH);
+                c.scale(1f, 0.32f, cx, gy + bob + 30);
+                c.rotate(t * 50, cx, gy + bob + 30);
+                lr.set(cx - 190, gy + bob + 30 - 190, cx + 190, gy + bob + 30 + 190);
+                lp.setAlpha(230);
+                c.drawBitmap(loadRing, null, lr, lp);
+                c.restore();
+            }
+            if (pass == 0 && loadGem != null) {
+                lr.set(cx - 70, gy + bob - 147, cx + 70, gy + bob + 147);
+                lp.setAlpha(255);
+                c.drawBitmap(loadGem, null, lr, lp);
+                if (loadGlow != null) {
+                    lp.setAlpha((int) (120 + 135 * pulse));
+                    c.drawBitmap(loadGlow, null, lr, lp);
+                }
+            }
+        }
+        lp.setAlpha(255);
+        // titre
+        float ty = VH * 0.58f;
+        loadText(c, "Magic MineDiscover", cx, ty, 68, 0xFFF4F1E6, loadFont);
+        loadText(c, Lang.tr("Communauté MineDiscover"), cx, ty + 44, 26, 0xFF53E6CF, loadBody);
+        // barre de progression
+        float bw = 560, bh = 30, bx = cx - bw / 2, by = VH * 0.72f, p = Math.max(0f, Math.min(1f, loadShown));
+        lp.setStyle(Paint.Style.FILL);
+        lp.setColor(0xFF05060A);
+        lr.set(bx - 6, by - 6, bx + bw + 6, by + bh + 6);
+        c.drawRoundRect(lr, 21, 21, lp);
+        lp.setStyle(Paint.Style.STROKE);
+        lp.setStrokeWidth(3);
+        lp.setColor(0xFFE8C45A);
+        c.drawRoundRect(lr, 21, 21, lp);
+        lp.setStyle(Paint.Style.FILL);
+        if (p > 0.01f) {
+            lp.setColor(0xFF1C7F8C);
+            lr.set(bx, by, bx + Math.max(bh, bw * p), by + bh);
+            c.drawRoundRect(lr, 15, 15, lp);
+            lp.setColor(0xFF53E6CF);
+            lr.set(bx, by, bx + Math.max(bh, bw * p), by + bh * 0.55f);
+            c.drawRoundRect(lr, 15, 15, lp);
+            // reflet qui court sur la barre, et tete lumineuse
+            float sweep = bx + ((t * 0.7f) % 1f) * Math.max(bh, bw * p);
+            lp.setColor(0xFFFFFFFF);
+            lp.setAlpha(70);
+            lr.set(Math.max(bx, sweep - 40), by + 3, Math.min(bx + Math.max(bh, bw * p), sweep + 40), by + bh - 3);
+            if (lr.right > lr.left) c.drawRoundRect(lr, 12, 12, lp);
+            lp.setColor(0xFFFFF3C4);
+            lp.setAlpha((int) (150 + 100 * pulse));
+            c.drawCircle(bx + Math.max(bh, bw * p) - bh / 2, by + bh / 2, bh * 0.42f, lp);
+            lp.setAlpha(255);
+        }
+        loadText(c, (int) (p * 100) + " %", cx, by + 84, 44, 0xFFE8C45A, loadFont);
+        String step = loadError != null ? "Erreur de chargement" : LOAD_STEP[loaded && p > 0.98f ? 4 : p < 0.45f ? 0 : p < 0.8f ? 1 : p < 0.92f ? 2 : 3];
+        loadText(c, Lang.tr(step), cx, by - 26, 26, 0xFFB9BCC6, loadBody);
+        // astuce, qui change toutes les trois secondes
+        String tip = LOAD_TIP[((int) (t / 3f)) % LOAD_TIP.length];
+        loadText(c, Lang.tr("Astuce"), cx, VH - 170, 24, 0xFFE8C45A, loadFont);
+        String tt = Lang.tr(tip);
+        lp.setTypeface(loadBody);
+        float size = 25;
+        lp.setTextSize(size);
+        while (size > 15 && lp.measureText(tt) > VW - 60) {
+            size -= 1;
+            lp.setTextSize(size);
+        }
+        loadText(c, tt, cx, VH - 132, size, 0xFFD6D8DE, loadBody);
+        loadText(c, Lang.tr("Éditeur et créateur") + " : Martin Mattis", cx, VH - 56, 22, 0xFF7E828E, loadBody);
+        c.restore();
+        if (loadError != null) crash = loadError;
+        else if (loaded && loadShown >= 1f) finishLoad();
     }
 
     private void applySettings() {
@@ -133,11 +322,14 @@ public class GameView extends View {
         if (w <= 0 || h <= 0) return;
         sc = w / VW;
         VH = h / sc;
-        g.viewW = VW;
-        g.viewH = VH;
+        if (g != null) {
+            g.viewW = VW;
+            g.viewH = VH;
+        }
     }
 
     void onAppPause() {
+        if (!ready) return;
         // on quitte le jeu : le bac a sable se referme, il faudra retaper le code (une partie d'essai en cours reste jouable)
         sandboxOk = false;
         adminOk = false;
@@ -155,16 +347,17 @@ public class GameView extends View {
     }
 
     void onAppResume() {
-        au.resume();
+        if (ready) au.resume();
     }
 
     void onAppDestroy() {
-        au.release();
+        dead = true;
+        if (au != null) au.release();
     }
 
     /** Touche retour : true si le jeu l'a geree. */
     boolean onBack() {
-        if (screen == HOME) return false;
+        if (!ready || screen == HOME) return false;
         if (screen == PLAY) {
             if (g.state == Game.DEAD) go(HOME);
             else if (g.state == Game.RUN && sandboxOpen) sandboxOpen = false;
@@ -188,13 +381,14 @@ public class GameView extends View {
 
     /** Molette de la souris (version PC) : fait defiler la liste affichee. */
     void wheel(float d) {
+        if (!ready) return;
         if (screen == LAB) labZoomTo(labZ * (d > 0 ? 0.88f : 1.14f));
         scroll += d;
     }
 
     /** Touches 1 a 4 (version PC) : choisit une carte de l'ecran de niveau, avec le meme delai de securite qu'au toucher. */
     void pickCard(int i) {
-        if (screen != PLAY || paused || time - stateT < 0.45f) return;
+        if (!ready || screen != PLAY || paused || time - stateT < 0.45f) return;
         if (g.state == Game.LEVELUP && i < g.nChoice) {
             g.choose(i);
             stateT = time;
@@ -244,7 +438,7 @@ public class GameView extends View {
     /** Garde la partie solo en cours pour pouvoir la reprendre si le jeu se ferme. */
     void saveRun() {
         runSaveT = 5f;
-        if (screen != PLAY || g.mp != null || g.sandbox || g.state == Game.DEAD || g.time < 5) return;
+        if (!ready || screen != PLAY || g.mp != null || g.sandbox || g.state == Game.DEAD || g.time < 5) return;
         sv.run = g.snapshot();
         sv.save();
     }
@@ -256,6 +450,7 @@ public class GameView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (!ready) return true;
         float x = e.getX() / sc, y = e.getY() / sc;
         int a = e.getActionMasked();
         if (screen == LAB && e.getPointerCount() >= 2) {
@@ -325,6 +520,12 @@ public class GameView extends View {
         last = now;
         int count = canvas.save();
         try {
+            if (!ready && crash == null) {
+                loadingScreen(canvas, dt);
+                canvas.restoreToCount(count);
+                postInvalidateOnAnimation();
+                return;
+            }
             if (crash == null) frame(canvas, dt);
         } catch (Throwable e) {
             crash = describe(e);
@@ -1758,6 +1959,7 @@ public class GameView extends View {
 
     /** Touche du clavier de l'ordinateur pendant la saisie du pseudo (version PC). Renvoie vrai si elle a servi. */
     boolean typeKey(char ch) {
+        if (!ready) return false;
         if (codeEntry) {
             if (ch == '\b') codeKey(-1);
             else if (ch == '\n') codeKey(-2);
